@@ -1,0 +1,414 @@
+- id: cms-bpm-ch13
+  title: "Medicare Benefit Policy Manual, Chapter 13 - Rural Health Clinic (RHC) and Federally Qualified Health Center (FQHC) Services"
+  publisher: "Centers for Medicare & Medicaid Services"
+  group: federal
+  url: "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/bp102c13.pdf"
+  format: pdf
+  topic: "RHC and FQHC coverage"
+  verified: ok
+  note: "72 pages; final URL after redirect (lowercase path)"
+- id: cms-bpm-ch15
+  title: "Medicare Benefit Policy Manual, Chapter 15 - Covered Medical and Other Health Services"
+  publisher: "Centers for Medicare & Medicaid Services"
+  group: federal
+  url: "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/bp102c15.pdf"
+  format: pdf
+  topic: "covered medical services"
+  verified: ok
+  note: "very long, 311 pages"
+- id: cms-cpm-ch09
+  title: "Medicare Claims Processing Manual, Chapter 9 - Rural Health Clinics/Federally Qualified Health Centers"
+  publisher: "Centers for Medicare & Medicaid Services"
+  group: federal
+  url: "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c09.pdf"
+  format: pdf
+  topic: "RHC/FQHC billing"
+  verified: ok
+  note: "47 pages"
+- id: cms-cpm-ch12
+  title: "Medicare Claims Processing Manual, Chapter 12 - Physicians/Nonphysician Practitioners"
+  publisher: "Centers for Medicare & Medicaid Services"
+  group: federal
+  url: "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c12.pdf"
+  format: pdf
+  topic: "physician and NPP billing"
+  verified: ok
+  note: "long, 217 pages"
+- id: cms-cpm-ch18
+  title: "Medicare Claims Processing Manual, Chapter 18 - Preventive and Screening Services"
+  publisher: "Centers for Medicare & Medicaid Services"
+  group: federal
+  url: "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c18.pdf"
+  format: pdf
+  topic: "preventive services billing"
+  verified: ok
+  note: "long, 241 pages"
+- id: cms-cpm-ch26
+  title: "Medicare Claims Processing Manual, Chapter 26 - Completing and Processing Form CMS-1500 Data Set"
+  publisher: "Centers for Medicare & Medicaid Services"
+  group: federal
+  url: "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c26.pdf"
+  format: pdf
+  topic: "CMS-1500 claim form"
+  verified: ok
+  note: "78 pages"
+- id: cms-cpm-ch30
+  title: "Medicare Claims Processing Manual, Chapter 30 - Financial Liability Protections"
+  publisher: "Centers for Medicare & Medicaid Services"
+  group: federal
+  url: "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c30.pdf"
+  format: pdf
+  topic: "ABN and liability"
+  verified: ok
+  note: "long, 195 pages"
+- id: cms-pim-ch03
+  title: "Medicare Program Integrity Manual, Chapter 3 - Verifying Potential Errors and Taking Corrective Actions"
+  publisher: "Centers for Medicare & Medicaid Services"
+  group: federal
+  url: "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/pim83c03.pdf"
+  format: pdf
+  topic: "medical review and documentation"
+  verified: ok
+  note: "108 pages"
+- id: cms-pim-ch04
+  title: "Medicare Program Integrity Manual, Chapter 4 - Program Integrity"
+  publisher: "Centers for Medicare & Medicaid Services"
+  group: federal
+  url: "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/pim83c04.pdf"
+  format: pdf
+  topic: "program integrity and fraud"
+  verified: ok
+  note: "158 pages"
+- id: cms-som-app-g
+  title: "State Operations Manual, Appendix G - Guidance for Surveyors: Rural Health Clinics (RHCs)"
+  publisher: "Centers for Medicare & Medicaid Services"
+  group: federal
+  url: "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/som107ap_g_rhc.pdf"
+  format: pdf
+  topic: "RHC conditions for certification"
+  verified: ok
+  note: "90 pages"
+- id: hhs-privacy-summary
+  title: "Summary of the HIPAA Privacy Rule"
+  publisher: "HHS Office for Civil Rights"
+  group: federal
+  url: "https://www.hhs.gov/hipaa/for-professionals/privacy/laws-regulations/index.html"
+  format: html
+  topic: "Privacy Rule overview"
+  verified: blocked
+  note: "hhs.gov returns 403 to automated fetches (curl and WebFetch); title and URL taken from search results"
+- id: hhs-security-summary
+  title: "Summary of the HIPAA Security Rule"
+  publisher: "HHS Office for Civil Rights"
+  group: federal
+  url: "https://www.hhs.gov/hipaa/for-professionals/security/laws-regulations/index.html"
+  format: html
+  topic: "Security Rule overview"
+  verified: blocked
+  note: "hhs.gov returns 403 to automated fetches (curl and WebFetch); title and URL taken from search results"
+- id: hhs-min-necessary
+  title: "Privacy Rule: Minimum Necessary"
+  publisher: "HHS Office for Civil Rights"
+  group: federal
+  url: "https://www.hhs.gov/hipaa/for-professionals/privacy/guidance/minimum-necessary-requirement/index.html"
+  format: html
+  topic: "minimum necessary"
+  verified: blocked
+  note: "hhs.gov returns 403 to automated fetches (curl and WebFetch); title and URL taken from search results"
+- id: hhs-tpo
+  title: "Privacy Rule: Uses and Disclosures for Treatment, Payment, and Health Care Operations"
+  publisher: "HHS Office for Civil Rights"
+  group: federal
+  url: "https://www.hhs.gov/hipaa/for-professionals/privacy/guidance/disclosures-treatment-payment-health-care-operations/index.html"
+  format: html
+  topic: "treatment/payment/operations"
+  verified: blocked
+  note: "hhs.gov returns 403 to automated fetches (curl and WebFetch); title and URL taken from search results"
+- id: hhs-breach
+  title: "Breach Notification Rule"
+  publisher: "HHS Office for Civil Rights"
+  group: federal
+  url: "https://www.hhs.gov/hipaa/for-professionals/breach-notification/index.html"
+  format: html
+  topic: "breach notification"
+  verified: blocked
+  note: "hhs.gov returns 403 to automated fetches (curl and WebFetch); title and URL taken from search results"
+- id: hhs-access
+  title: "Individuals' Right under HIPAA to Access their Health Information 45 CFR § 164.524"
+  publisher: "HHS Office for Civil Rights"
+  group: federal
+  url: "https://www.hhs.gov/hipaa/for-professionals/privacy/guidance/access/index.html"
+  format: html
+  topic: "right of access"
+  verified: blocked
+  note: "hhs.gov returns 403 to automated fetches (curl and WebFetch); title and URL taken from search results"
+- id: hhs-ba
+  title: "Privacy Rule: Business Associates"
+  publisher: "HHS Office for Civil Rights"
+  group: federal
+  url: "https://www.hhs.gov/hipaa/for-professionals/privacy/guidance/business-associates/index.html"
+  format: html
+  topic: "business associates"
+  verified: blocked
+  note: "hhs.gov returns 403 to automated fetches (curl and WebFetch); title and URL taken from search results"
+- id: hhs-telehealth
+  title: "HIPAA and Telehealth"
+  publisher: "HHS Office for Civil Rights"
+  group: federal
+  url: "https://www.hhs.gov/hipaa/for-professionals/special-topics/telehealth/index.html"
+  format: html
+  topic: "telehealth"
+  verified: blocked
+  note: "hhs.gov returns 403 to automated fetches (curl and WebFetch); title and URL taken from search results"
+- id: hhs-cloud
+  title: "Guidance on HIPAA & Cloud Computing"
+  publisher: "HHS Office for Civil Rights"
+  group: federal
+  url: "https://www.hhs.gov/hipaa/for-professionals/special-topics/health-information-technology/cloud-computing/index.html"
+  format: html
+  topic: "cloud computing"
+  verified: blocked
+  note: "hhs.gov returns 403 to automated fetches (curl and WebFetch); title and URL taken from search results"
+- id: hhs-incidental
+  title: "Privacy Rule: Incidental Uses and Disclosures"
+  publisher: "HHS Office for Civil Rights"
+  group: federal
+  url: "https://www.hhs.gov/hipaa/for-professionals/privacy/guidance/incidental-uses-and-disclosures/index.html"
+  format: html
+  topic: "incidental disclosures"
+  verified: blocked
+  note: "hhs.gov returns 403 to automated fetches (curl and WebFetch); title and URL taken from search results"
+- id: hhs-npp-provider
+  title: "Model Notice of Privacy Practices for HIPAA Covered Health Care Provider"
+  publisher: "HHS Office for Civil Rights"
+  group: federal
+  url: "https://www.hhs.gov/hipaa/for-professionals/privacy/guidance/privacy-practices-health-care-provider/index.html"
+  format: html
+  topic: "notice of privacy practices"
+  verified: blocked
+  note: "hhs.gov returns 403 to automated fetches (curl and WebFetch); title and URL taken from search results"
+- id: hhs-family-friends
+  title: "Disclosures to Family and Friends FAQs"
+  publisher: "HHS Office for Civil Rights"
+  group: federal
+  url: "https://www.hhs.gov/hipaa/for-professionals/faq/disclosures-to-family-and-friends/index.html"
+  format: html
+  topic: "disclosures to family and friends"
+  verified: blocked
+  note: "hhs.gov returns 403 to automated fetches (curl and WebFetch); title and URL taken from search results"
+- id: cdc-hand-hygiene
+  title: "Clinical Safety: Hand Hygiene for Healthcare Workers"
+  publisher: "Centers for Disease Control and Prevention"
+  group: federal
+  url: "https://www.cdc.gov/clean-hands/hcp/clinical-safety/index.html"
+  format: html
+  topic: "hand hygiene"
+  verified: ok
+  note: "fetched via WebFetch (curl gets 403)"
+- id: cdc-outpatient-guide
+  title: "Guide to Infection Prevention for Outpatient Settings: Minimum Expectations for Safe Care"
+  publisher: "Centers for Disease Control and Prevention"
+  group: federal
+  url: "https://www.cdc.gov/infection-control/media/pdfs/Outpatient-Guide-508.pdf"
+  format: pdf
+  topic: "outpatient infection prevention"
+  verified: ok
+  note: "fetched via WebFetch (curl gets 403); linearization dictionary suggests 44 pages, not fully confirmed"
+- id: cdc-isolation-precautions
+  title: "III. Precautions to Prevent Transmission of Infectious Agents"
+  publisher: "Centers for Disease Control and Prevention"
+  group: federal
+  url: "https://www.cdc.gov/infection-control/hcp/isolation-precautions/precautions.html"
+  format: html
+  topic: "standard and transmission-based precautions"
+  verified: ok
+  note: "fetched via WebFetch"
+- id: cdc-standard-precautions-table
+  title: "Appendix A: Table 4. Recommendations for Application of Standard Precautions for the Care of All Patients in All Healthcare Settings"
+  publisher: "Centers for Disease Control and Prevention"
+  group: federal
+  url: "https://www.cdc.gov/infection-control/hcp/isolation-precautions/appendix-a-table-4.html"
+  format: html
+  topic: "standard precautions incl. sharps"
+  verified: ok
+  note: "fetched via WebFetch"
+- id: osha-1910-1030
+  title: "1910.1030 - Bloodborne pathogens."
+  publisher: "Occupational Safety and Health Administration"
+  group: federal
+  url: "https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.1030"
+  format: html
+  topic: "bloodborne pathogens standard"
+  verified: ok
+  note: "fetched via WebFetch (curl gets 403)"
+- id: osha-bbp-general
+  title: "Bloodborne Pathogens - General Guidance"
+  publisher: "Occupational Safety and Health Administration"
+  group: federal
+  url: "https://www.osha.gov/bloodborne-pathogens/general"
+  format: html
+  topic: "bloodborne pathogens guidance"
+  verified: ok
+  note: "fetched via WebFetch"
+- id: osha-bbp-quickref
+  title: "Bloodborne Pathogens and Needlestick Prevention - Quick Reference Guide"
+  publisher: "Occupational Safety and Health Administration"
+  group: federal
+  url: "https://www.osha.gov/bloodborne-pathogens/quick-reference"
+  format: html
+  topic: "needlestick prevention"
+  verified: ok
+  note: "fetched via WebFetch"
+- id: utmc-patient-id
+  title: "Patient Identification (Policy 3364-100-01-16)"
+  publisher: "University of Toledo Medical Center"
+  group: hospital
+  url: "https://www.utoledo.edu/policies/utmc/administrative/pdfs/3364-100-01-16.pdf"
+  format: pdf
+  topic: "patient identification"
+  verified: ok
+  note: "4 pages"
+- id: utmc-consent
+  title: "Consent to Treat and Informed Consent (Policy 3364-100-10-01)"
+  publisher: "University of Toledo Medical Center"
+  group: hospital
+  url: "https://www.utoledo.edu/policies/utmc/administrative/pdfs/3364-100-10-01.pdf"
+  format: pdf
+  topic: "informed consent"
+  verified: ok
+  note: "11 pages"
+- id: utmc-patient-rights
+  title: "Patient Rights and Responsibilities (Policy 3364-100-60-02)"
+  publisher: "University of Toledo Medical Center"
+  group: hospital
+  url: "https://www.utoledo.edu/policies/utmc/administrative/pdfs/3364-100-60-02.pdf"
+  format: pdf
+  topic: "patient rights"
+  verified: ok
+  note: "6 pages"
+- id: utmc-visitation
+  title: "Visitation of Patients (Policy 3364-100-85-03)"
+  publisher: "University of Toledo Medical Center"
+  group: hospital
+  url: "https://www.utoledo.edu/policies/utmc/administrative/pdfs/3364-100-85-03.pdf"
+  format: pdf
+  topic: "visitor policy"
+  verified: ok
+  note: "5 pages"
+- id: utmc-hand-hygiene
+  title: "Hand Hygiene (Policy 3364-109-GEN-102)"
+  publisher: "University of Toledo Medical Center"
+  group: hospital
+  url: "https://www.utoledo.edu/policies/utmc/infection_control/pdfs/3364-109-GEN-102.pdf"
+  format: pdf
+  topic: "hand hygiene"
+  verified: ok
+  note: "5 pages"
+- id: utmc-privacy-encounters
+  title: "Protecting the Privacy of Patients During Medical Encounters (Policy 3364-100-01-22)"
+  publisher: "University of Toledo Medical Center"
+  group: hospital
+  url: "https://www.utoledo.edu/policies/utmc/administrative/pdfs/3364-100-01-22.pdf"
+  format: pdf
+  topic: "privacy during encounters"
+  verified: ok
+  note: "4 pages"
+- id: utmc-patient-safety-event
+  title: "Patient Safety Event including Sentinel Events Policy (Policy 3364-100-50-38)"
+  publisher: "University of Toledo Medical Center"
+  group: hospital
+  url: "https://www.utoledo.edu/policies/utmc/administrative/pdfs/3364-100-50-38.pdf"
+  format: pdf
+  topic: "incident reporting"
+  verified: ok
+  note: "8 pages"
+- id: utmc-grievance
+  title: "Complaint/Grievance Management (Policy 3364-100-60-01)"
+  publisher: "University of Toledo Medical Center"
+  group: hospital
+  url: "https://www.utoledo.edu/policies/utmc/administrative/pdfs/3364-100-60-01.pdf"
+  format: pdf
+  topic: "patient complaints"
+  verified: ok
+  note: "5 pages"
+- id: utoledo-release-info
+  title: "Release of health information (Policy 3364-90-01)"
+  publisher: "The University of Toledo"
+  group: hospital
+  url: "https://www.utoledo.edu/policies/administration/compliance/pdfs/3364-90-01.pdf"
+  format: pdf
+  topic: "release of medical information"
+  verified: ok
+  note: "14 pages; university-wide policy"
+- id: utoledo-dress-code
+  title: "Dress code (Policy 3364-25-06)"
+  publisher: "The University of Toledo"
+  group: hospital
+  url: "https://www.utoledo.edu/policies/administration/humanresources/pdfs/3364-25-06.pdf"
+  format: pdf
+  topic: "dress code"
+  verified: ok
+  note: "6 pages; university-wide policy"
+- id: lacdhs-language-services
+  title: "Language Services for Individuals Who are Limited English Proficient (LEP)"
+  publisher: "Los Angeles County Department of Health Services"
+  group: hospital
+  url: "https://file.lacounty.gov/SDSInter/dhs/246003_Admin-B831-LanguageServicesforIndividualsWhoareLimitedEnglishProficient.pdf"
+  format: pdf
+  topic: "interpreter/language services"
+  verified: ok
+  note: "9 pages"
+- id: natividad-communication
+  title: "Provision of Culturally Competent & Effective Communication to Patients"
+  publisher: "Natividad Medical Center (Monterey County)"
+  group: hospital
+  url: "https://www.natividad.com/wp-content/uploads/2019/07/Provision-of-Culturally-Competent-Effective-Communication-to-Patients.pdf"
+  format: pdf
+  topic: "interpreter/language services"
+  verified: ok
+  note: "11 pages; 2019 upload path, may be dated"
+- id: ucd-charity-care
+  title: "Charity Care Screening"
+  publisher: "UC Davis Health"
+  group: hospital
+  url: "https://health.ucdavis.edu/media-resources/patients-visitors/documents/pdfs/financial-assistance-policy-eng.pdf"
+  format: pdf
+  topic: "financial assistance / charity care"
+  verified: ok
+  note: "11 pages; final URL after redirect from .../medical-center/patients/FAP-documents/Charity-Care-Screening-Policy.pdf"
+- id: uci-charity-care
+  title: "Charity Care Policy"
+  publisher: "UC Irvine Health"
+  group: hospital
+  url: "https://www.ucihealth.org/-/media/files/pdf/patients-visitors/financial-services/charity-care-policy-september-2025.pdf"
+  format: pdf
+  topic: "financial assistance / charity care"
+  verified: ok
+  note: "13 pages"
+- id: uci-dress-code
+  title: "Dress and Personal Appearance Code"
+  publisher: "UC Irvine Health"
+  group: hospital
+  url: "https://www.ucihealth.org/-/media/files/pdf/human-resources/dress-and-personal-appearance-code.pdf"
+  format: pdf
+  topic: "dress code"
+  verified: ok
+  note: "5 pages"
+- id: sfdph-authorization
+  title: "Authorization for Use & Disclosure of PHI (Policy C.1.0)"
+  publisher: "San Francisco Department of Public Health"
+  group: hospital
+  url: "https://media.api.sf.gov/documents/C.1.0_Authorization_for_Use_and_Disclosure_of_PHI_2026.02.11.pdf"
+  format: pdf
+  topic: "release of medical information"
+  verified: ok
+  note: "8 pages"
+- id: unc-phi-authorization
+  title: "Uses and Disclosure of PHI Requiring Authorization"
+  publisher: "UNC Health"
+  group: hospital
+  url: "https://www.med.unc.edu/patientprivacy/wp-content/uploads/sites/524/2018/09/Uses-and-Disclosure-of-PHI-Requiring-Authorization.pdf"
+  format: pdf
+  topic: "release of medical information"
+  verified: ok
+  note: "4 pages; last revised 06/2020 per document header"
