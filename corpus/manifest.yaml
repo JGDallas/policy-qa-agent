@@ -1,0 +1,12 @@
+# The documents the agent may answer from. Files are fetched into data/ and never committed.
+#
+# Each entry:
+#   - id: short-kebab-case-id        (primary key in the documents table; never reuse)
+#     title: "Exact title"
+#     publisher: "Organisation"
+#     url: "https://..."
+#     format: pdf | html
+#     audience: all                  (who may see it; role-based access uses this in week 4)
+#
+# Pick the first 30 from corpus/candidates.yaml.
+documents: []

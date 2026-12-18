@@ -1,0 +1,96 @@
+# Design: policy Q&A agent
+
+Approved by the owner on 2026-12-18. Tracked as epic 132 (`ts-clinic-policy-qa-agent`) in the
+personal ECS; decisions TS-DEC-068 to TS-DEC-071.
+
+## Intent
+
+Clinic staff ask a plain-English question and get an answer with citations to the exact policy
+document and section, or a clear "I can't find that in the policies" when the documents don't
+cover it. The project is a portfolio piece for applied AI / forward deployed engineering work
+and the basis of a fixed-price offer to a clinic. A second project will deploy this service on
+Kubernetes, so it is containerized, configured by environment variables, logs structured JSON,
+and will run its evals from one command.
+
+The owner writes the core Python himself as a learning goal. Scaffolding, configuration and
+boilerplate are written for him; his code is reviewed and the suggestions explained.
+
+## Goals
+
+- Answers come strictly from retrieved passages, each with a document and section citation.
+- A correct refusal when the corpus does not answer the question.
+- Measured: answer accuracy, citation correctness, correct-refusal rate, on 40-50 questions.
+- Audit log of every question, answer and source; role-based access; a one-page note on
+  handling protected health information in a real deployment; a recorded demo.
+
+## Non-goals
+
+- No patient data or protected health information anywhere, including tests and fixtures.
+- No Kubernetes, telemetry dashboards, rate limits or spending caps here (second project).
+- No agent framework.
+
+## Anti-goals
+
+- An answer that sounds right with a citation that does not support it.
+- Scores in the README that cannot be reproduced with one command.
+
+## Constraints
+
+- Python service, Postgres with pgvector, Claude through the Anthropic API, a simple chat page.
+- About 10 owner hours a week for four weeks.
+- Fetched documents are never committed: the repository holds URLs, not copies.
+
+## Approaches considered
+
+1. **Retrieve, then answer in one model call (chosen).** The service searches, passes the top
+   passages to Claude as citable search results, and Claude answers or refuses. Deterministic,
+   easy to evaluate, small enough for the owner to write.
+2. **Tool loop** where Claude decides when to search. Harder to evaluate and debug; a possible
+   later upgrade once evals exist.
+3. **A framework** (LangChain, LlamaIndex). Fastest to a demo, but hides the logic the owner
+   wants to learn.
+
+## Decisions
+
+| Topic | Decision | Who |
+| --- | --- | --- |
+| Corpus | Federal documents (CMS manuals, HHS HIPAA guidance) plus real published hospital policies, fetched from `corpus/manifest.yaml` | Owner (TS-DEC-069) |
+| Embeddings | A small open model inside the container; no second vendor | Owner (TS-DEC-070) |
+| Embedding model | `BAAI/bge-small-en-v1.5` (384 dimensions) through `fastembed`, added at the embed task | Agent's call |
+| Retrieval | Vector search first; keyword search added in week 3 only if evals show the need | Agent's call |
+| Tooling | uv, psycopg with plain SQL (no ORM), pytest, ruff; FastAPI added in week 2 | Agent's call |
+| Migrations | Idempotent SQL files applied by `make migrate`; a migration tool only if the schema grows | Agent's call |
+| Access roles | `documents.audience` exists from the first migration; week 4 filters retrieval on it | Agent's call |
+| Chat page | One static HTML page served by the service, no Node build | Agent's call |
+| Repository | Private until the demo runs end to end, then public; license chosen then | Owner |
+| Website | Hidden demo 05 on touchstonedata.io until the demo runs | Owner (TS-DEC-071) |
+
+## Data model (week 1)
+
+`documents` holds one row per manifest entry (id, title, publisher, source URL, format,
+audience, sha256, fetched_at). `chunks` holds passages (document, ordinal, section path,
+section title, page, text, embedding). See `migrations/001_init.sql`.
+
+## Plan
+
+| Week | Outcome |
+| --- | --- |
+| 1 | `make up`, `make ingest`, `make search q="..."` return passages with document and section, on about 30 documents |
+| 2 | Question to grounded answer with citations; chat page; corpus grows toward 50-100 |
+| 3 | Eval set and one-command eval run; scores in the README |
+| 4 | Audit log, role-based access, protected-health-information design note, demo script, offer |
+
+### Week 1 tasks
+
+1. Prune `corpus/candidates.yaml` to the first 30 documents in `corpus/manifest.yaml` (owner)
+2. `ingest/fetch.py`: read manifest, download, checksum, skip unchanged (owner)
+3. `ingest/chunk.py`: split on headings, keep the section path, cap size; tests first (owner)
+4. `ingest/embed.py`: embed chunks and load them (owner)
+5. `retrieval/search.py` and `make search` (owner)
+6. Run 10 real questions by hand and note failures; these seed the eval set (both)
+
+## Left to the builder
+
+Text extraction library for PDF and HTML, chunk size and overlap, the answer prompt, the
+Claude model, and the eval grading method. Each is decided when its task starts, with a
+measurement where one is possible.

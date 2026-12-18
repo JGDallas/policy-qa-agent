@@ -1,0 +1,33 @@
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: policyqa
+      POSTGRES_PASSWORD: policyqa   # local development only
+      POSTGRES_DB: policyqa
+    ports:
+      - "${DB_PORT:-5433}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U policyqa -d policyqa"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # The service image. Week 1 has no server yet, so this runs one-off commands:
+  #   docker compose run --rm app python -m policyqa.ingest.fetch
+  app:
+    build: .
+    profiles: ["app"]
+    environment:
+      DATABASE_URL: postgresql://policyqa:policyqa@db:5432/policyqa
+    volumes:
+      - ./corpus:/app/corpus:ro
+      - ./data:/app/data
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
