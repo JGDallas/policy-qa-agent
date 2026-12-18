@@ -156,6 +156,7 @@
 - The stored `text` is the raw chunk; the embedded text is `passage_text(...)`, so the title and section help retrieval.
 - Use fastembed's separate passage and query methods if the installed version has them; confirm by introspection. `FastEmbedder` raises `ValueError` when a vector's length differs from `dim`.
 - New setting `embedding_cache_dir: Path = Path(".cache/fastembed")`, passed to fastembed explicitly; add `.cache/` to `.gitignore` and `.dockerignore`.
+- Currency uses the extracted text, not the file bytes: Task 1 found that some HTML pages change bytes on every fetch. The pipeline computes `content_sha256` as the sha256 of the block texts joined with newlines and passes that as `sha256` to `document_is_current` and `load_document`, so `documents.sha256` holds the content hash.
 - `load_document` runs in one transaction: upsert the `documents` row, delete that document's chunks, insert the new ones. `document_is_current` is true when the row has the same sha256 and at least one chunk.
 - Pipeline (`python -m policyqa.ingest`, flag `--skip-fetch` to use files already on disk): for each document, skip when current; otherwise extract, chunk, embed, load. Zero chunks is a failure for that document. One log line per document: `doc_id`, `status` (`loaded`, `current`, `failed`), `chunks`, `seconds`, `error`. Exit 1 if any failed.
 - `Makefile`: `ingest` becomes `uv run python -m policyqa.ingest`; keep `fetch`.
