@@ -1,0 +1,307 @@
+"""Turn a fetched file (PDF or HTML) into an ordered list of text blocks.
+
+A block is one paragraph, list item, table row or heading. Headings are marked with a level
+(1 is the outermost) so the chunker can build a section path such as "Chapter 13 > 60.1 Scope".
+"""
+
+import re
+from collections import Counter
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Literal
+
+from bs4 import BeautifulSoup, Tag
+from pypdf import PdfReader
+
+MAX_HEADING_CHARS = 120
+MAX_LABEL_CHARS = 40
+MAX_LETTERED_HEADING_CHARS = 60
+MAX_SECTION_SIGN_CHARS = 100
+# Wrapped table-of-contents lines are short; a longer block is real text, so we keep it.
+MAX_TOC_CONTINUATION_CHARS = 150
+MAX_TOC_PAGE = 8
+# A document with this many numbered headings is "structured": its loose all-caps and label
+# lines are table headers and list lead-ins, not sections.
+MIN_NUMBERED_HEADINGS_FOR_STRUCTURE = 5
+MAX_HEADING_LEVEL = 4
+MIN_PAGES_FOR_FURNITURE_CHECK = 4
+
+# "60.1 - Incident To", "3.2 Scope", "3 Scope": number parts of up to three digits (so a year
+# such as "2023 Annual" is not a heading), then a space or a dash, then a capital letter (so a
+# code such as "71X 052X" is not a heading). A lone
+# number followed by a dot ("1. Wash hands") is a list item, so group 2 catches that dot.
+NUMBERED_HEADING = re.compile(r"^(\d{1,3}(?:\.\d{1,3})*)(\.?)(?:\s+|\s*[-\u2013\u2014]\s*)[A-Z]")
+# "(A) Policy statement": hospital policies often outline with a capital letter in parentheses.
+# "(a)" and "(1)" are list items, so only capitals count.
+LETTERED_HEADING = re.compile(r"^\([A-Z]\)\s+[A-Z]")
+# "§ 491.5 Location of clinic." or "§ 491.5(a) Basic requirements.": a regulation section line.
+# Group 1 holds any "(a)(3)" suffix; its presence makes the heading one level deeper.
+SECTION_SIGN_HEADING = re.compile(r"^§\s*\d+\.\d+((?:\([a-z0-9]+\))*)\s+[A-Z][^.]*\.?$")
+# A bullet character at the start of a line begins a new paragraph.
+BULLET_START = re.compile(r"^[\u2022\u25cf\u25aa\u25e6\u25a0]")
+# "(Rev. 12832; Issued: 09-12-24; ...)": CMS revision note at the start of a line; not policy text.
+REVISION_NOTE = re.compile(r"^\(Rev\.[^)]*\)\s*")
+# Words allowed to stay lower case in a label such as "Scope of Policy:".
+LABEL_SMALL_WORDS = {"of", "and", "the", "for", "to", "in", "on", "or", "a", "an"}
+# "IV. PROCEDURE": a roman numeral, a dot, then a word.
+ROMAN_HEADING = re.compile(r"^[IVX]+\.\s+\S")
+# "Purpose:" or "Scope of Policy:": a short label whose only colon is the last character.
+LABEL_HEADING = re.compile(r"^[A-Z][^:]*:$")
+# A table-of-contents line: four or more dots (or spaced dots) in a row.
+DOT_LEADER = re.compile(r"(?:\.\s?){4,}")
+# "Page 3" or "Page 3 of 12", alone on a line.
+PAGE_NUMBER_LINE = re.compile(r"^page\s+\d+(?:\s+of\s+\d+)?$", re.IGNORECASE)
+DIGITS = re.compile(r"\d+")
+
+# Page furniture that sits inside <main> on CDC and HHS pages: "Back to Top" links and the
+# "last updated / last reviewed" footer. They say nothing about policy.
+HTML_BOILERPLATE = re.compile(
+    r"^(back to top|this page was last updated|the information on this page was last reviewed)",
+    re.IGNORECASE,
+)
+
+HTML_REMOVED_TAGS = ["script", "style", "nav", "header", "footer", "aside", "form"]
+HTML_TEXT_TAGS = ["p", "li", "blockquote", "pre", "tr"]
+# Some sites build tables from <div role="row"> instead of <table>; read them the same way.
+ARIA_CELL_ROLES = ["cell", "rowheader", "columnheader", "gridcell"]
+HTML_HEADING_TAGS = {"h1": 1, "h2": 2, "h3": 3, "h4": 4}
+
+
+@dataclass(frozen=True)
+class Block:
+    text: str
+    page: int | None  # 1-based; PDFs only
+    heading_level: int | None  # 1-4 when the block is a heading
+
+
+def heading_level(line: str) -> int | None:
+    """Return the heading level of one PDF line, or None if it is ordinary text.
+
+    Policies rarely mark headings with fonts we can read, so we guess from the line's shape.
+    A final period rules a line out (headings are phrases, sentences and list items are not),
+    except for regulation section lines that start with a section sign.
+    """
+    line = line.strip()
+    if not line or len(line) > MAX_HEADING_CHARS:
+        return None
+    section = SECTION_SIGN_HEADING.match(line)
+    if section and len(line) <= MAX_SECTION_SIGN_CHARS:
+        return 2 if section.group(1) else 1
+    if line.endswith((".", ";", ",")):
+        return None
+    return _outline_level(line)
+
+
+def _outline_level(line: str) -> int | None:
+    """The heading rules for lines with no final period or section sign."""
+    numbered = NUMBERED_HEADING.match(line)
+    if numbered:
+        parts = numbered.group(1).count(".") + 1
+        if parts == 1 and numbered.group(2):
+            return None  # "2. Dry hands" is a list item
+        first_word = line[numbered.end(1) :].lstrip(". -\u2013\u2014").split(maxsplit=1)[0]
+        if any(character.isdigit() for character in first_word):
+            return None  # "771 G0010 - PS" is a billing-code row, not a section
+        return min(parts, MAX_HEADING_LEVEL)
+    if ROMAN_HEADING.match(line) and _mostly_capitalised(line.split(maxsplit=1)[1]):
+        return 1
+    if LETTERED_HEADING.match(line) and len(line) <= MAX_LETTERED_HEADING_CHARS:
+        return 1
+    if _is_all_caps_title(line) or _is_label(line):
+        return 1
+    return None
+
+
+def _is_all_caps_title(line: str) -> bool:
+    """`POLICY STATEMENT`: 3-80 characters, mostly letters, no lowercase.
+
+    Requiring that letters make up most of the line keeps out dates, codes and citations
+    that happen to have no lower-case letters.
+    """
+    letters = sum(character.isalpha() for character in line)
+    visible = len(line.replace(" ", ""))
+    mostly_letters = letters / visible >= 0.8
+    return 3 <= len(line) <= 80 and letters >= 3 and mostly_letters and line == line.upper()
+
+
+def _mostly_capitalised(phrase: str) -> bool:
+    """True if at least half the words (ignoring small connectors) start with a capital.
+
+    Separates the heading "II. Infection Control Training" from the list item
+    "I. All sharps are disposed of in a container", which also starts with a roman numeral.
+    """
+    words = [word for word in phrase.split() if word.lower() not in LABEL_SMALL_WORDS]
+    capitalised = sum(word[0].isupper() for word in words)
+    return bool(words) and capitalised * 2 >= len(words)
+
+
+def _is_label(line: str) -> bool:
+    """`Purpose:` or `Scope of Policy:`: a short, title-case label ending in a colon.
+
+    A lead-in such as "An FQHC must:" introduces a list and is not a heading, so every word
+    other than small connectors must start with a capital letter or digit.
+    """
+    if len(line) > MAX_LABEL_CHARS or not LABEL_HEADING.match(line):
+        return False
+    words = line.rstrip(":").split()
+    return all(
+        word[0].isupper() or word[0].isdigit() or word in LABEL_SMALL_WORDS for word in words
+    )
+
+
+def _furniture_keys(pages: list[str]) -> set[str]:
+    """Normalised lines that repeat on at least half the pages: running headers and footers.
+
+    Digits are collapsed so "Chapter 13 - 5" and "Chapter 13 - 6" count as the same line.
+    Documents under four pages are skipped; too few pages to tell furniture from content.
+    """
+    if len(pages) < MIN_PAGES_FOR_FURNITURE_CHECK:
+        return set()
+    page_counts: Counter[str] = Counter()
+    for page in pages:
+        keys = {_line_key(line) for line in page.splitlines() if line.strip()}
+        page_counts.update(keys)
+    return {key for key, count in page_counts.items() if count * 2 >= len(pages)}
+
+
+def _line_key(line: str) -> str:
+    """A comparison key for a line: whitespace collapsed, digits replaced by '#'."""
+    return DIGITS.sub("#", " ".join(line.split()))
+
+
+def _is_dropped_line(line: str, furniture: set[str]) -> bool:
+    return bool(
+        DOT_LEADER.search(line) or PAGE_NUMBER_LINE.match(line) or _line_key(line) in furniture
+    )
+
+
+def blocks_from_pdf_pages(pages: list[str]) -> list[Block]:
+    """Build blocks from the text of each PDF page (page 1 is pages[0]).
+
+    Lines are joined into paragraphs; a blank line, a heading, or a page end closes one.
+    """
+    furniture = _furniture_keys(pages)
+    blocks: list[Block] = []
+    for page_number, page_text in enumerate(pages, start=1):
+        paragraph: list[str] = []
+
+        def close_paragraph(page_number: int = page_number, paragraph: list[str] = paragraph):
+            if paragraph:
+                blocks.append(Block(" ".join(paragraph), page_number, None))
+                paragraph.clear()
+
+        for raw_line in page_text.splitlines():
+            line = REVISION_NOTE.sub("", " ".join(raw_line.split()))
+            if not line:
+                close_paragraph()
+            elif _is_dropped_line(line, furniture):
+                continue
+            elif (level := heading_level(line)) is not None:
+                close_paragraph()
+                blocks.append(Block(line, page_number, level))
+            else:
+                if BULLET_START.match(line):
+                    close_paragraph()
+                paragraph.append(line)
+        close_paragraph()
+    return _drop_table_of_contents(_demote_loose_headings(blocks))
+
+
+def _demote_loose_headings(blocks: list[Block]) -> list[Block]:
+    """In a document with numbered or section-sign headings, treat other headings as text.
+
+    CMS manuals have a real numbered outline, but their tables have all-caps column heads
+    (such as a code name) that would otherwise close the open section and lose its path.
+    """
+    strong = [b for b in blocks if _is_strong_heading(b)]
+    if len(strong) < MIN_NUMBERED_HEADINGS_FOR_STRUCTURE:
+        return blocks
+    return [
+        b if b.heading_level is None or _is_strong_heading(b) else Block(b.text, b.page, None)
+        for b in blocks
+    ]
+
+
+def _is_strong_heading(block: Block) -> bool:
+    """A heading that starts with a section number or a section sign."""
+    if block.heading_level is None:
+        return False
+    return bool(NUMBERED_HEADING.match(block.text) or SECTION_SIGN_HEADING.match(block.text))
+
+
+def _drop_table_of_contents(blocks: list[Block]) -> list[Block]:
+    """Remove table-of-contents entries that have no dot leaders.
+
+    A numbered heading near the front of the document that appears again later is a contents
+    entry, not a section. We drop it and the short lines after it (its wrapped title).
+    """
+    seen: Counter[str] = Counter(
+        " ".join(b.text.split()) for b in blocks if _is_numbered_heading(b)
+    )
+    kept: list[Block] = []
+    in_toc_entry = False
+    for block in blocks:
+        text = " ".join(block.text.split())
+        if _is_numbered_heading(block) and seen[text] > 1 and (block.page or 0) <= MAX_TOC_PAGE:
+            seen[text] -= 1
+            in_toc_entry = True
+        elif in_toc_entry and block.heading_level is None:
+            in_toc_entry = len(block.text) <= MAX_TOC_CONTINUATION_CHARS
+            if not in_toc_entry:
+                kept.append(block)
+        else:
+            in_toc_entry = False
+            kept.append(block)
+    return kept
+
+
+def _is_numbered_heading(block: Block) -> bool:
+    return block.heading_level is not None and bool(NUMBERED_HEADING.match(block.text))
+
+
+def blocks_from_html(html: str) -> list[Block]:
+    """Build blocks from a web page: headings h1-h4, and paragraphs, list items, table rows."""
+    soup = BeautifulSoup(html, "html.parser")
+    for tag in soup.find_all(HTML_REMOVED_TAGS):
+        tag.decompose()
+    root = soup.find("main") or soup.find("article") or soup.body or soup
+    blocks: list[Block] = []
+    for tag in root.find_all(_is_block_tag):
+        if tag.find_parent(_is_text_tag):
+            continue  # its text is already part of the enclosing list item or row
+        text = _html_text(tag)
+        if not text or HTML_BOILERPLATE.match(text):
+            continue
+        level = HTML_HEADING_TAGS.get(tag.name)
+        blocks.append(Block(text, None, level))
+    return blocks
+
+
+def _is_row(tag: Tag) -> bool:
+    return tag.name == "tr" or tag.get("role") == "row"
+
+
+def _is_text_tag(tag: Tag) -> bool:
+    """Elements whose whole text becomes one block (paragraph, list item, table row...)."""
+    return tag.name in HTML_TEXT_TAGS or _is_row(tag)
+
+
+def _is_block_tag(tag: Tag) -> bool:
+    return tag.name in HTML_HEADING_TAGS or _is_text_tag(tag)
+
+
+def _html_text(tag: Tag) -> str:
+    """The visible text of one element. Table rows join their cells with ' | '."""
+    if _is_row(tag):
+        cell_tags = tag.find_all(["th", "td"]) or tag.find_all(attrs={"role": ARIA_CELL_ROLES})
+        cells = [" ".join(cell.get_text(" ").split()) for cell in cell_tags]
+        return " | ".join(cell for cell in cells if cell)
+    return " ".join(tag.get_text(" ").split())
+
+
+def extract(path: Path, format: Literal["pdf", "html"]) -> list[Block]:
+    """Read a fetched file and return its blocks. An unreadable PDF raises; the caller logs it."""
+    if format == "pdf":
+        reader = PdfReader(path)
+        return blocks_from_pdf_pages([page.extract_text() or "" for page in reader.pages])
+    return blocks_from_html(path.read_text(encoding="utf-8", errors="replace"))
