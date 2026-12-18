@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     embedding_model: str = "BAAI/bge-small-en-v1.5"
     # Must match the vector(...) width in migrations/001_init.sql.
     embedding_dim: int = 384
+    # Where fastembed keeps the model. The Docker build fills this so runtime needs no network.
+    embedding_cache_dir: Path = Path(".cache/fastembed")
     log_level: str = "INFO"
 
 

@@ -84,3 +84,11 @@ Known limits of the heading rules (seen in the real files, not fixed):
   `§ 491.x`, so the contents entries are not matched as duplicates; they become headings with no
   body and produce no chunks.
 - Signature and approval blocks at the end of hospital policies are kept as text.
+
+## Ingest
+
+- Documents loaded: 30 of 30; failed: 0.
+- Total chunks in the database: 2,182.
+- First `make ingest` (`--skip-fetch`, includes the ~64 MB model download and CPU embedding): about 56 seconds wall clock.
+- Second run, with fetch: all 30 documents logged `current`; row counts unchanged (30 documents, 2,182 chunks). Currency is keyed on extracted text, so HTML pages whose bytes change on each fetch are not re-embedded.
+- Image `policy-qa-agent-app`: 687 MB, model baked in; `docker run --network none` printed 384.

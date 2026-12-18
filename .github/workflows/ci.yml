@@ -7,6 +7,22 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
+    # A real Postgres with pgvector so the database tests run instead of skipping.
+    # Tests use FakeEmbedder; CI never downloads the embedding model.
+    services:
+      db:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: policyqa
+          POSTGRES_PASSWORD: policyqa
+          POSTGRES_DB: policyqa
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U policyqa -d policyqa"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
@@ -14,3 +30,5 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run pytest -q
+        env:
+          DATABASE_URL: postgresql://policyqa:policyqa@localhost:5433/policyqa

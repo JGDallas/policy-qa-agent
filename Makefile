@@ -16,7 +16,8 @@ migrate:   ## apply migrations/*.sql in name order
 fetch:     ## download the documents listed in corpus/manifest.yaml
 	uv run python -m policyqa.ingest.fetch
 
-ingest: fetch  ## fetch, then chunk, embed and load (later steps arrive during week 1)
+ingest:    ## fetch, then chunk, embed and load (add ARGS=--skip-fetch to reuse data/)
+	uv run python -m policyqa.ingest $(ARGS)
 
 search:    ## make search q="how long to report a breach"
 	uv run python -m policyqa.retrieval.search "$(q)"
