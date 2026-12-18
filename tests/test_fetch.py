@@ -1,0 +1,100 @@
+import hashlib
+
+import httpx
+import pytest
+
+from policyqa.ingest.fetch import ManifestEntry, fetch_all, fetch_document, load_manifest
+
+ENTRY = ManifestEntry(
+    id="hand-hygiene",
+    title="Hand Hygiene",
+    publisher="Example Health",
+    url="https://example.org/hand-hygiene.pdf",
+    format="pdf",
+)
+
+
+def client_returning(body: bytes, status: int = 200) -> httpx.Client:
+    """An httpx client that answers every request with `body`; no network involved."""
+    return httpx.Client(
+        transport=httpx.MockTransport(lambda request: httpx.Response(status, content=body))
+    )
+
+
+def test_load_manifest_returns_entries(tmp_path):
+    manifest = tmp_path / "manifest.yaml"
+    manifest.write_text(
+        "documents:\n"
+        "  - id: hand-hygiene\n"
+        "    title: Hand Hygiene\n"
+        "    publisher: Example Health\n"
+        "    url: https://example.org/hand-hygiene.pdf\n"
+        "    format: pdf\n"
+    )
+    assert load_manifest(manifest) == [ENTRY]  # audience defaults to "all"
+
+
+def test_load_manifest_rejects_duplicate_ids(tmp_path):
+    manifest = tmp_path / "manifest.yaml"
+    one = "  - {id: a, title: T, publisher: P, url: 'https://example.org/a', format: html}\n"
+    manifest.write_text("documents:\n" + one + one)
+    with pytest.raises(ValueError, match="a"):
+        load_manifest(manifest)
+
+
+def test_first_fetch_writes_the_file(tmp_path):
+    result = fetch_document(ENTRY, tmp_path, client_returning(b"%PDF policy text"))
+    assert result.status == "new"
+    assert result.path == tmp_path / "hand-hygiene.pdf"
+    assert result.path.read_bytes() == b"%PDF policy text"
+    assert result.sha256 == hashlib.sha256(b"%PDF policy text").hexdigest()
+
+
+def test_same_content_is_unchanged(tmp_path):
+    fetch_document(ENTRY, tmp_path, client_returning(b"%PDF policy text"))
+    again = fetch_document(ENTRY, tmp_path, client_returning(b"%PDF policy text"))
+    assert again.status == "unchanged"
+
+
+def test_different_content_is_changed_and_overwritten(tmp_path):
+    fetch_document(ENTRY, tmp_path, client_returning(b"%PDF version 1"))
+    result = fetch_document(ENTRY, tmp_path, client_returning(b"%PDF version 2"))
+    assert result.status == "changed"
+    assert result.path.read_bytes() == b"%PDF version 2"
+
+
+def test_http_error_raises_and_writes_nothing(tmp_path):
+    with pytest.raises(httpx.HTTPStatusError):
+        fetch_document(ENTRY, tmp_path, client_returning(b"not found", status=404))
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_pdf_entry_with_html_body_raises_and_writes_nothing(tmp_path):
+    with pytest.raises(ValueError):
+        fetch_document(ENTRY, tmp_path, client_returning(b"<html>Access denied</html>"))
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_fetch_all_continues_after_a_failure(tmp_path):
+    first = ManifestEntry("first", "First", "P", "https://example.org/first", "html")
+    second = ManifestEntry("second", "Second", "P", "https://example.org/second", "html")
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/first":
+            return httpx.Response(500)
+        return httpx.Response(200, content=b"<html>ok</html>")
+
+    client = httpx.Client(transport=httpx.MockTransport(answer))
+    results, failures = fetch_all([first, second], tmp_path, client)
+    assert [r.entry.id for r in results] == ["second"]
+    assert [entry.id for entry, _ in failures] == ["first"]
+
+
+def test_load_manifest_rejects_unknown_format(tmp_path):
+    manifest = tmp_path / "manifest.yaml"
+    manifest.write_text(
+        "documents:\n"
+        "  - {id: a, title: T, publisher: P, url: 'https://example.org/a', format: docx}\n"
+    )
+    with pytest.raises(ValueError, match="docx"):
+        load_manifest(manifest)

@@ -15,6 +15,12 @@ COPY README.md ./
 COPY src ./src
 RUN uv sync --locked --no-dev
 
+# Bake the embedding model into the image so the running container needs no network.
+# The cache sits outside /app so the compose bind mounts cannot hide it.
+ENV EMBEDDING_CACHE_DIR=/opt/models/fastembed
+RUN python -c "from policyqa.ingest.embed import get_embedder; get_embedder().embed_query('warm up')" \
+    && chmod -R a+rX /opt/models
+
 RUN useradd --create-home appuser && mkdir -p /app/data && chown appuser /app/data
 USER appuser
 

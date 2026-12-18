@@ -9,4 +9,184 @@
 #     audience: all                  (who may see it; role-based access uses this in week 4)
 #
 # Pick the first 30 from corpus/candidates.yaml.
-documents: []
+documents:
+  - id: cms-bpm-ch13
+    title: Medicare Benefit Policy Manual, Chapter 13 - Rural Health Clinic (RHC) and Federally Qualified Health Center (FQHC) Services
+    publisher: Centers for Medicare & Medicaid Services
+    url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/bp102c13.pdf
+    format: pdf
+    audience: all
+  - id: cms-cpm-ch09
+    title: Medicare Claims Processing Manual, Chapter 9 - Rural Health Clinics/Federally Qualified Health Centers
+    publisher: Centers for Medicare & Medicaid Services
+    url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c09.pdf
+    format: pdf
+    audience: all
+  - id: cms-cpm-ch26
+    title: Medicare Claims Processing Manual, Chapter 26 - Completing and Processing Form CMS-1500 Data Set
+    publisher: Centers for Medicare & Medicaid Services
+    url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c26.pdf
+    format: pdf
+    audience: all
+  - id: cms-cpm-ch30
+    title: Medicare Claims Processing Manual, Chapter 30 - Financial Liability Protections
+    publisher: Centers for Medicare & Medicaid Services
+    url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c30.pdf
+    format: pdf
+    audience: all
+  - id: cms-pim-ch03
+    title: Medicare Program Integrity Manual, Chapter 3 - Verifying Potential Errors and Taking Corrective Actions
+    publisher: Centers for Medicare & Medicaid Services
+    url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/pim83c03.pdf
+    format: pdf
+    audience: all
+  - id: cms-pim-ch04
+    title: Medicare Program Integrity Manual, Chapter 4 - Program Integrity
+    publisher: Centers for Medicare & Medicaid Services
+    url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/pim83c04.pdf
+    format: pdf
+    audience: all
+  - id: cms-som-app-g
+    title: 'State Operations Manual, Appendix G - Guidance for Surveyors: Rural Health Clinics (RHCs)'
+    publisher: Centers for Medicare & Medicaid Services
+    url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/som107ap_g_rhc.pdf
+    format: pdf
+    audience: all
+  - id: hhs-privacy-summary
+    title: Summary of the HIPAA Privacy Rule
+    publisher: HHS Office for Civil Rights
+    url: https://www.hhs.gov/hipaa/for-professionals/privacy/laws-regulations/index.html
+    format: html
+    audience: all
+  - id: hhs-security-summary
+    title: Summary of the HIPAA Security Rule
+    publisher: HHS Office for Civil Rights
+    url: https://www.hhs.gov/hipaa/for-professionals/security/laws-regulations/index.html
+    format: html
+    audience: all
+  - id: hhs-min-necessary
+    title: 'Privacy Rule: Minimum Necessary'
+    publisher: HHS Office for Civil Rights
+    url: https://www.hhs.gov/hipaa/for-professionals/privacy/guidance/minimum-necessary-requirement/index.html
+    format: html
+    audience: all
+  - id: hhs-tpo
+    title: 'Privacy Rule: Uses and Disclosures for Treatment, Payment, and Health Care Operations'
+    publisher: HHS Office for Civil Rights
+    url: https://www.hhs.gov/hipaa/for-professionals/privacy/guidance/disclosures-treatment-payment-health-care-operations/index.html
+    format: html
+    audience: all
+  - id: hhs-breach
+    title: Breach Notification Rule
+    publisher: HHS Office for Civil Rights
+    url: https://www.hhs.gov/hipaa/for-professionals/breach-notification/index.html
+    format: html
+    audience: all
+  - id: hhs-ba
+    title: 'Privacy Rule: Business Associates'
+    publisher: HHS Office for Civil Rights
+    url: https://www.hhs.gov/hipaa/for-professionals/privacy/guidance/business-associates/index.html
+    format: html
+    audience: all
+  - id: hhs-telehealth
+    title: HIPAA and Telehealth
+    publisher: HHS Office for Civil Rights
+    url: https://www.hhs.gov/hipaa/for-professionals/special-topics/telehealth/index.html
+    format: html
+    audience: all
+  - id: cdc-hand-hygiene
+    title: 'Clinical Safety: Hand Hygiene for Healthcare Workers'
+    publisher: Centers for Disease Control and Prevention
+    url: https://www.cdc.gov/clean-hands/hcp/clinical-safety/index.html
+    format: html
+    audience: all
+  - id: cdc-outpatient-guide
+    title: 'Guide to Infection Prevention for Outpatient Settings: Minimum Expectations for Safe Care'
+    publisher: Centers for Disease Control and Prevention
+    url: https://www.cdc.gov/infection-control/media/pdfs/Outpatient-Guide-508.pdf
+    format: pdf
+    audience: all
+  - id: cdc-isolation-precautions
+    title: III. Precautions to Prevent Transmission of Infectious Agents
+    publisher: Centers for Disease Control and Prevention
+    url: https://www.cdc.gov/infection-control/hcp/isolation-precautions/precautions.html
+    format: html
+    audience: all
+  - id: cdc-standard-precautions-table
+    title: 'Appendix A: Table 4. Recommendations for Application of Standard Precautions for the Care of All Patients in All Healthcare Settings'
+    publisher: Centers for Disease Control and Prevention
+    url: https://www.cdc.gov/infection-control/hcp/isolation-precautions/appendix-a-table-4.html
+    format: html
+    audience: all
+  - id: utmc-hand-hygiene
+    title: Hand Hygiene (Policy 3364-109-GEN-102)
+    publisher: University of Toledo Medical Center
+    url: https://www.utoledo.edu/policies/utmc/infection_control/pdfs/3364-109-GEN-102.pdf
+    format: pdf
+    audience: all
+  - id: utmc-patient-rights
+    title: Patient Rights and Responsibilities (Policy 3364-100-60-02)
+    publisher: University of Toledo Medical Center
+    url: https://www.utoledo.edu/policies/utmc/administrative/pdfs/3364-100-60-02.pdf
+    format: pdf
+    audience: all
+  - id: utmc-visitation
+    title: Visitation of Patients (Policy 3364-100-85-03)
+    publisher: University of Toledo Medical Center
+    url: https://www.utoledo.edu/policies/utmc/administrative/pdfs/3364-100-85-03.pdf
+    format: pdf
+    audience: all
+  - id: utmc-consent
+    title: Consent to Treat and Informed Consent (Policy 3364-100-10-01)
+    publisher: University of Toledo Medical Center
+    url: https://www.utoledo.edu/policies/utmc/administrative/pdfs/3364-100-10-01.pdf
+    format: pdf
+    audience: all
+  - id: utoledo-release-info
+    title: Release of health information (Policy 3364-90-01)
+    publisher: The University of Toledo
+    url: https://www.utoledo.edu/policies/administration/compliance/pdfs/3364-90-01.pdf
+    format: pdf
+    audience: all
+  - id: lacdhs-language-services
+    title: Language Services for Individuals Who are Limited English Proficient (LEP)
+    publisher: Los Angeles County Department of Health Services
+    url: https://file.lacounty.gov/SDSInter/dhs/246003_Admin-B831-LanguageServicesforIndividualsWhoareLimitedEnglishProficient.pdf
+    format: pdf
+    audience: all
+  - id: natividad-communication
+    title: Provision of Culturally Competent & Effective Communication to Patients
+    publisher: Natividad Medical Center (Monterey County)
+    url: https://www.natividad.com/wp-content/uploads/2019/07/Provision-of-Culturally-Competent-Effective-Communication-to-Patients.pdf
+    format: pdf
+    audience: all
+  - id: ucd-charity-care
+    title: Charity Care Screening
+    publisher: UC Davis Health
+    url: https://health.ucdavis.edu/media-resources/patients-visitors/documents/pdfs/financial-assistance-policy-eng.pdf
+    format: pdf
+    audience: all
+  - id: uci-charity-care
+    title: Charity Care Policy
+    publisher: UC Irvine Health
+    url: https://www.ucihealth.org/-/media/files/pdf/patients-visitors/financial-services/charity-care-policy-september-2025.pdf
+    format: pdf
+    audience: all
+  - id: uci-dress-code
+    title: Dress and Personal Appearance Code
+    publisher: UC Irvine Health
+    url: https://www.ucihealth.org/-/media/files/pdf/human-resources/dress-and-personal-appearance-code.pdf
+    format: pdf
+    audience: all
+  - id: sfdph-authorization
+    title: Authorization for Use & Disclosure of PHI (Policy C.1.0)
+    publisher: San Francisco Department of Public Health
+    url: https://media.api.sf.gov/documents/C.1.0_Authorization_for_Use_and_Disclosure_of_PHI_2026.02.11.pdf
+    format: pdf
+    audience: all
+  - id: unc-phi-authorization
+    title: Uses and Disclosure of PHI Requiring Authorization
+    publisher: UNC Health
+    url: https://www.med.unc.edu/patientprivacy/wp-content/uploads/sites/524/2018/09/Uses-and-Disclosure-of-PHI-Requiring-Authorization.pdf
+    format: pdf
+    audience: all

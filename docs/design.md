@@ -12,8 +12,10 @@ and the basis of a fixed-price offer to a clinic. A second project will deploy t
 Kubernetes, so it is containerized, configured by environment variables, logs structured JSON,
 and will run its evals from one command.
 
-The owner writes the core Python himself as a learning goal. Scaffolding, configuration and
-boilerplate are written for him; his code is reviewed and the suggestions explained.
+Changed 2026-12-18: the agent writes all the code and the owner learns from it afterwards
+(the first version of this note had the owner writing the core Python himself). So the code
+favours clarity, each week ends with a reading guide in `docs/walkthrough-week-N.md`, and each
+week has an implementation plan in `docs/superpowers/plans/`.
 
 ## Goals
 
@@ -82,12 +84,12 @@ section title, page, text, embedding). See `migrations/001_init.sql`.
 
 ### Week 1 tasks
 
-1. Prune `corpus/candidates.yaml` to the first 30 documents in `corpus/manifest.yaml` (owner)
-2. `ingest/fetch.py`: read manifest, download, checksum, skip unchanged (owner)
-3. `ingest/chunk.py`: split on headings, keep the section path, cap size; tests first (owner)
-4. `ingest/embed.py`: embed chunks and load them (owner)
-5. `retrieval/search.py` and `make search` (owner)
-6. Run 10 real questions by hand and note failures; these seed the eval set (both)
+1. Prune `corpus/candidates.yaml` to the first 30 documents in `corpus/manifest.yaml` (agent)
+2. `ingest/fetch.py`: read manifest, download, checksum, skip unchanged (agent)
+3. `ingest/chunk.py`: split on headings, keep the section path, cap size; tests first (agent)
+4. `ingest/embed.py`: embed chunks and load them (agent)
+5. `retrieval/search.py` and `make search` (agent)
+6. Run 10 real questions by hand and note failures; these seed the eval set
 
 ## Left to the builder
 

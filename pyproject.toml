@@ -5,10 +5,13 @@ description = "Policy Q&A agent: grounded answers with citations from public pol
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "beautifulsoup4>=4.15.0",
+    "fastembed>=0.10.0",
     "httpx>=0.29.0",
     "pgvector>=0.5.1",
     "psycopg[binary,pool]>=3.3.10",
     "pydantic-settings>=2.16.4",
+    "pypdf>=7.4.1",
     "pyyaml>=6.0.5",
 ]
 

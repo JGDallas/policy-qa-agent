@@ -14,3 +14,6 @@ wheels/
 
 # Fetched documents: never committed (some are owned by their publishers)
 data/
+
+# Downloaded embedding model
+.cache/
