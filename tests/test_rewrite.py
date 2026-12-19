@@ -1,7 +1,6 @@
 from types import SimpleNamespace
 
 import anthropic
-import httpx2
 import pytest
 
 from policyqa.retrieval.rewrite import REWRITE_PROMPT, claude_rewriter
@@ -77,5 +76,6 @@ def test_reply_without_text_blocks_returns_the_original_question():
 
 
 def test_api_error_returns_the_original_question():
-    error = anthropic.APIConnectionError(request=httpx2.Request("POST", "https://example.test"))
+    # The SDK only stores `request`, so a stand-in avoids importing its HTTP library.
+    error = anthropic.APIConnectionError(request=SimpleNamespace())
     assert claude_rewriter(FakeClient(error=error), "m")(QUESTION) == QUESTION
