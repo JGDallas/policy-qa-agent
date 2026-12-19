@@ -1,0 +1,150 @@
+from datetime import UTC, datetime
+
+import pytest
+from conftest import FakeEmbedder
+
+from policyqa.evals.questions import Expected, LabelledQuestion
+from policyqa.evals.retrieval import (
+    ModeResult,
+    build_parser,
+    count_matching_chunks,
+    evaluate,
+    hit_rank,
+    hits_at,
+    memoised,
+)
+from policyqa.ingest.chunk import Chunk
+from policyqa.ingest.fetch import ManifestEntry
+from policyqa.ingest.load import load_document
+from policyqa.retrieval.retrieve import RetrievalDeps
+from policyqa.retrieval.search import Passage
+
+NOW = datetime(2026, 1, 1, tzinfo=UTC)
+EMBEDDER = FakeEmbedder()
+# The real corpus shares the database, so these tests read only their own audience.
+LAB = "eval-retrieval-lab"
+
+
+def passage(document_id: str, section_path: str) -> Passage:
+    url = "https://example.org"
+    return Passage(0, document_id, "Title", "Org", url, section_path, None, "", 1.0)
+
+
+def question(qid: str, text: str, *labels: tuple[str, str]) -> LabelledQuestion:
+    expected = tuple(Expected(doc, section) for doc, section in labels)
+    return LabelledQuestion(qid, text, expected, "everyday" if expected else "unanswerable")
+
+
+# ---- hit_rank and hits_at: no database needed ----
+
+
+PASSAGES = [passage("d1", "A"), passage("d2", "B"), passage("d3", "C")]
+
+
+@pytest.mark.parametrize(
+    ("label", "rank"), [(("d1", "A"), 1), (("d3", "C"), 3), (("d9", "Z"), None)]
+)
+def test_hit_rank_is_one_based_and_none_when_absent(label, rank):
+    assert hit_rank(PASSAGES, [Expected(*label)]) == rank
+
+
+def test_hit_rank_matches_a_second_expected_entry():
+    expected = [Expected("d9", "Z"), Expected("d2", "B")]
+    assert hit_rank(PASSAGES, expected) == 2
+
+
+def test_hit_rank_needs_document_and_section_to_both_match():
+    assert hit_rank(PASSAGES, [Expected("d1", "B")]) is None
+    assert hit_rank(PASSAGES, [Expected("d2", "A")]) is None
+
+
+def test_hits_at_counts_ranks_within_n_and_ignores_none():
+    result = ModeResult("vector", {"a": 1, "b": 3, "c": 8, "d": None}, {})
+    assert hits_at(result, 3) == 2
+    assert hits_at(result, 8) == 3
+    assert hits_at(result, 1) == 1
+
+
+def test_memoised_calls_the_rewriter_once_per_question_and_exposes_rewrites():
+    calls: list[str] = []
+
+    def rewriter(text: str) -> str:
+        calls.append(text)
+        return text.upper()
+
+    wrapped, rewrites = memoised(rewriter)
+    assert wrapped("one") == "ONE"
+    assert wrapped("one") == "ONE"
+    assert wrapped("two") == "TWO"
+    assert calls == ["one", "two"]
+    assert rewrites == {"one": "ONE", "two": "TWO"}
+
+
+def test_parser_rejects_an_unknown_mode_and_lists_the_real_ones(capsys):
+    with pytest.raises(SystemExit):
+        build_parser().parse_args(["--mode", "magic"])
+    assert "hybrid+rewrite+rerank" in capsys.readouterr().err
+
+
+def test_parser_defaults_to_the_fresh_set_and_allows_repeated_modes():
+    args = build_parser().parse_args(["--mode", "vector", "--mode", "hybrid"])
+    assert str(args.set) == "evals/fresh.yaml"
+    assert args.mode == ["vector", "hybrid"]
+
+
+# ---- evaluate and count_matching_chunks: need the database ----
+
+
+def load(conn, doc_id: str, section_path: str, text: str) -> None:
+    entry = ManifestEntry(
+        doc_id, f"Title {doc_id}", "Test Org", f"https://example.org/{doc_id}", "html", audience=LAB
+    )
+    chunk = Chunk(0, section_path, section_path, 1, text)
+    load_document(
+        conn, entry, "sha", NOW, [chunk], EMBEDDER.embed_passages([section_path + " " + text])
+    )
+
+
+@pytest.fixture
+def corpus(conn):
+    load(conn, "ev-alpha", "Alpha", "Alcohol rub is used to clean hands before patient contact.")
+    load(conn, "ev-beta", "Beta", "Visitors may enter the ward in the afternoon.")
+    load(conn, "ev-gamma", "Gamma", "Parking is available in lot B near the xylophone entrance.")
+
+
+QUESTIONS = [
+    question("q1", "alcohol rub clean hands patient contact", ("ev-alpha", "Alpha")),
+    question("q2", "parking lot xylophone entrance", ("ev-gamma", "Gamma")),
+    question("q3", "what is the capital of France"),  # unanswerable
+    question("q4", "alcohol rub clean hands", ("ev-nowhere", "Missing")),  # label not stored
+]
+
+
+def test_evaluate_ranks_answerable_questions_and_skips_unanswerable(conn, corpus):
+    deps = RetrievalDeps(EMBEDDER)
+    result = evaluate(conn, deps, QUESTIONS, "vector", k=3, audiences=[LAB])
+    assert result.mode == "vector"
+    assert result.ranks == {"q1": 1, "q2": 1, "q4": None}
+    assert set(result.seconds) == {"q1", "q2", "q4"}
+    assert all(s >= 0 for s in result.seconds.values())
+
+
+def test_evaluate_calls_a_memoised_rewriter_once_per_question_across_modes(conn, corpus):
+    calls: list[str] = []
+
+    def rewriter(text: str) -> str:
+        calls.append(text)
+        return "xylophone"
+
+    wrapped, rewrites = memoised(rewriter)
+    deps = RetrievalDeps(EMBEDDER, rewriter=wrapped)
+    for mode in ("vector+rewrite", "hybrid+rewrite"):
+        evaluate(conn, deps, QUESTIONS, mode, k=3, audiences=[LAB])
+    assert sorted(calls) == sorted(q.question for q in QUESTIONS if q.expected)
+    assert set(rewrites) == set(calls)
+
+
+def test_count_matching_chunks_counts_rows_for_every_label(conn, corpus):
+    both = [Expected("ev-alpha", "Alpha"), Expected("ev-gamma", "Gamma")]
+    assert count_matching_chunks(conn, both) == 2
+    assert count_matching_chunks(conn, [Expected("ev-alpha", "Nope")]) == 0
