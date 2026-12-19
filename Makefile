@@ -1,4 +1,4 @@
-.PHONY: up down migrate fetch ingest search test lint fmt build
+.PHONY: up down migrate fetch ingest search test test-repeat lint fmt build
 
 up:        ## start Postgres and apply the schema
 	docker compose up -d --wait db
@@ -24,6 +24,13 @@ search:    ## make search q="how long to report a breach"
 
 test:
 	uv run pytest -q
+
+# A test that fails only now and then passes a single run. Run this before committing.
+N ?= 20
+test-repeat:  ## run the whole suite N times and stop at the first failure (make test-repeat N=50)
+	@for i in $$(seq 1 $(N)); do \
+		uv run pytest -q -x > .test-repeat.log 2>&1 || { cat .test-repeat.log; echo "failed on run $$i of $(N)"; rm -f .test-repeat.log; exit 1; }; \
+	done; rm -f .test-repeat.log; echo "$(N) runs, all passed"
 
 lint:
 	uv run ruff check .
