@@ -57,8 +57,10 @@ def doc_ids(passages) -> list[str]:
 
 
 def test_vector_mode_equals_search(conn, corpus):
-    expected = search(conn, EMBEDDER, "clean hands", k=2, audiences=[LAB])
-    assert run(conn, "vector", "clean hands", k=2) == expected
+    # k=1: past the one chunk that shares words with the question, every score is a tie and
+    # the order of tied rows is not fixed, so a longer list could differ between two queries.
+    expected = search(conn, EMBEDDER, "clean hands", k=1, audiences=[LAB])
+    assert run(conn, "vector", "clean hands", k=1) == expected
 
 
 def test_hybrid_returns_a_passage_only_keyword_search_finds(conn, corpus):
