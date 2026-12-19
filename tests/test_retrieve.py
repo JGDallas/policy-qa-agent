@@ -30,6 +30,10 @@ def corpus(conn):
     load(conn, "r-alpha", "Alpha", "Alcohol rub is used to clean hands before patient contact.")
     load(conn, "r-beta", "Beta", "Visitors may enter the ward in the afternoon.")
     load(conn, "r-gamma", "Gamma", "Parking is available in lot B near the xylophone entrance.")
+    # Extra chunks so that k=1 or k=2 leaves most of the audience out of the results.
+    load(conn, "r-delta", "Delta", "Fire exits are marked with green signs on every floor.")
+    load(conn, "r-epsilon", "Epsilon", "Pharmacy orders are filled within one working day.")
+    load(conn, "r-zeta", "Zeta", "Lost property is kept at the front desk for thirty days.")
 
 
 class FakeReranker:
@@ -58,8 +62,11 @@ def test_vector_mode_equals_search(conn, corpus):
 
 
 def test_hybrid_returns_a_passage_only_keyword_search_finds(conn, corpus):
-    # The rare word is a keyword hit, so the fused list must contain that chunk first.
-    assert doc_ids(run(conn, "hybrid", "xylophone", k=1)) == ["r-gamma"]
+    # Postgres stems words ("visitor" and "visitors" both become "visitor"); FakeEmbedder does
+    # not, so the vectors of this question and the Beta chunk share nothing. Only the keyword
+    # list can put that chunk at the top, so k=1 shows whether the keyword stage ran.
+    assert "r-beta" not in doc_ids(run(conn, "vector", "visitor", k=1))
+    assert doc_ids(run(conn, "hybrid", "visitor", k=1)) == ["r-beta"]
 
 
 def test_rewrite_searches_with_the_question_and_the_rewrite(conn, corpus):
@@ -67,12 +74,14 @@ def test_rewrite_searches_with_the_question_and_the_rewrite(conn, corpus):
 
     def rewriter(question: str) -> str:
         seen.append(question)
-        return "xylophone"
+        return "xylophone"  # appears in the Gamma chunk only
 
     deps = RetrievalDeps(EMBEDDER, rewriter=rewriter)
-    results = run(conn, "hybrid+rewrite", "where do cars go", deps)
+    # The question shares no word with any chunk, so with k=1 only the rewrite can win
+    # (it is the only query that scores gamma in both the vector and keyword lists).
+    results = run(conn, "hybrid+rewrite", "where do cars go", deps, k=1)
     assert seen == ["where do cars go"]
-    assert "r-gamma" in doc_ids(results)
+    assert doc_ids(results) == ["r-gamma"]
 
 
 def test_rerank_orders_by_reranker_scores_using_the_original_question(conn, corpus):

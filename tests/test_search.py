@@ -189,7 +189,10 @@ def test_keyword_search_matches_when_only_one_word_is_present(conn, lab_document
 @pytest.mark.parametrize("query", ["?!", "what is the", "a & b | c:* 'quoted\""])
 def test_keyword_search_never_raises_on_odd_input(conn, lab_documents, query):
     results = keyword_search(conn, query, audiences=[LAB])
-    assert isinstance(results, list)
+    if query in ("?!", "what is the"):  # no searchable words at all
+        assert results == []
+    else:
+        assert isinstance(results, list)
 
 
 def test_keyword_search_for_an_audience_with_no_documents_is_empty(conn, lab_documents):

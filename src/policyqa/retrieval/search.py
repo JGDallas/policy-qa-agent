@@ -68,7 +68,9 @@ class Passage:
     section_path: str
     page: int | None
     text: str
-    score: float  # cosine similarity, 1.0 is identical
+    # Scale depends on the producer: cosine similarity (search), ts_rank_cd (keyword_search)
+    # or a fused rank score (rrf). Only compare scores that came from the same list.
+    score: float
 
 
 def search(
