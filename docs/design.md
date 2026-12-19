@@ -59,7 +59,9 @@ week has an implementation plan in `docs/superpowers/plans/`.
 | Corpus | Federal documents (CMS manuals, HHS HIPAA guidance) plus real published hospital policies, fetched from `corpus/manifest.yaml` | Owner (TS-DEC-069) |
 | Embeddings | A small open model inside the container; no second vendor | Owner (TS-DEC-070) |
 | Embedding model | `BAAI/bge-small-en-v1.5` (384 dimensions) through `fastembed`, added at the embed task | Agent's call |
-| Retrieval | Vector search first; keyword search added in week 3 only if evals show the need | Agent's call |
+| Retrieval | Changed 2026-12-18 after the week-1 hand check (4 of 8): week 2 measures six combinations of vector search, keyword search, question rewriting and re-ranking on 20 fresh labelled questions and ships the simplest one within one question of the best. Rule and result: week-2 plan, `docs/week-2-notes.md` | Agent's call |
+| Refusal | An answer with no citation is shown as "I can't find that in the policies." Never a similarity cutoff | Agent's call |
+| Claude model | `claude-opus-5-5` for the answer and the question rewrite, set by `ANSWER_MODEL` and `REWRITE_MODEL`; passages sent as `search_result` blocks with citations enabled | Agent's call |
 | Tooling | uv, psycopg with plain SQL (no ORM), pytest, ruff; FastAPI added in week 2 | Agent's call |
 | Migrations | Idempotent SQL files applied by `make migrate`; a migration tool only if the schema grows | Agent's call |
 | Access roles | `documents.audience` exists from the first migration; week 4 filters retrieval on it | Agent's call |
@@ -78,8 +80,8 @@ section title, page, text, embedding). See `migrations/001_init.sql`.
 | Week | Outcome |
 | --- | --- |
 | 1 | `make up`, `make ingest`, `make search q="..."` return passages with document and section, on about 30 documents |
-| 2 | Question to grounded answer with citations; chat page; corpus grows toward 50-100 |
-| 3 | Eval set and one-command eval run; scores in the README |
+| 2 | Retrieval measured and fixed; question to grounded answer with citations; chat page |
+| 3 | Corpus grows toward 50-100 (moved from week 2, owner's word 2026-12-18: "write the plan with your picks"); eval set and one-command eval run; scores in the README |
 | 4 | Audit log, role-based access, protected-health-information design note, demo script, offer |
 
 ### Week 1 tasks
