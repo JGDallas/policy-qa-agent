@@ -67,7 +67,11 @@ def test_hybrid_returns_a_passage_only_keyword_search_finds(conn, corpus):
     # Postgres stems words ("visitor" and "visitors" both become "visitor"); FakeEmbedder does
     # not, so the vectors of this question and the Beta chunk share nothing. Only the keyword
     # list can put that chunk at the top, so k=1 shows whether the keyword stage ran.
-    assert "r-beta" not in doc_ids(run(conn, "vector", "visitor", k=1))
+    # No chunk shares a whole word with "visitor", so vector search scores every chunk 0 and
+    # cannot prefer r-beta; only the keyword path (which stems "Visitors") can pick it.
+    all_chunks = run(conn, "vector", "visitor", k=6)
+    assert len(all_chunks) == 6
+    assert all(p.score == pytest.approx(0.0, abs=1e-6) for p in all_chunks)
     assert doc_ids(run(conn, "hybrid", "visitor", k=1)) == ["r-beta"]
 
 
