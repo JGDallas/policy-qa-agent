@@ -1,4 +1,4 @@
-.PHONY: up down migrate fetch ingest search test test-repeat lint fmt build eval-retrieval
+.PHONY: up down migrate fetch ingest search test test-repeat lint fmt build eval-retrieval ask
 
 up:        ## start Postgres and apply the schema
 	docker compose up -d --wait db
@@ -31,6 +31,9 @@ test-repeat:  ## run the whole suite N times and stop at the first failure (make
 	@for i in $$(seq 1 $(N)); do \
 		uv run pytest -q -x > .test-repeat.log 2>&1 || { cat .test-repeat.log; echo "failed on run $$i of $(N)"; rm -f .test-repeat.log; exit 1; }; \
 	done; rm -f .test-repeat.log; echo "$(N) runs, all passed"
+
+ask:       ## make ask q="..." (add ARGS=--json for one JSON line)
+	uv run python -m policyqa.answer "$(q)" $(ARGS)
 
 SET ?= evals/fresh.yaml
 eval-retrieval:  ## measure the retrieval modes (make eval-retrieval SET=evals/seen.yaml)

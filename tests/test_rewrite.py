@@ -1,3 +1,4 @@
+import logging
 from types import SimpleNamespace
 
 import anthropic
@@ -5,6 +6,7 @@ import pytest
 
 from policyqa.retrieval.rewrite import REWRITE_PROMPT, claude_rewriter
 
+USAGE = SimpleNamespace(input_tokens=1, output_tokens=1)
 QUESTION = "what do we do if a fax goes to the wrong number"
 
 
@@ -29,7 +31,7 @@ def text_block(text: str) -> SimpleNamespace:
 
 
 def reply(text: str, stop_reason: str = "end_turn") -> SimpleNamespace:
-    return SimpleNamespace(stop_reason=stop_reason, content=[text_block(text)])
+    return SimpleNamespace(stop_reason=stop_reason, content=[text_block(text)], usage=USAGE)
 
 
 def test_returns_the_stripped_text():
@@ -42,6 +44,7 @@ def test_joins_text_blocks_and_skips_other_blocks():
     message = SimpleNamespace(
         stop_reason="end_turn",
         content=[thinking, text_block("breach "), text_block("notice")],
+        usage=USAGE,
     )
     assert claude_rewriter(FakeClient(message), "m")(QUESTION) == "breach notice"
 
@@ -71,7 +74,7 @@ def test_blank_reply_returns_the_original_question(text):
 
 
 def test_reply_without_text_blocks_returns_the_original_question():
-    message = SimpleNamespace(stop_reason="end_turn", content=[])
+    message = SimpleNamespace(stop_reason="end_turn", content=[], usage=USAGE)
     assert claude_rewriter(FakeClient(message), "m")(QUESTION) == QUESTION
 
 
@@ -79,3 +82,17 @@ def test_api_error_returns_the_original_question():
     # The SDK only stores `request`, so a stand-in avoids importing its HTTP library.
     error = anthropic.APIConnectionError(request=SimpleNamespace())
     assert claude_rewriter(FakeClient(error=error), "m")(QUESTION) == QUESTION
+
+
+def test_a_successful_rewrite_logs_token_usage_but_not_the_text(caplog):
+    usage = SimpleNamespace(input_tokens=40, output_tokens=7)
+    message = SimpleNamespace(
+        stop_reason="end_turn", content=[text_block("breach notice")], usage=usage
+    )
+    with caplog.at_level(logging.INFO, logger="policyqa.retrieval.rewrite"):
+        claude_rewriter(FakeClient(message), "m")(QUESTION)
+    record = next(r for r in caplog.records if r.getMessage() == "rewrite done")
+    assert (record.input_tokens, record.output_tokens) == (40, 7)
+    assert record.ms >= 0
+    assert QUESTION not in caplog.text
+    assert "breach notice" not in caplog.text

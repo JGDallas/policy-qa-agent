@@ -10,6 +10,8 @@ Search is only an aid: if the model cannot help, the original question is return
 retrieval carries on without a rewrite.
 """
 
+import time
+
 import anthropic
 
 from policyqa.logs import get_logger
@@ -36,6 +38,7 @@ def claude_rewriter(client: anthropic.Anthropic, model: str) -> Rewriter:
     """Build a rewriter that asks the model once per question."""
 
     def rewrite(question: str) -> str:
+        start = time.perf_counter()
         try:
             response = client.messages.create(
                 model=model,
@@ -51,6 +54,15 @@ def claude_rewriter(client: anthropic.Anthropic, model: str) -> Rewriter:
         if response.stop_reason != "end_turn":
             log.warning("rewrite unfinished", extra={"stop_reason": response.stop_reason})
             return question
+        # Token counts and time only: the question and its rewrite are staff text.
+        log.info(
+            "rewrite done",
+            extra={
+                "input_tokens": response.usage.input_tokens,
+                "output_tokens": response.usage.output_tokens,
+                "ms": round((time.perf_counter() - start) * 1000),
+            },
+        )
         text = "".join(b.text for b in response.content if b.type == "text").strip()
         return text or question
 

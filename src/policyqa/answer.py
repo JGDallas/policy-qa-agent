@@ -1,0 +1,295 @@
+"""Answer a staff question from the policy library, with every claim tied to a passage.
+
+Usage:
+    make ask q="Can a family member stay after visiting hours?"
+    uv run python -m policyqa.answer "Can a family member stay after hours?" --json
+
+    from policyqa.answer import answer_question
+    answer = answer_question(conn, deps, get_client(), "Can a family member stay after hours?")
+
+The retrieved passages go to Claude as `search_result` blocks with citations switched on, so
+the reply comes back as text blocks that name the passages they rest on. A reply with no
+citation at all is never shown as an answer: it is treated as "not found", because a
+confident sentence the policies do not support is the failure this service exists to avoid.
+"""
+
+import argparse
+import json
+import time
+from collections.abc import Sequence
+from dataclasses import asdict, dataclass
+from typing import Any, Literal
+
+import anthropic
+import psycopg
+
+from policyqa.config import get_settings
+from policyqa.db import connect
+from policyqa.ingest.embed import get_embedder
+from policyqa.llm import get_client
+from policyqa.logs import configure_logging, get_logger
+from policyqa.retrieval.rerank import get_reranker
+from policyqa.retrieval.retrieve import RetrievalDeps, retrieve
+from policyqa.retrieval.rewrite import claude_rewriter
+from policyqa.retrieval.search import Passage
+
+log = get_logger(__name__)
+
+NOT_FOUND_TEXT = "I can't find that in the policies."
+DECLINED_TEXT = "This question could not be answered. Try rewording it."
+
+SYSTEM_PROMPT = """\
+You answer questions from staff at a medical clinic about the clinic's policies and the
+federal rules it follows. The user message contains passages retrieved from the policy
+library, followed by the question.
+
+Answer only from those passages. Staff act on these answers, and a confident answer the
+policy does not support is worse than no answer, so state only what a passage says and let
+every factual sentence rest on a passage you can cite. Do not fill gaps from general
+knowledge, even when you are sure of the general rule.
+
+If the passages do not answer the question, reply with exactly this sentence and nothing
+else: I can't find that in the policies.
+If they answer only part of it, answer that part and say plainly which part the passages
+do not cover.
+
+The passages can come from different organisations' policies and may disagree. When they
+do, say which document says what instead of merging them.
+
+Write for someone at a front desk or a nursing station: lead with the answer in a sentence
+or two, then any condition or exception that changes what they should do. Plain prose, no
+headings, no preamble, and no list of sources at the end; the application shows the
+citations.
+"""
+
+# The request asks for server-side fallback so a policy refusal is retried on another model.
+FALLBACK_BETA = "server-side-fallback-2026-07-01"
+MAX_TOKENS = 16000
+CITATION_TYPE = "search_result_location"
+
+
+class AnswerError(Exception):
+    """The model's reply cannot be turned into an answer (cut off, or cites a missing passage)."""
+
+
+@dataclass(frozen=True)
+class Segment:
+    """A run of answer text. `passages` index into Answer.passages, in first-cited order."""
+
+    text: str
+    passages: tuple[int, ...]
+
+
+@dataclass(frozen=True)
+class Answer:
+    status: Literal["answered", "not_found", "declined"]
+    segments: tuple[Segment, ...]
+    passages: tuple[Passage, ...]  # everything sent, so a segment's indexes point into this
+    model: str
+    input_tokens: int
+    output_tokens: int
+
+
+def build_content(question: str, passages: Sequence[Passage]) -> list[dict]:
+    """The user message: one citable block per passage, in order, then the bare question.
+
+    Citations name a passage by its position among these blocks, so the order is the key.
+    """
+    blocks: list[dict] = [
+        {
+            "type": "search_result",
+            "source": p.source_url,
+            "title": f"{p.title} | {p.section_path}",
+            "content": [{"type": "text", "text": p.text}],
+            "citations": {"enabled": True},
+        }
+        for p in passages
+    ]
+    blocks.append({"type": "text", "text": question})
+    return blocks
+
+
+def _cited_indexes(block: Any, passage_count: int) -> tuple[int, ...]:
+    """Passage indexes a text block cites, first-cited order, no repeats."""
+    indexes: list[int] = []
+    for citation in block.citations or []:
+        if citation.type != CITATION_TYPE:
+            continue
+        index = citation.search_result_index
+        if not 0 <= index < passage_count:
+            raise AnswerError("The model cited a passage that was not sent to it.")
+        if index not in indexes:
+            indexes.append(index)
+    return tuple(indexes)
+
+
+def _fixed_answer(
+    status: Literal["not_found", "declined"], text: str, passages: Sequence[Passage], message: Any
+) -> Answer:
+    """An answer that is a single stock sentence, keeping the call's model and token counts."""
+    return Answer(
+        status,
+        (Segment(text, ()),),
+        tuple(passages),
+        message.model,
+        message.usage.input_tokens,
+        message.usage.output_tokens,
+    )
+
+
+def parse_message(message: Any, passages: Sequence[Passage]) -> Answer:
+    """Turn the model's reply into an Answer, showing anything uncited as a refusal.
+
+    Text is kept verbatim because the segments are joined back together for display.
+    """
+    if message.stop_reason == "refusal":
+        return _fixed_answer("declined", DECLINED_TEXT, passages, message)
+    if message.stop_reason != "end_turn":
+        raise AnswerError(f"The answer was not finished (stop reason: {message.stop_reason}).")
+    segments = [
+        Segment(block.text, _cited_indexes(block, len(passages)))
+        for block in message.content
+        if block.type == "text" and block.text != ""
+    ]
+    if not any(segment.passages for segment in segments):
+        return _fixed_answer("not_found", NOT_FOUND_TEXT, passages, message)
+    return Answer(
+        "answered",
+        tuple(segments),
+        tuple(passages),
+        message.model,
+        message.usage.input_tokens,
+        message.usage.output_tokens,
+    )
+
+
+def answer_question(
+    conn: psycopg.Connection,
+    deps: RetrievalDeps,
+    client: anthropic.Anthropic,
+    question: str,
+    audiences: Sequence[str] = ("all",),
+) -> Answer:
+    """Retrieve passages, ask the model once, and return a cited answer or a refusal.
+
+    Anthropic errors are not caught here: the caller decides what each one means for a user.
+    """
+    if not question.strip():
+        raise ValueError("The question is empty.")
+    settings = get_settings()
+    start = time.perf_counter()
+    passages = retrieve(
+        conn, deps, question, settings.retrieval_mode, settings.context_passages, audiences
+    )
+    if passages:
+        message = client.beta.messages.create(
+            model=settings.answer_model,
+            max_tokens=MAX_TOKENS,
+            system=SYSTEM_PROMPT,
+            messages=[{"role": "user", "content": build_content(question, passages)}],
+            output_config={"effort": settings.answer_effort},
+            betas=[FALLBACK_BETA],
+            fallbacks="default",
+        )
+        answer = parse_message(message, passages)
+        _log_discarded_text(message, answer)
+    else:
+        answer = Answer("not_found", (Segment(NOT_FOUND_TEXT, ()),), (), "", 0, 0)
+    log.info(
+        "answered question",
+        extra={
+            "status": answer.status,
+            "mode": settings.retrieval_mode,
+            "model": answer.model,
+            "passages": len(passages),
+            "cited": len({i for s in answer.segments for i in s.passages}),
+            "input_tokens": answer.input_tokens,
+            "output_tokens": answer.output_tokens,
+            "ms": round((time.perf_counter() - start) * 1000),
+        },
+    )
+    return answer
+
+
+def _log_discarded_text(message: Any, answer: Answer) -> None:
+    """Record that uncited text was replaced by a refusal, by length only.
+
+    The model saying "not found" itself is the expected path, not a discard.
+    """
+    if answer.status != "not_found":
+        return
+    text = "".join(b.text for b in message.content if b.type == "text")
+    if text.strip() and text.strip() != NOT_FOUND_TEXT:
+        log.warning("uncited_answer_discarded", extra={"chars": len(text)})
+
+
+def answer_to_dict(answer: Answer) -> dict:
+    """The answer as plain data for JSON. Scores and chunk ids are retrieval detail, so left out."""
+    return {
+        "status": answer.status,
+        "segments": [asdict(s) for s in answer.segments],
+        "passages": [
+            {
+                "document_id": p.document_id,
+                "title": p.title,
+                "publisher": p.publisher,
+                "section_path": p.section_path,
+                "page": p.page,
+                "source_url": p.source_url,
+                "text": p.text,
+            }
+            for p in answer.passages
+        ],
+        "model": answer.model,
+        "input_tokens": answer.input_tokens,
+        "output_tokens": answer.output_tokens,
+    }
+
+
+def print_answer(answer: Answer) -> None:
+    """What a person reads: status, the answer text, then the passages it cites."""
+    print(f"status: {answer.status}")
+    print("".join(segment.text for segment in answer.segments))
+    cited = sorted({i for segment in answer.segments for i in segment.passages})
+    for number, index in enumerate(cited, start=1):
+        p = answer.passages[index]
+        page = f", page {p.page}" if p.page is not None else ""
+        print(f"{number}. {p.title} | {p.section_path}{page}\n   {p.source_url}")
+
+
+def build_deps() -> RetrievalDeps:
+    """The embedder always; the rewriter and re-ranker only when the mode names them."""
+    settings = get_settings()
+    stages = settings.retrieval_mode.split("+")
+    reranker = get_reranker() if "rerank" in stages else None
+    rewriter = None
+    if "rewrite" in stages:
+        rewriter = claude_rewriter(get_client(), settings.rewrite_model)
+    return RetrievalDeps(get_embedder(), reranker, rewriter)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Answer a question from the policy library.")
+    parser.add_argument("question")
+    parser.add_argument("--json", action="store_true", help="print the answer as one JSON line")
+    args = parser.parse_args(argv)
+    configure_logging(get_settings().log_level)
+    try:
+        deps = build_deps()
+        with connect() as conn:
+            answer = answer_question(conn, deps, get_client(), args.question)
+    except anthropic.APIError as error:
+        print(f"The model service failed ({type(error).__name__}). Try again in a moment.")
+        return 1
+    except (AnswerError, ValueError) as error:
+        print(f"The answer could not be used: {error}")
+        return 1
+    if args.json:
+        print(json.dumps(answer_to_dict(answer)))
+    else:
+        print_answer(answer)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
