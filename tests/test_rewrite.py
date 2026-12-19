@@ -1,0 +1,81 @@
+from types import SimpleNamespace
+
+import anthropic
+import httpx2
+import pytest
+
+from policyqa.retrieval.rewrite import REWRITE_PROMPT, claude_rewriter
+
+QUESTION = "what do we do if a fax goes to the wrong number"
+
+
+class FakeClient:
+    """Stands in for anthropic.Anthropic: records the request and replays a canned reply."""
+
+    def __init__(self, reply=None, error=None):
+        self.reply = reply
+        self.error = error
+        self.kwargs: dict = {}
+        self.messages = SimpleNamespace(create=self._create)
+
+    def _create(self, **kwargs):
+        self.kwargs = kwargs
+        if self.error:
+            raise self.error
+        return self.reply
+
+
+def text_block(text: str) -> SimpleNamespace:
+    return SimpleNamespace(type="text", text=text)
+
+
+def reply(text: str, stop_reason: str = "end_turn") -> SimpleNamespace:
+    return SimpleNamespace(stop_reason=stop_reason, content=[text_block(text)])
+
+
+def test_returns_the_stripped_text():
+    client = FakeClient(reply("\n breach impermissible disclosure \n"))
+    assert claude_rewriter(client, "m")(QUESTION) == "breach impermissible disclosure"
+
+
+def test_joins_text_blocks_and_skips_other_blocks():
+    thinking = SimpleNamespace(type="thinking", thinking="ignored")
+    message = SimpleNamespace(
+        stop_reason="end_turn",
+        content=[thinking, text_block("breach "), text_block("notice")],
+    )
+    assert claude_rewriter(FakeClient(message), "m")(QUESTION) == "breach notice"
+
+
+def test_request_uses_the_model_low_effort_and_the_prompt():
+    client = FakeClient(reply("breach"))
+    claude_rewriter(client, "some-model")(QUESTION)
+    kwargs = client.kwargs
+    assert kwargs["model"] == "some-model"
+    assert kwargs["output_config"] == {"effort": "low"}
+    assert kwargs["system"] == REWRITE_PROMPT
+    assert kwargs["messages"] == [{"role": "user", "content": QUESTION}]
+    assert kwargs["max_tokens"] == 2000
+    assert "temperature" not in kwargs
+    assert "thinking" not in kwargs
+
+
+@pytest.mark.parametrize("stop_reason", ["max_tokens", "refusal", "pause_turn"])
+def test_unfinished_reply_returns_the_original_question(stop_reason):
+    client = FakeClient(reply("partial words", stop_reason))
+    assert claude_rewriter(client, "m")(QUESTION) == QUESTION
+
+
+@pytest.mark.parametrize("text", ["", "   \n "])
+def test_blank_reply_returns_the_original_question(text):
+    assert claude_rewriter(FakeClient(reply(text)), "m")(QUESTION) == QUESTION
+
+
+def test_reply_without_text_blocks_returns_the_original_question():
+    message = SimpleNamespace(stop_reason="end_turn", content=[])
+    assert claude_rewriter(FakeClient(message), "m")(QUESTION) == QUESTION
+
+
+def test_api_error_returns_the_original_question():
+    error = anthropic.APIConnectionError(request=httpx2.Request("POST", "https://example.test"))
+    assert claude_rewriter(FakeClient(error=error), "m")(QUESTION) == QUESTION

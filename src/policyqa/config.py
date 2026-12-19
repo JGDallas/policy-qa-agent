@@ -8,6 +8,7 @@ Usage:
 from functools import lru_cache
 from pathlib import Path
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -27,6 +28,13 @@ class Settings(BaseSettings):
     retrieval_mode: str = "hybrid"
     # How many passages are handed to the model as context for an answer.
     context_passages: int = 8
+    # Unset is fine: the Anthropic SDK then looks for credentials itself.
+    anthropic_api_key: SecretStr | None = None
+    answer_model: str = "claude-opus-5-5"
+    rewrite_model: str = "claude-opus-5-5"
+    answer_effort: str = "medium"
+    # Cross-encoder that re-reads question and passage together to re-order candidates.
+    rerank_model: str = "Xenova/ms-marco-MiniLM-L-6-v2"
 
 
 @lru_cache
