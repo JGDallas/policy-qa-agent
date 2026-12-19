@@ -7,7 +7,7 @@ def test_defaults():
     settings = Settings(_env_file=None)
     assert settings.embedding_dim == 384
     assert settings.manifest_path == Path("corpus/manifest.yaml")
-    assert settings.retrieval_mode == "hybrid"
+    assert settings.retrieval_mode == "vector+rewrite"
     assert settings.context_passages == 8
 
 

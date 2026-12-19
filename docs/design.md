@@ -59,7 +59,7 @@ week has an implementation plan in `docs/superpowers/plans/`.
 | Corpus | Federal documents (CMS manuals, HHS HIPAA guidance) plus real published hospital policies, fetched from `corpus/manifest.yaml` | Owner (TS-DEC-069) |
 | Embeddings | A small open model inside the container; no second vendor | Owner (TS-DEC-070) |
 | Embedding model | `BAAI/bge-small-en-v1.5` (384 dimensions) through `fastembed`, added at the embed task | Agent's call |
-| Retrieval | Changed 2026-12-18 after the week-1 hand check (4 of 8): week 2 measures six combinations of vector search, keyword search, question rewriting and re-ranking on 20 fresh labelled questions and ships the simplest one within one question of the best. Rule and result: week-2 plan, `docs/week-2-notes.md` | Agent's call |
+| Retrieval | Changed 2026-12-18 after the week-1 hand check (4 of 8): week 2 measures six combinations of vector search, keyword search, question rewriting and re-ranking on 20 fresh labelled questions and ships the simplest one within one question of the best. Result 2026-12-19: `vector+rewrite` (vector search with the question and with a reworded question, fused), 17 of 20 fresh questions in the top 8 against 15 for vector search alone; target was 16. Rule and numbers: week-2 plan, `docs/week-2-notes.md` | Agent's call |
 | Refusal | An answer with no citation is shown as "I can't find that in the policies." Never a similarity cutoff | Agent's call |
 | Claude model | `claude-opus-5-5` for the answer and the question rewrite, set by `ANSWER_MODEL` and `REWRITE_MODEL`; passages sent as `search_result` blocks with citations enabled | Agent's call |
 | Tooling | uv, psycopg with plain SQL (no ORM), pytest, ruff; FastAPI added in week 2 | Agent's call |

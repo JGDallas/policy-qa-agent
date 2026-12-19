@@ -25,7 +25,7 @@ class Settings(BaseSettings):
     embedding_cache_dir: Path = Path(".cache/fastembed")
     log_level: str = "INFO"
     # Which retrieval stages to run (see policyqa.retrieval.retrieve.MODES).
-    retrieval_mode: str = "hybrid"
+    retrieval_mode: str = "vector+rewrite"
     # How many passages are handed to the model as context for an answer.
     context_passages: int = 8
     # Unset is fine: the Anthropic SDK then looks for credentials itself.
