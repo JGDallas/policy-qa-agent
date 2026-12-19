@@ -1,0 +1,59 @@
+# The ten questions from docs/week-1-notes.md ("Retrieval check"), wording and labels as written there.
+# They were seen by the people tuning retrieval, so they are not an unbiased test set.
+questions:
+  - id: s01
+    style: everyday
+    question: "A patient's lab results were emailed to the wrong person. How long do we have to tell the patient?"
+    expected:
+      - document_id: hhs-breach
+        section_path: "Breach Notification Rule > Breach Notification Requirements > Individual Notice"
+  - id: s02
+    style: same-words
+    question: "Can a family member stay with a patient after visiting hours are over?"
+    expected:
+      - document_id: utmc-visitation
+        section_path: "(D) Procedure"
+  - id: s03
+    style: same-words
+    question: "Are nurses allowed to have visible tattoos at work?"
+    expected:
+      - document_id: uci-dress-code
+        section_path: "III. POLICY"
+  - id: s04
+    style: same-words
+    question: "Can a patient get financial assistance even if they never filled out the application?"
+    expected:
+      - document_id: uci-charity-care
+        section_path: "IX. PRESUMPTIVE ELIGIBILITY"
+  - id: s05
+    style: same-words
+    question: "If a patient comes back to our rural clinic in the afternoon, do we bill that as a second visit?"
+    expected:
+      - document_id: cms-bpm-ch13
+        section_path: "40 - RHC and FQHC Visits > 40.3 - Multiple Visits on Same Day"
+  - id: s06
+    style: everyday
+    question: "Does a patient with a contagious illness need to be isolated in an outpatient clinic?"
+    expected:
+      - document_id: cdc-isolation-precautions
+        section_path: "III. Precautions to Prevent Transmission of Infectious Agents > III.E. Application of Transmission-Based Precautions in Ambulatory and Home Care Settings"
+  - id: s07
+    style: everyday
+    question: "A patient does not speak English. Can their relative interpret for the doctor?"
+    expected:
+      - document_id: lacdhs-language-services
+        section_path: "PROCEDURES"
+  - id: s08
+    style: everyday
+    question: "Do we need a special agreement with our billing company before sharing patient information with them?"
+    expected:
+      - document_id: hhs-ba
+        section_path: "Privacy Rule: Business Associates > Business Associate Agreements"
+  - id: s09
+    style: unanswerable
+    question: "How many paid sick days do staff get each year?"
+    expected: []
+  - id: s10
+    style: unanswerable
+    question: "What are the steps to recalibrate the glucose meters in the clinic?"
+    expected: []
