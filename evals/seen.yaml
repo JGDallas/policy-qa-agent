@@ -1,4 +1,5 @@
-# The ten questions from docs/week-1-notes.md ("Retrieval check"), wording and labels as written there.
+# The ten questions from docs/week-1-notes.md ("Retrieval check"), wording and labels as written there,
+# except s06, whose label was corrected to the stored section path (the notes had an abbreviated one).
 # They were seen by the people tuning retrieval, so they are not an unbiased test set.
 questions:
   - id: s01

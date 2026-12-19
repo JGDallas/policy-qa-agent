@@ -73,8 +73,22 @@ def test_answerable_without_labels_is_rejected(tmp_path):
 
 
 def test_a_missing_field_is_rejected(tmp_path):
-    with pytest.raises(ValueError, match="question"):
+    with pytest.raises(ValueError, match="question q01: missing field 'question'"):
         load_questions(write(tmp_path, "questions:\n  - id: q01\n    style: everyday\n"))
+
+
+def test_a_file_without_a_questions_key_is_rejected(tmp_path):
+    with pytest.raises(ValueError, match="no top-level 'questions' list"):
+        load_questions(write(tmp_path, "items: []\n"))
+
+
+def test_a_label_without_a_section_path_is_rejected(tmp_path):
+    text = (
+        "questions:\n  - id: q01\n    style: everyday\n    question: Why?\n"
+        "    expected:\n      - document_id: d\n"
+    )
+    with pytest.raises(ValueError, match="question q01: an expected label needs 'section_path'"):
+        load_questions(write(tmp_path, text))
 
 
 def test_check_labels_names_the_question_whose_label_is_missing(conn):

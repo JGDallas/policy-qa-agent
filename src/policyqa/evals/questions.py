@@ -37,6 +37,14 @@ class LabelledQuestion:
     style: str
 
 
+def parse_label(qid: str, entry: dict) -> Expected:
+    """One expected label. Both fields are required, so a typo fails here, not as a KeyError."""
+    for field in ("document_id", "section_path"):
+        if not entry.get(field):
+            raise ValueError(f"question {qid}: an expected label needs '{field}'")
+    return Expected(entry["document_id"], entry["section_path"])
+
+
 def parse_question(item: dict) -> LabelledQuestion:
     """Turn one YAML entry into a question, or raise ValueError saying what is wrong."""
     qid = item.get("id", "<no id>")
@@ -45,10 +53,7 @@ def parse_question(item: dict) -> LabelledQuestion:
             raise ValueError(f"question {qid}: missing field '{field}'")
     if item["style"] not in STYLES:
         raise ValueError(f"question {qid}: style '{item['style']}' is not one of {STYLES}")
-    expected = tuple(
-        Expected(entry["document_id"], entry["section_path"])
-        for entry in item.get("expected") or []
-    )
+    expected = tuple(parse_label(qid, entry) for entry in item.get("expected") or [])
     if item["style"] == "unanswerable" and expected:
         raise ValueError(f"question {qid}: an unanswerable question must have no expected labels")
     if item["style"] != "unanswerable" and not expected:
@@ -61,6 +66,8 @@ def parse_question(item: dict) -> LabelledQuestion:
 def load_questions(path: Path) -> list[LabelledQuestion]:
     """Read a question file. Raises ValueError on a repeated id or any malformed entry."""
     data = yaml.safe_load(path.read_text())
+    if not isinstance(data, dict) or not isinstance(data.get("questions"), list):
+        raise ValueError(f"{path}: no top-level 'questions' list")
     questions = [parse_question(item) for item in data["questions"]]
     ids = [q.id for q in questions]
     for qid in sorted(set(ids)):

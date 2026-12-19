@@ -113,7 +113,7 @@ The eight answerable questions come from eight different documents.
 | 3 | Are nurses allowed to have visible tattoos at work? | uci-dress-code | III. POLICY |
 | 4 | Can a patient get financial assistance even if they never filled out the application? | uci-charity-care | IX. PRESUMPTIVE ELIGIBILITY |
 | 5 | If a patient comes back to our rural clinic in the afternoon, do we bill that as a second visit? | cms-bpm-ch13 | 40 - RHC and FQHC Visits > 40.3 - Multiple Visits on Same Day |
-| 6 | Does a patient with a contagious illness need to be isolated in an outpatient clinic? | cdc-isolation-precautions | III.E. Application of Transmission-Based Precautions in Ambulatory Care |
+| 6 | Does a patient with a contagious illness need to be isolated in an outpatient clinic? | cdc-isolation-precautions | III. Precautions to Prevent Transmission of Infectious Agents > III.E. Application of Transmission-Based Precautions in Ambulatory and Home Care Settings |
 | 7 | A patient does not speak English. Can their relative interpret for the doctor? | lacdhs-language-services | PROCEDURES |
 | 8 | Do we need a special agreement with our billing company before sharing patient information with them? | hhs-ba | Privacy Rule: Business Associates > Business Associate Agreements |
 | 9 | How many paid sick days do staff get each year? | none (not in the corpus) | none |
