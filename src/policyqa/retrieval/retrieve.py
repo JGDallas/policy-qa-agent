@@ -1,0 +1,90 @@
+"""The retrieval pipeline: pick the search stages from a mode name.
+
+Usage:
+    from policyqa.retrieval.retrieve import RetrievalDeps, retrieve
+    deps = RetrievalDeps(get_embedder())
+    passages = retrieve(conn, deps, "how long to report a breach", mode="hybrid")
+
+A mode is the stages joined by "+": vector search always; "hybrid" adds keyword search;
+"rewrite" also searches with a reworded question; "rerank" re-orders the candidates with a
+model that reads question and passage together.
+"""
+
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from typing import Protocol
+
+import psycopg
+
+from policyqa.ingest.embed import Embedder
+from policyqa.retrieval.fuse import rrf
+from policyqa.retrieval.search import Passage, keyword_search, search
+
+MODES = (
+    "vector",
+    "hybrid",
+    "hybrid+rerank",
+    "vector+rewrite",
+    "hybrid+rewrite",
+    "hybrid+rewrite+rerank",
+)
+# How many results each search contributes before fusion and re-ranking narrow them down.
+CANDIDATES = 50
+
+Rewriter = Callable[[str], str]
+
+
+class Reranker(Protocol):
+    def scores(self, query: str, texts: list[str]) -> list[float]:
+        """One relevance score per text for the query; higher is more relevant."""
+        ...
+
+
+@dataclass(frozen=True)
+class RetrievalDeps:
+    """The optional collaborators a mode may need; the embedder is always required."""
+
+    embedder: Embedder
+    reranker: Reranker | None = None
+    rewriter: Rewriter | None = None
+
+
+def retrieve(
+    conn: psycopg.Connection,
+    deps: RetrievalDeps,
+    question: str,
+    mode: str,
+    k: int = 8,
+    audiences: Sequence[str] = ("all",),
+) -> list[Passage]:
+    """Return the k best passages for the question using the stages the mode names."""
+    if mode not in MODES:
+        raise ValueError(f"unknown retrieval mode {mode!r}; choose one of {', '.join(MODES)}")
+    stages = mode.split("+")
+    if "rewrite" in stages and deps.rewriter is None:
+        raise ValueError(f"mode {mode!r} needs a rewriter")
+    if "rerank" in stages and deps.reranker is None:
+        raise ValueError(f"mode {mode!r} needs a reranker")
+
+    queries = [question]
+    if deps.rewriter is not None and "rewrite" in stages:
+        queries.append(deps.rewriter(question))
+
+    lists: list[list[Passage]] = []
+    for query in queries:
+        lists.append(search(conn, deps.embedder, query, CANDIDATES, audiences))
+        if "hybrid" in stages:
+            lists.append(keyword_search(conn, query, CANDIDATES, audiences))
+    candidates = lists[0] if len(lists) == 1 else rrf(lists, CANDIDATES)
+
+    if deps.reranker is not None and "rerank" in stages:
+        candidates = _rerank(deps.reranker, question, candidates)
+    return candidates[:k]
+
+
+def _rerank(reranker: Reranker, question: str, candidates: list[Passage]) -> list[Passage]:
+    """Order candidates by the reranker, judging against the user's own words, not a rewrite."""
+    texts = [f"{p.title} | {p.section_path}\n{p.text}" for p in candidates]
+    scores = reranker.scores(question, texts)
+    ranked = sorted(zip(scores, candidates, strict=True), key=lambda pair: -pair[0])
+    return [passage for _, passage in ranked]

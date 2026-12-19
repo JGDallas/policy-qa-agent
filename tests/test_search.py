@@ -8,7 +8,7 @@ from conftest import FakeEmbedder
 from policyqa.ingest.chunk import Chunk
 from policyqa.ingest.fetch import ManifestEntry
 from policyqa.ingest.load import load_document
-from policyqa.retrieval.search import main, search
+from policyqa.retrieval.search import keyword_search, main, search
 
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
 EMBEDDER = FakeEmbedder()
@@ -26,6 +26,27 @@ STAFF_ONLY = ManifestEntry(
     "https://example.org/parking",
     "html",
     audience="staff",
+)
+
+
+# The real corpus lives in the same database, so keyword tests search a private audience
+# that only their own rows belong to.
+LAB = "lab"
+LAB_VISITORS = ManifestEntry(
+    "t-lab-visitors",
+    "Visitor Hours Policy",
+    "Test Org",
+    "https://example.org/lab-visitors",
+    "html",
+    audience=LAB,
+)
+LAB_HYGIENE = ManifestEntry(
+    "t-lab-hygiene",
+    "Hand Hygiene Policy",
+    "Test Org",
+    "https://example.org/lab-hygiene",
+    "html",
+    audience=LAB,
 )
 
 
@@ -118,3 +139,64 @@ def test_main_json_prints_full_passages(conn, two_documents, monkeypatch, capsys
     (passage,) = json.loads(capsys.readouterr().out)
     assert passage["document_id"] == "t-hygiene"
     assert "alcohol rub" in passage["text"]
+
+
+def chunk_ids(conn, document_id: str) -> set[int]:
+    rows = conn.execute("select id from chunks where document_id = %s", (document_id,))
+    return {row[0] for row in rows}
+
+
+def test_search_results_carry_the_chunk_id_of_their_row(conn, two_documents):
+    results = search(conn, EMBEDDER, "clean hands alcohol rub")
+    top = results[0]
+    assert top.document_id == "t-hygiene"
+    assert top.chunk_id in chunk_ids(conn, "t-hygiene")
+
+
+@pytest.fixture
+def lab_documents(conn):
+    load(
+        conn,
+        LAB_VISITORS,
+        "Rules > Zebra crossing",
+        "Visiting hours run from two to four in the afternoon each day.",
+    )
+    load(
+        conn,
+        LAB_HYGIENE,
+        "Procedure > Cleaning hands",
+        "Staff must clean hands with alcohol rub before every patient contact.",
+    )
+
+
+def test_keyword_search_ranks_the_matching_chunk_first(conn, lab_documents):
+    results = keyword_search(conn, "visiting hours", audiences=[LAB])
+    assert results[0].document_id == "t-lab-visitors"
+    assert results[0].chunk_id in chunk_ids(conn, "t-lab-visitors")
+    assert results[0].score > 0
+
+
+def test_keyword_search_finds_a_word_only_in_the_section_path(conn, lab_documents):
+    results = keyword_search(conn, "zebra", audiences=[LAB])
+    assert [p.document_id for p in results] == ["t-lab-visitors"]
+
+
+def test_keyword_search_matches_when_only_one_word_is_present(conn, lab_documents):
+    results = keyword_search(conn, "when must staff wear gloves or clean hands", audiences=[LAB])
+    assert results[0].document_id == "t-lab-hygiene"
+
+
+@pytest.mark.parametrize("query", ["?!", "what is the", "a & b | c:* 'quoted\""])
+def test_keyword_search_never_raises_on_odd_input(conn, lab_documents, query):
+    results = keyword_search(conn, query, audiences=[LAB])
+    assert isinstance(results, list)
+
+
+def test_keyword_search_for_an_audience_with_no_documents_is_empty(conn, lab_documents):
+    assert keyword_search(conn, "visiting hours", audiences=["nobody"]) == []
+
+
+@pytest.mark.parametrize("query", ["", "   ", "\n"])
+def test_an_empty_keyword_query_raises(conn, query):
+    with pytest.raises(ValueError):
+        keyword_search(conn, query)

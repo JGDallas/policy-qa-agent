@@ -30,7 +30,7 @@ PREVIEW_CHARS = 300
 # `<=>` is pgvector's cosine distance (0 = identical direction, 2 = opposite). The %s that
 # follows each vector is filled in by psycopg, never by string formatting.
 SEARCH_SQL = """
-    select d.id, d.title, d.publisher, d.source_url, c.section_path, c.page, c.text,
+    select c.id, d.id, d.title, d.publisher, d.source_url, c.section_path, c.page, c.text,
            c.embedding <=> %s as distance
     from chunks c
     join documents d on d.id = c.document_id
@@ -39,9 +39,28 @@ SEARCH_SQL = """
     limit %s
 """
 
+# Keyword search. plainto_tsquery turns any text into a safe query of word stems joined by
+# AND (punctuation and stop words like "the" are dropped, never an error); swapping AND for
+# OR means a passage matches if it has any of the words, and ts_rank_cd ranks the ones with
+# more of them, closer together, higher. A question made only of stop words becomes an empty
+# query, which matches nothing.
+KEYWORD_SQL = """
+    select c.id, d.id, d.title, d.publisher, d.source_url, c.section_path, c.page, c.text,
+           ts_rank_cd(c.fts, q.tsq) as rank
+    from chunks c
+    join documents d on d.id = c.document_id
+    cross join (
+        select replace(plainto_tsquery('english', %s)::text, ' & ', ' | ')::tsquery as tsq
+    ) q
+    where d.audience = any(%s) and c.fts @@ q.tsq
+    order by rank desc, c.id
+    limit %s
+"""
+
 
 @dataclass(frozen=True)
 class Passage:
+    chunk_id: int  # chunks.id, the key that lets two searches' results be matched up
     document_id: str
     title: str
     publisher: str
@@ -69,19 +88,40 @@ def search(
     # Vector tells psycopg to send a pgvector value, not a plain float array.
     vector = Vector(embedder.embed_query(query))
     rows = conn.execute(SEARCH_SQL, (vector, list(audiences), vector, k)).fetchall()
-    return [
-        Passage(
-            document_id=doc_id,
-            title=title,
-            publisher=publisher,
-            source_url=url,
-            section_path=section_path,
-            page=page,
-            text=text,
-            score=1.0 - distance,
-        )
-        for doc_id, title, publisher, url, section_path, page, text, distance in rows
-    ]
+    return [_passage(row[:-1], score=1.0 - row[-1]) for row in rows]
+
+
+def keyword_search(
+    conn: psycopg.Connection,
+    query: str,
+    k: int = 5,
+    audiences: Sequence[str] = ("all",),
+) -> list[Passage]:
+    """Return the k passages sharing the most words with the question, best first.
+
+    Complements `search`: embeddings blur rare exact terms (a form number, a drug name) that
+    a word match finds reliably.
+    """
+    if not query.strip():
+        raise ValueError("the question is empty")
+    rows = conn.execute(KEYWORD_SQL, (query, list(audiences), k)).fetchall()
+    return [_passage(row[:-1], score=row[-1]) for row in rows]
+
+
+def _passage(row: Sequence, score: float) -> Passage:
+    """The one place a database row becomes a Passage, so both searches agree on its shape."""
+    chunk_id, doc_id, title, publisher, url, section_path, page, text = row
+    return Passage(
+        chunk_id=chunk_id,
+        document_id=doc_id,
+        title=title,
+        publisher=publisher,
+        source_url=url,
+        section_path=section_path,
+        page=page,
+        text=text,
+        score=score,
+    )
 
 
 def format_passage(rank: int, passage: Passage) -> str:

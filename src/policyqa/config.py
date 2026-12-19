@@ -23,6 +23,10 @@ class Settings(BaseSettings):
     # Where fastembed keeps the model. The Docker build fills this so runtime needs no network.
     embedding_cache_dir: Path = Path(".cache/fastembed")
     log_level: str = "INFO"
+    # Which retrieval stages to run (see policyqa.retrieval.retrieve.MODES).
+    retrieval_mode: str = "hybrid"
+    # How many passages are handed to the model as context for an answer.
+    context_passages: int = 8
 
 
 @lru_cache
