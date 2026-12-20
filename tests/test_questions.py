@@ -14,6 +14,7 @@ questions:
   - id: q01
     style: everyday
     question: "A visitor wants to stay overnight. Is that allowed?"
+    reference: "Visitors may not stay overnight on the ward."
     expected:
       - document_id: t-visitors
         section_path: "Rules > Overnight"
@@ -30,9 +31,11 @@ def write(tmp_path: Path, text: str) -> Path:
     return path
 
 
-def question(style: str, expected: list[str]) -> str:
+def question(style: str, expected: list[str], reference: str | None = "Because.") -> str:
     """A one-question file with the given style and expected entries (each 'doc|section')."""
     lines = ["questions:", "  - id: q01", f"    style: {style}", '    question: "Why?"']
+    if reference is not None:
+        lines.append(f'    reference: "{reference}"')
     if not expected:
         lines.append("    expected: []")
     else:
@@ -47,6 +50,7 @@ def test_loads_answerable_and_unanswerable_questions(tmp_path):
     loaded = load_questions(write(tmp_path, TWO_QUESTIONS))
     assert [q.id for q in loaded] == ["q01", "q02"]
     assert loaded[0].expected == (Expected("t-visitors", "Rules > Overnight"),)
+    assert loaded[0].reference == "Visitors may not stay overnight on the ward."
     assert loaded[1].expected == ()
     assert loaded[1].style == "unanswerable"
 
@@ -64,7 +68,17 @@ def test_an_unknown_style_is_rejected(tmp_path):
 
 def test_unanswerable_with_labels_is_rejected(tmp_path):
     with pytest.raises(ValueError, match="unanswerable"):
-        load_questions(write(tmp_path, question("unanswerable", ["d|s"])))
+        load_questions(write(tmp_path, question("unanswerable", ["d|s"], reference=None)))
+
+
+def test_answerable_without_a_reference_is_rejected_naming_the_id(tmp_path):
+    with pytest.raises(ValueError, match="q01.*reference"):
+        load_questions(write(tmp_path, question("everyday", ["d|s"], reference=None)))
+
+
+def test_unanswerable_with_a_reference_is_rejected_naming_the_id(tmp_path):
+    with pytest.raises(ValueError, match="q01.*reference"):
+        load_questions(write(tmp_path, question("unanswerable", [])))
 
 
 def test_answerable_without_labels_is_rejected(tmp_path):

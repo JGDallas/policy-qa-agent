@@ -1,3 +1,5 @@
+# References (the `reference:` line of each answerable question) were written by a model from the
+# labelled section and spot-checked by the lead. The judge grades answers against them.
 # Twenty answerable questions and five unanswerable ones, written without running any search.
 # Passages were picked from a fixed md5-ordered list (see the week 2 plan, Task 1), so the
 # questions do not favour what retrieval already finds. Labels are (document, section) pairs.
@@ -5,18 +7,21 @@ questions:
   - id: f01
     style: everyday
     question: "What do front-desk staff have to ask a new patient about how well they speak English and which language they want to be treated in?"
+    reference: "Staff ask, at sign-in or soon after, the patient's preferred language and tell them interpreters are free. At first intake they ask how well the patient speaks English (very well, well, not well, not at all), the preferred language for medical services, and the preferred language for written materials."
     expected:
       - document_id: natividad-communication
         section_path: "A. DETERMINATION OF LEP STATUS"
   - id: f02
     style: everyday
     question: "Can our rural clinic enrol a patient in the monthly program where a nurse manages their long-term conditions by phone if we have not seen them in the office recently?"
+    reference: "No, not without a recent visit. A billable initiating visit with a primary care practitioner (an office visit, annual wellness visit or initial preventive exam) must happen no more than a year before care management starts, and the patient's consent must be documented."
     expected:
       - document_id: cms-bpm-ch13
         section_path: "230 – Care Management Services > 230.2 – General Care Management Services > 230.2.1– Chronic Care Management (CCM) Services"
   - id: f03
     style: same-words
     question: "Can the hospital place a lien on a patient's home or garnish their wages over an unpaid bill?"
+    reference: "No. The hospital's collection practices rule out wage garnishment and liens on the patient's real property or primary residence, and the same limit binds its collection agencies."
     expected:
       - document_id: ucd-charity-care
         section_path: "IX. PATIENT BILLING AND COLLECTION PRACTICES"
@@ -25,30 +30,35 @@ questions:
   - id: f04
     style: same-words
     question: "Does the clinician have to wear a facemask when giving an epidural or spinal injection?"
+    reference: "Yes. A facemask is worn for placing a catheter in, or injecting something around, the epidural or subdural region, for example during a myelogram or epidural or spinal anesthesia."
     expected:
       - document_id: cdc-outpatient-guide
         section_path: "OUTPATIENT SETTINGS"
   - id: f05
     style: everyday
     question: "Our rural clinic sends patients who need to be admitted to the nearby hospital. Do we need a formal contract with that hospital, or is an informal understanding enough?"
+    reference: "An agreement or arrangement is needed with a participating hospital for inpatient care, but it does not have to be written. If it is not written, the clinic needs evidence that the patients it refers are accepted and treated there."
     expected:
       - document_id: cms-som-app-g
         section_path: "§ 491.9 Provision of services. > § 491.9(d) Services provided through agreements or arrangements."
   - id: f06
     style: same-words
     question: "When our health center gives a flu shot, can we bill the vaccine on its own without a full visit, and does the patient owe coinsurance?"
+    reference: "For services from 1 July 2025, the health center reports the flu vaccine and its administration on the claim and is paid when the service is given. A visit is not required, and no coinsurance applies to the vaccine or its administration."
     expected:
       - document_id: cms-cpm-ch09
         section_path: "60 - Billing Requirements for RHCs and FQHCs > 60.2 - Billing for FQHC Claims Paid under the PPS"
   - id: f07
     style: everyday
     question: "We are sending a patient's alcohol treatment records to another provider. Do we have to attach any warning about passing the information on?"
+    reference: "Yes. Alcohol and drug treatment records covered by 42 CFR Part 2 need a statement sent with them saying they come from federally protected records and may not be disclosed further without written consent or as the rules otherwise permit."
     expected:
       - document_id: utoledo-release-info
         section_path: "(C) Procedure"
   - id: f08
     style: everyday
     question: "Our doctor had a Medicare patient sign a notice agreeing to pay before a service Medicare might not cover, and Medicare then denied it. Do we still have to refund the patient?"
+    reference: "No. When the physician gave the patient an advance notice before the service and the patient signed an agreement to pay, the physician need not refund the patient, provided the written notice meets the requirements."
     expected:
       - document_id: cms-cpm-ch30
         section_path: "140 - Physician Refund Requirements (RR) Provision for Nonassigned > 140.8 - Processing Physician Requests for Appeal > 140.8.2 - Beneficiary Given ABN and Agreed to Pay"
@@ -58,60 +68,70 @@ questions:
   - id: f09
     style: same-words
     question: "At what points during patient care do healthcare workers need to clean their hands?"
+    reference: "Clean hands before touching a patient, before an aseptic task or handling invasive devices, and before going from a dirty area of one patient's body to a clean area. Also clean them after touching the patient or the things around them, after exposure to blood, body fluids or dirty surfaces, and right after removing gloves."
     expected:
       - document_id: cdc-hand-hygiene
         section_path: "Clinical Safety: Hand Hygiene for Healthcare Workers > Recommendations > Know when to clean your hands"
   - id: f10
     style: everyday
     question: "If our nurse goes to a patient's home alone to give an injection, can the clinic bill that as part of the doctor's visit?"
+    reference: "No. When the nurse goes alone, the physician is not supervising directly, so the injection is not incident to the physician's visit. It would count only if the physician were present with the nurse."
     expected:
       - document_id: cms-bpm-ch13
         section_path: "120 - Services and Supplies Furnished “Incident to” Physician’s > 120.2 - Incident to Services and Supplies Furnished in the Patient’s"
   - id: f11
     style: everyday
     question: "A Medicare Advantage plan's fraud investigator asks our practice for a patient's chart. Are we required to hand it over?"
+    reference: "Yes. Providers under a Medicare Advantage plan must give medical records to the fraud contractor on request, and the only case where handing them over is voluntary is an out-of-network provider."
     expected:
       - document_id: cms-pim-ch04
         section_path: "42 CFR §§ 422.504(i)(2)(i) stipulates the requirement for plan sponsors and their"
   - id: f12
     style: same-words
     question: "When our doctor bills for a lab test that an independent laboratory performed, which place of service goes on the claim?"
+    reference: "The place of service on the claim is the code for Independent Laboratory."
     expected:
       - document_id: cms-cpm-ch26
         section_path: "99 Other Place of Service > 10.6 - A/B Medicare Administrative Contractor (MAC) (B) Instructions"
   - id: f13
     style: everyday
     question: "A patient asks for a list of everyone we have shared their records with. Do we have to include what we sent to their insurance company for payment?"
+    reference: "No. The patient's right to an accounting of disclosures does not extend to disclosures made to treat the patient, to get paid, or for the clinic's routine operations, so what was sent to the insurer for payment need not be listed."
     expected:
       - document_id: hhs-privacy-summary
         section_path: "Summary of the HIPAA Privacy Rule > Notice and Other Individual Rights"
   - id: f14
     style: same-words
     question: "How often should clinic staff be trained on hand hygiene and on choosing protective equipment?"
+    reference: "Staff are trained when hired, before they provide care, and then every year. Personal protective equipment training is also given whenever the clinic brings in new equipment or changes its protocols, and staff must show competence after each training."
     expected:
       - document_id: cdc-outpatient-guide
         section_path: "IV. Surveillance and Disease Reporting"
   - id: f15
     style: everyday
     question: "A patient turns down the care we recommended and will not change their mind. Do we have to keep treating them?"
+    reference: "A patient may refuse treatment and must be told the medical consequences. If the refusal prevents appropriate care under professional standards, the provider may end the relationship by giving reasonable notice."
     expected:
       - document_id: utmc-patient-rights
         section_path: "(16) REFUSAL OF TREATMENT"
   - id: f16
     style: same-words
     question: "How long does a provider have to return money it received from Medicare in error?"
+    reference: "A provider that finds it received payments in error is required by law to return the overpayment within 60 days of discovering it."
     expected:
       - document_id: cms-pim-ch04
         section_path: "42 CFR §§ 422.504(i)(2)(i) stipulates the requirement for plan sponsors and their > 4.9 - Referrals > 4.9.1 – Immediate Advisements to the OIG/OI"
   - id: f17
     style: everyday
     question: "What protective gear should I put on when caring for a patient if blood or body fluids might get on my clothes or skin?"
+    reference: "Wear gloves and a gown when contact of clothing or skin with blood or body fluids is expected. Add a mask with eye protection or a face shield when splashes or sprays are likely, and a fit-tested N95 or better respirator when a procedure produces aerosols from a patient with an infection spread through the air."
     expected:
       - document_id: cdc-standard-precautions-table
         section_path: "Appendix A: Table 4. Recommendations for Application of Standard Precautions for the Care of All Patients in All Healthcare Settings > Table 4"
   - id: f18
     style: everyday
     question: "Our outside billing service had a laptop with patient files stolen. Who has to tell the patients and the government?"
+    reference: "The business associate must tell the covered entity of the breach, without unreasonable delay and within 60 days of discovery. The covered entity must then notify the affected individuals and the Secretary of HHS, and in some circumstances the media."
     expected:
       - document_id: hhs-breach
         section_path: "Breach Notification Rule > Breach Notification Requirements"
@@ -120,12 +140,14 @@ questions:
   - id: f19
     style: everyday
     question: "A patient was approved for free care on the hospital bill. Does that also cover the bill from the physician who treated them there?"
+    reference: "Yes. The hospital's financial assistance policy applies to its inpatient and outpatient departments and to its physicians, and the doctors who give necessary or emergency care in the hospital come under it."
     expected:
       - document_id: ucd-charity-care
         section_path: "VI. ELIGIBILITY PROCEDURES"
   - id: f20
     style: same-words
     question: "A patient has a C. difficile infection. Should staff wash with soap and water or is hand sanitizer enough?"
+    reference: "Hand sanitizer is enough. Sanitizer is preferred to soap and water, unless the hands are dirty to the eye, even for a C. difficile patient, because studies show no clear benefit from soap and water. Gloves are still needed."
     expected:
       - document_id: cdc-hand-hygiene
         section_path: "Clinical Safety: Hand Hygiene for Healthcare Workers > Recommendations > Follow specific recommendations when treating a patient with confirmed or suspected C. difficile infection"

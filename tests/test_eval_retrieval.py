@@ -185,11 +185,13 @@ questions:
   - id: q1
     style: everyday
     question: where do cars go
+    reference: Cars park in lot B.
     expected:
       - {document_id: ev-gamma, section_path: Gamma}
   - id: q2
     style: everyday
     question: nothing here matches zzzz
+    reference: Nothing matches.
     expected:
       - {document_id: ev-nowhere, section_path: Missing}
 """
