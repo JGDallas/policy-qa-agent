@@ -11,9 +11,11 @@ retrieval carries on without a rewrite.
 """
 
 import time
+from collections.abc import Callable
 
 import anthropic
 
+from policyqa.llm import MISSING_CREDENTIALS_TEXT
 from policyqa.logs import get_logger
 from policyqa.retrieval.retrieve import Rewriter
 
@@ -34,8 +36,16 @@ anything else.
 """
 
 
-def claude_rewriter(client: anthropic.Anthropic, model: str) -> Rewriter:
-    """Build a rewriter that asks the model once per question."""
+def claude_rewriter(
+    client: anthropic.Anthropic,
+    model: str,
+    on_usage: Callable[[int, int], None] | None = None,
+) -> Rewriter:
+    """Build a rewriter that asks the model once per question.
+
+    `on_usage(input_tokens, output_tokens)` is called after each successful call, so an eval
+    can add up what the rewrites cost.
+    """
 
     def rewrite(question: str) -> str:
         start = time.perf_counter()
@@ -47,7 +57,10 @@ def claude_rewriter(client: anthropic.Anthropic, model: str) -> Rewriter:
                 messages=[{"role": "user", "content": question}],
                 output_config={"effort": "low"},
             )
-        except anthropic.APIError as error:
+        except (anthropic.APIError, TypeError) as error:
+            # A TypeError is only the SDK's missing-credentials error; any other is a bug.
+            if isinstance(error, TypeError) and MISSING_CREDENTIALS_TEXT not in str(error):
+                raise
             # Log the error class only; the question is staff text and stays out of logs.
             log.warning("rewrite failed", extra={"error": type(error).__name__})
             return question
@@ -63,7 +76,9 @@ def claude_rewriter(client: anthropic.Anthropic, model: str) -> Rewriter:
                 "ms": round((time.perf_counter() - start) * 1000),
             },
         )
-        text = "".join(b.text for b in response.content if b.type == "text").strip()
-        return text or question
+        if on_usage is not None:
+            on_usage(response.usage.input_tokens, response.usage.output_tokens)
+        blocks = (b.text.strip() for b in response.content if b.type == "text")
+        return " ".join(t for t in blocks if t) or question
 
     return rewrite

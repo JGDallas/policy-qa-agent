@@ -1,4 +1,4 @@
-.PHONY: up down migrate fetch ingest search test test-repeat lint fmt build eval-retrieval ask serve
+.PHONY: eval-misses up down migrate fetch ingest search test test-repeat lint fmt build eval-retrieval ask serve
 
 up:        ## start Postgres and apply the schema
 	docker compose up -d --wait db
@@ -41,6 +41,9 @@ serve:     ## chat page and API on http://127.0.0.1:8000, reloading on code chan
 SET ?= evals/fresh.yaml
 eval-retrieval:  ## measure the retrieval modes (make eval-retrieval SET=evals/seen.yaml)
 	uv run python -m policyqa.evals.retrieval --set $(SET)
+
+eval-misses:  ## explain missed questions (make eval-misses SET=evals/seen.yaml ARGS="--id s01 --rewrite")
+	uv run python -m policyqa.evals.misses --set $(SET) $(ARGS)
 
 lint:
 	uv run ruff check .

@@ -180,7 +180,13 @@ def answer_question(
     settings = get_settings()
     start = time.perf_counter()
     passages = retrieve(
-        conn, deps, question, settings.retrieval_mode, settings.context_passages, audiences
+        conn,
+        deps,
+        question,
+        settings.retrieval_mode,
+        settings.context_passages,
+        audiences,
+        settings.retrieval_candidates,
     )
     if passages:
         message = client.beta.messages.create(

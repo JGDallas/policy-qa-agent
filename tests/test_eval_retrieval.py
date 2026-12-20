@@ -1,8 +1,11 @@
+import json
+from contextlib import contextmanager
 from datetime import UTC, datetime
 
 import pytest
 from conftest import FakeEmbedder
 
+from policyqa.config import get_settings
 from policyqa.evals.questions import Expected, LabelledQuestion
 from policyqa.evals.retrieval import (
     ModeResult,
@@ -11,6 +14,7 @@ from policyqa.evals.retrieval import (
     evaluate,
     hit_rank,
     hits_at,
+    main,
     memoised,
 )
 from policyqa.ingest.chunk import Chunk
@@ -86,6 +90,14 @@ def test_parser_rejects_an_unknown_mode_and_lists_the_real_ones(capsys):
     assert "hybrid+rewrite+rerank" in capsys.readouterr().err
 
 
+def test_parser_takes_runs_candidates_and_out():
+    args = build_parser().parse_args(["--runs", "3", "--candidates", "200", "--out", "r.json"])
+    assert (args.runs, args.candidates, str(args.out)) == (3, 200, "r.json")
+    defaults = build_parser().parse_args([])
+    assert defaults.runs == 1 and defaults.out is None
+    assert defaults.candidates == get_settings().retrieval_candidates
+
+
 def test_parser_defaults_to_the_fresh_set_and_allows_repeated_modes():
     args = build_parser().parse_args(["--mode", "vector", "--mode", "hybrid"])
     assert str(args.set) == "evals/fresh.yaml"
@@ -148,3 +160,84 @@ def test_count_matching_chunks_counts_rows_for_every_label(conn, corpus):
     both = [Expected("ev-alpha", "Alpha"), Expected("ev-gamma", "Gamma")]
     assert count_matching_chunks(conn, both) == 2
     assert count_matching_chunks(conn, [Expected("ev-alpha", "Nope")]) == 0
+
+
+# ---- main with several runs: a fake rewriter, the test database, a questions file ----
+
+
+def fake_rewriter_factory(on_usage):
+    """Each run asks for a new rewriter; this one reports 10 input and 2 output tokens a call."""
+
+    def rewrite(text: str) -> str:
+        on_usage(10, 2)
+        return "xylophone"
+
+    return rewrite
+
+
+@pytest.fixture
+def cli(conn, corpus, tmp_path, monkeypatch):
+    """Point main at the rolled-back test connection, the fake embedder and a tiny question file."""
+    questions = tmp_path / "q.yaml"
+    questions.write_text(
+        """
+questions:
+  - id: q1
+    style: everyday
+    question: where do cars go
+    expected:
+      - {document_id: ev-gamma, section_path: Gamma}
+  - id: q2
+    style: everyday
+    question: nothing here matches zzzz
+    expected:
+      - {document_id: ev-nowhere, section_path: Missing}
+"""
+    )
+
+    @contextmanager
+    def fake_connect():
+        yield conn
+
+    monkeypatch.setattr("policyqa.evals.retrieval.connect", fake_connect)
+    monkeypatch.setattr("policyqa.evals.retrieval.get_embedder", lambda: EMBEDDER)
+    return questions
+
+
+def test_main_repeats_the_run_and_summarises_hit_at_8(cli, tmp_path, capsys):
+    out = tmp_path / "report.json"
+    argv = ["--set", str(cli), "--mode", "vector+rewrite", "--runs", "3", "--out", str(out)]
+    assert main(argv, rewriter_factory=fake_rewriter_factory, audiences=[LAB]) == 0
+    report = json.loads(out.read_text())
+    assert len(report["runs"]) == 3
+    assert report["summary"]["vector+rewrite"]["hit_at_8"] == [1, 1, 1]
+    assert {k: report["summary"]["vector+rewrite"][k] for k in ("min", "median", "max")} == {
+        "min": 1,
+        "median": 1,
+        "max": 1,
+    }
+    assert report["found_in_runs"] == {
+        "q1": {"vector+rewrite": 3},
+        "q2": {"vector+rewrite": 0},
+    }
+    # Two questions rewritten in each of three runs: six calls of 10 in and 2 out.
+    rewrite = report["rewrite"]
+    assert (rewrite["calls"], rewrite["input_tokens"], rewrite["output_tokens"]) == (6, 60, 12)
+    assert rewrite["model"] == get_settings().rewrite_model
+    printed = capsys.readouterr().out
+    assert "hit@8 per run" in printed
+    assert not printed.lstrip().startswith("{")
+
+
+def test_main_with_out_prints_tables_and_no_json(cli, tmp_path, capsys):
+    out = tmp_path / "one.json"
+    argv = ["--set", str(cli), "--mode", "vector", "--out", str(out)]
+    assert main(argv, rewriter_factory=fake_rewriter_factory, audiences=[LAB]) == 0
+    printed = capsys.readouterr().out
+    assert "hit@8" in printed
+    with pytest.raises(json.JSONDecodeError):
+        json.loads(printed)
+    report = json.loads(out.read_text())
+    assert len(report["runs"]) == 1
+    assert report["runs"][0]["modes"]["vector"]["out_of"] == 2
+    assert report["rewrite"]["calls"] == 0

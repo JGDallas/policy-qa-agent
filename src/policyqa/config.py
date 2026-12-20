@@ -35,6 +35,17 @@ class Settings(BaseSettings):
     answer_effort: str = "medium"
     # Cross-encoder that re-reads question and passage together to re-order candidates.
     rerank_model: str = "Xenova/ms-marco-MiniLM-L-6-v2"
+    # The model that grades answers in the eval (week 3).
+    judge_model: str = "claude-opus-5-5"
+    # How many results each search contributes before fusion and re-ranking narrow them down.
+    retrieval_candidates: int = 50
+    # Dollars per million (input, output) tokens. Anthropic's published prices as read on
+    # 2026-12-20; re-check them before quoting a bill.
+    model_prices: dict[str, tuple[float, float]] = {
+        "claude-opus-5-5": (4.0, 20.0),
+        "claude-sonnet-5-5": (2.0, 10.0),
+        "claude-haiku-5-5": (0.10, 0.50),
+    }
 
 
 @lru_cache

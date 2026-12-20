@@ -11,6 +11,10 @@ import anthropic
 
 from policyqa.config import get_settings
 
+# What the SDK raises, as a TypeError, when a call is made with no API key or other credentials.
+# Matching the sentence keeps unrelated TypeErrors (real bugs) from being reported as a key problem.
+MISSING_CREDENTIALS_TEXT = "Could not resolve authentication method"
+
 
 @lru_cache
 def get_client() -> anthropic.Anthropic:
