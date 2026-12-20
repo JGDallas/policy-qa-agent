@@ -52,6 +52,9 @@ questions:
     expected:
       - document_id: cms-cpm-ch30
         section_path: "140 - Physician Refund Requirements (RR) Provision for Nonassigned > 140.8 - Processing Physician Requests for Appeal > 140.8.2 - Beneficiary Given ABN and Agreed to Pay"
+      # Added in week 3: 140.4 states the same rule, and 140.8.2 points to it.
+      - document_id: cms-cpm-ch30
+        section_path: "140 - Physician Refund Requirements (RR) Provision for Nonassigned > 140.4 - Situations Where a Refund Is Not Required"
   - id: f09
     style: same-words
     question: "At what points during patient care do healthcare workers need to clean their hands?"

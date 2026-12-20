@@ -38,6 +38,11 @@ questions:
     expected:
       - document_id: cdc-isolation-precautions
         section_path: "III. Precautions to Prevent Transmission of Infectious Agents > III.E. Application of Transmission-Based Precautions in Ambulatory and Home Care Settings"
+      # Added in week 3: III.E says only that the risk in ambulatory care "has not been
+      # defined"; the outpatient guide's section on Transmission-Based Precautions is what
+      # tells a clinic to separate such patients. It is a wide section (many chunks).
+      - document_id: cdc-outpatient-guide
+        section_path: "OUTPATIENT SETTINGS"
   - id: s07
     style: everyday
     question: "A patient does not speak English. Can their relative interpret for the doctor?"
