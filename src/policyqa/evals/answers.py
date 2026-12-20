@@ -97,10 +97,11 @@ def make_row(
 ) -> dict:
     """One results.jsonl row: the grade, how retrieval did, and what the call cost."""
     cited = cited_passages(answer)
+    rewrite_model = get_settings().rewrite_model
     answer_tokens = [answer.input_tokens, answer.output_tokens]
     judge_tokens = [judgement.input_tokens, judgement.output_tokens] if judgement else [0, 0]
     parts = [
-        stage_dollars(get_settings().rewrite_model, rewrite_tokens),
+        stage_dollars(rewrite_model, rewrite_tokens),
         stage_dollars(answer.model, answer_tokens),
         stage_dollars(judgement.model if judgement else None, judge_tokens),
     ]
@@ -119,6 +120,7 @@ def make_row(
         "cited_sections": [f"{p.document_id} / {p.section_path}" for p in cited],
         "answer_model": answer.model,
         "judge_model": judgement.model if judgement else None,
+        "rewrite_model": rewrite_model,
         "rewrite_tokens": list(rewrite_tokens),
         "answer_tokens": answer_tokens,
         "judge_tokens": judge_tokens,
@@ -137,12 +139,24 @@ def append_jsonl(path: Path, record: dict) -> None:
 
 
 class StageError(Exception):
-    """A failure in one stage of grading, carrying the stage and the original error's class name."""
+    """A failure in one stage of grading: the stage, the original error's class name, and what
+    the stages before it had already cost, so a failed attempt's spend is not lost.
+    """
 
-    def __init__(self, stage: str, cause: Exception) -> None:
+    def __init__(
+        self,
+        stage: str,
+        cause: Exception,
+        rewrite_tokens: tuple[int, int] = (0, 0),
+        answer_tokens: tuple[int, int] = (0, 0),
+        answer_model: str = "",
+    ) -> None:
         super().__init__(f"{stage}: {type(cause).__name__}")
         self.stage = stage
         self.error = type(cause).__name__
+        self.rewrite_tokens = rewrite_tokens
+        self.answer_tokens = answer_tokens
+        self.answer_model = answer_model
 
 
 def grade_one(
@@ -165,7 +179,13 @@ def grade_one(
                 question, "".join(s.text for s in answer.segments), cited_passages(answer)
             )
         except (anthropic.APIError, JudgeError) as error:
-            raise StageError("judge", error) from error
+            raise StageError(
+                "judge",
+                error,
+                rewrite_tokens,
+                (answer.input_tokens, answer.output_tokens),
+                answer.model,
+            ) from error
     return make_row(
         question, set_name, run, answer, rewrite_tokens, judgement, time.perf_counter() - start
     )
@@ -181,6 +201,8 @@ def run_eval(
     """Grade every question `runs` times, appending to results.jsonl or errors.jsonl.
 
     A (question, run) already in results.jsonl is skipped, which is what makes resuming safe.
+    errors.jsonl is an append-only history of failed attempts; a pair that later succeeds
+    keeps its old error record, and `summarise` knows to count it as resolved.
     """
     out.mkdir(parents=True, exist_ok=True)
     results, errors = out / "results.jsonl", out / "errors.jsonl"
@@ -193,31 +215,65 @@ def run_eval(
                 try:
                     append_jsonl(results, grade_one(q, set_name, run, answerer, judger))
                 except StageError as error:
-                    record = {"id": q.id, "run": run, "stage": error.stage, "error": error.error}
+                    record = {
+                        "id": q.id,
+                        "run": run,
+                        "stage": error.stage,
+                        "error": error.error,
+                        "rewrite_model": get_settings().rewrite_model,
+                        "rewrite_tokens": list(error.rewrite_tokens),
+                        "answer_tokens": list(error.answer_tokens),
+                        "answer_model": error.answer_model,
+                    }
                     append_jsonl(errors, record)
-                    log.warning("eval question failed", extra=record)
+                    # Ids, stage and error class only: no question or answer text in logs.
+                    log.warning(
+                        "eval question failed",
+                        extra={k: record[k] for k in ("id", "run", "stage", "error")},
+                    )
 
 
 def rate(part: int, whole: int) -> float | None:
     return part / whole if whole else None
 
 
+def spend_items(rows: list[dict], errors: list[dict]) -> list[tuple[str, str | None, list[int]]]:
+    """(stage, model, [input, output]) for every paid call the files record, failed attempts too."""
+    default_rewrite = get_settings().rewrite_model  # only for rows written before rows had it
+    items = []
+    for r in rows:
+        items.append(("rewrite", r.get("rewrite_model") or default_rewrite, r["rewrite_tokens"]))
+        items.append(("answer", r["answer_model"], r["answer_tokens"]))
+        items.append(("judge", r["judge_model"], r["judge_tokens"]))
+    for e in errors:
+        items.append(
+            ("rewrite", e.get("rewrite_model") or default_rewrite, e.get("rewrite_tokens", [0, 0]))
+        )
+        items.append(("answer", e.get("answer_model"), e.get("answer_tokens", [0, 0])))
+    return items
+
+
 def summarise_rows(rows: list[dict], errors: list[dict]) -> dict:
-    """Counts, rates, tokens and dollars for one group of rows (one run, or all of them)."""
+    """Counts, rates, tokens and dollars for one group of rows (one run, or all of them).
+
+    `errors` counts pairs with an error record and no result row. Tokens and dollars also
+    include failed attempts, except a judge call whose reply could not be parsed: its usage
+    is not captured, so the dollars can undercount by those calls.
+    """
     answerable = [r for r in rows if r["answerable"]]
     unanswerable = [r for r in rows if not r["answerable"]]
     count = lambda group, name: sum(1 for r in group if r["grade"] == name)  # noqa: E731
     judged = [r for r in rows if r["supported"] is not None]
+    items = spend_items(rows, errors)
     tokens = {
-        s: [sum(r[f"{s}_tokens"][0] for r in rows), sum(r[f"{s}_tokens"][1] for r in rows)]
+        s: [sum(t[0] for st, _, t in items if st == s), sum(t[1] for st, _, t in items if st == s)]
         for s in STAGES
     }
-    stage_cost = {
-        "rewrite": [stage_dollars(get_settings().rewrite_model, r["rewrite_tokens"]) for r in rows],
-        "answer": [stage_dollars(r["answer_model"], r["answer_tokens"]) for r in rows],
-        "judge": [stage_dollars(r["judge_model"], r["judge_tokens"]) for r in rows],
+    by_stage = {
+        s: total_dollars([stage_dollars(m, t) for st, m, t in items if st == s]) for s in STAGES
     }
-    by_stage = {s: total_dollars(parts) for s, parts in stage_cost.items()}
+    resolved = {(r["id"], r["run"]) for r in rows}
+    unresolved = {(e["id"], e["run"]) for e in errors} - resolved
     return {
         "answerable": len(answerable),
         "correct": count(answerable, "correct"),
@@ -234,7 +290,8 @@ def summarise_rows(rows: list[dict], errors: list[dict]) -> dict:
         "cited_expected": sum(1 for r in rows if r["grade"] == "correct" and r["cited"]),
         "judged": len(judged),
         "supported": sum(1 for r in judged if r["supported"]),
-        "errors": len(errors),
+        "errors": len(unresolved),
+        "errored_attempts": len(errors),
         "tokens": tokens,
         "dollars": {**by_stage, "total": total_dollars(list(by_stage.values()))},
     }

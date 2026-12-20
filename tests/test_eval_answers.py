@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from policyqa.answer import Answer, Segment
+from policyqa.answer import Answer, AnswerError, Segment
 from policyqa.evals.answers import build_parser, grade, main, run_eval, summarise
 from policyqa.evals.judge import JudgeError, Judgement
 from policyqa.evals.questions import Expected, LabelledQuestion
@@ -163,9 +163,13 @@ def test_a_judge_error_leaves_the_question_out_of_results_and_in_errors(tmp_path
     run_eval([("seen", QUESTIONS)], 1, tmp_path, fakes.answerer, fakes.judger)
     rows = read(tmp_path / "results.jsonl")
     assert [r["id"] for r in rows] == ["q1", "q3"]
-    assert read(tmp_path / "errors.jsonl") == [
-        {"id": "q2", "run": 1, "stage": "judge", "error": "JudgeError"}
-    ]
+    (record,) = read(tmp_path / "errors.jsonl")
+    assert {k: record[k] for k in ("id", "run", "stage", "error")} == {
+        "id": "q2",
+        "run": 1,
+        "stage": "judge",
+        "error": "JudgeError",
+    }
 
 
 def test_a_result_row_has_the_fields_the_summary_needs(tmp_path):
@@ -216,9 +220,9 @@ def test_an_answer_failure_is_recorded_with_the_answer_stage(tmp_path):
         raise AnswerError("cut off")
 
     run_eval([("seen", QUESTIONS[:1])], 1, tmp_path, failing, Fakes().judger)
-    assert read(tmp_path / "errors.jsonl") == [
-        {"id": "q1", "run": 1, "stage": "answer", "error": "AnswerError"}
-    ]
+    (record,) = read(tmp_path / "errors.jsonl")
+    assert (record["id"], record["stage"], record["error"]) == ("q1", "answer", "AnswerError")
+    assert record["answer_tokens"] == [0, 0] and record["answer_model"] == ""
     assert read(tmp_path / "results.jsonl") == []
 
 
@@ -244,3 +248,65 @@ def test_main_writes_summary_and_exits_1_on_an_error(tmp_path, conn, capsys):
     assert code == 1
     assert json.loads((out / "summary.json").read_text())["all"]["errors"] == 1
     assert "runs: 1" in capsys.readouterr().out
+
+
+# ---- errors, retries and the spend on failed attempts ----
+
+
+def flaky_answerer(fail_first_for: str):
+    """An answerer that fails the first time it sees one question, then behaves."""
+    seen: list[str] = []
+
+    def answerer(q):
+        seen.append(q.id)
+        if q.id == fail_first_for and seen.count(q.id) == 1:
+            raise AnswerError("cut off")
+        return make_answer(), (30, 5)
+
+    return answerer
+
+
+def summary_of(out):
+    return summarise(read(out / "results.jsonl"), read(out / "errors.jsonl"))
+
+
+def test_a_retried_pair_that_succeeds_is_not_an_unresolved_error(tmp_path):
+    answerer = flaky_answerer("q1")
+    run_eval([("seen", QUESTIONS)], 1, tmp_path, answerer, Fakes().judger)
+    run_eval([("seen", QUESTIONS)], 1, tmp_path, answerer, Fakes().judger)
+    totals = summary_of(tmp_path)["all"]
+    assert totals["errors"] == 0
+    assert totals["errored_attempts"] == 1
+    assert len(read(tmp_path / "errors.jsonl")) == 1  # the history is kept, never rewritten
+    assert totals["answerable"] == 2  # q1 counted once, from its result row
+
+
+def test_a_judge_failure_records_the_tokens_already_paid_and_the_summary_counts_them(tmp_path):
+    run_eval([("seen", QUESTIONS[:1])], 1, tmp_path, Fakes().answerer, Fakes("q1").judger)
+    (record,) = read(tmp_path / "errors.jsonl")
+    assert record["stage"] == "judge"
+    assert record["answer_tokens"] == [500, 60] and record["rewrite_tokens"] == [30, 5]
+    assert record["answer_model"] == "claude-opus-5-5"
+    totals = summary_of(tmp_path)["all"]
+    assert totals["errors"] == 1 and totals["errored_attempts"] == 1
+    assert totals["tokens"]["answer"] == [500, 60]
+    assert totals["tokens"]["rewrite"] == [30, 5]
+    assert totals["dollars"]["answer"] == pytest.approx((500 * 4.0 + 60 * 20.0) / 1e6)
+    assert totals["dollars"]["total"] > 0
+
+
+def test_a_pair_that_errors_and_is_never_retried_stays_an_error_and_exits_1(tmp_path, conn):
+    qfile = tmp_path / "q.yaml"
+    qfile.write_text(
+        "questions:\n  - id: q1\n    style: everyday\n    question: Why?\n"
+        '    reference: "Because."\n    expected:\n      - document_id: d1\n'
+        '        section_path: "Rules"\n'
+    )
+    out = tmp_path / "run"
+    fakes = Fakes(judge_fails_on="q1")
+    args = ["--set", str(qfile), "--out", str(out)]
+    assert main(args, build=lambda c: (fakes.answerer, fakes.judger)) == 1
+    assert summary_of(out)["all"]["errors"] == 1
+    good = Fakes()
+    assert main(args, build=lambda c: (good.answerer, good.judger)) == 0  # resume succeeds
+    assert summary_of(out)["all"]["errors"] == 0
