@@ -23,9 +23,10 @@ this guide calls the Anthropic API: each one uses a fake.
    model service, 502 for a reply we cannot use. Anything unknown is re-raised, so a real bug
    shows up as a 500 and in the logs.
 3. The answerer calls `answer_question` (`answer.py:167`). First it calls `retrieve`.
-4. `retrieve` (`retrieve.py:52`) reads the mode from `Settings` (`vector+rewrite`). It asks
-   the rewriter for a second, reworded query, searches with both, and fuses the two lists with
-   `rrf`. It returns the best 8 `Passage`s.
+4. `answer_question` reads the mode (`vector+rewrite`) and the passage count (8) from
+   `Settings` and passes them to `retrieve` (`retrieve.py:52`). `retrieve` asks the rewriter
+   for a second, reworded query, searches with both, and fuses the two lists with `rrf`. It
+   returns the best 8 `Passage`s.
 5. Back in `answer_question`: no passages means a fixed "not found" with no model call. If
    there are passages, `build_content` (`answer.py:94`) turns each into a `search_result` block
    with citations switched on and puts the bare question last. One model call is made.
@@ -39,21 +40,24 @@ this guide calls the Anthropic API: each one uses a fake.
 Week 1 found that the two unanswerable questions scored 0.627 and 0.737 on their best passage,
 while answerable questions scored 0.719 to 0.787 (README). A score cutoff would let some
 through and block others. So `parse_message` ignores scores. If no text block cites a passage,
-the status is `not_found` and the text is replaced by `NOT_FOUND_TEXT` (`answer.py:155`).
+the status is `not_found` and the text is replaced by `NOT_FOUND_TEXT` (the check is at
+`answer.py:155`).
 A model that writes a confident sentence with no citation cannot get it onto the page.
 `_log_discarded_text` (`answer.py:215`) records that this happened, by length only.
 
 What this does not catch is the partial answer: one true, cited sentence plus "the passages
 do not say". The hand check in `docs/week-2-notes.md` (judged by the agent that built the
-system, one run) found 3 of those among the 28 answerable questions (status `answered`, text says the
-passages do not cover it), and the notes call f22, one of the 7 unanswerable ones, similar. Week 3's graded eval needs a category for it.
+system, one run) found 3 of those among the 28 answerable questions (status `answered`,
+text says the passages do not cover it), and the notes call f22, one of the 7 unanswerable
+ones, similar. Week 3's graded eval needs a category for it.
 
 ## The retrieval stages and what the bake-off showed
 
 - Vector: `search` in `search.py` embeds the question and orders by cosine distance.
 - Hybrid: adds `keyword_search` (Postgres full-text) as a second list, fused with `rrf`.
 - Rewrite: `claude_rewriter` (`rewrite.py:37`) asks the model for formal policy terms, then
-  searches with the question and with those terms. Any failure returns the original question.
+  searches with the question and with those terms. An API error, an unfinished reply or
+  empty text returns the original question.
 - Rerank: `_rerank` (`retrieve.py:85`) re-orders candidates with a model that reads the
   question and each passage together. It scores against the user's words, not the rewrite.
 
@@ -86,11 +90,13 @@ over plain vector is two questions. Keyword search did not help on this corpus.
 2. A shorter question limit. Set `MAX_QUESTION_CHARS = 300` (`api.py:33`). Test:
    `test_question_of_exactly_the_limit_is_accepted` in `tests/test_api.py` fails on its
    `== 500` line, while `test_invalid_question_is_422_and_answerer_not_called` follows the constant.
-3. Break ties the other way in `rrf` (`fuse.py:30`): sort by `-chunk_id`. Test:
+3. Break ties the other way in `rrf` (`fuse.py:30`): make the sort key
+   `(-scores[chunk_id], -chunk_id)`. Test:
    `test_equal_scores_order_by_chunk_id` in `tests/test_fuse.py` fails.
 4. Add a `vector+rerank` mode: put it in `MODES` (`retrieve.py:23`). Test:
    `test_every_documented_mode_is_accepted` in `tests/test_retrieve.py` loops over `MODES` and
-   passes only if the new mode runs. It needs `make up`.
+   still passes. That shows only that the name is accepted, because a mode is just its
+   stage names joined by `+`. It needs `make up`.
 5. Return the model name from the API: add `"model": answer.model` to the dict in
    `answer_to_response` (`api.py:65`). Test: `test_unanswered_status_has_no_passages` in
    `tests/test_api.py` compares the whole body, so it fails; add the key to its expected dict.

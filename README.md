@@ -34,7 +34,7 @@ make eval-retrieval SET=evals/seen.yaml
 ```
 
 Each question spends API credit: two model calls (the rewrite, then the answer), about 4
-cents measured (`docs/week-2-notes.md`, "Cost and time"). `make eval-retrieval` also makes
+cents, computed from logged tokens (`docs/week-2-notes.md`, "Cost and time"). `make eval-retrieval` also makes
 one rewrite call per answerable question. The chat page and `/api/ask` have no login, so
 `make serve` and the compose file listen on 127.0.0.1 only. Do not expose the port.
 
