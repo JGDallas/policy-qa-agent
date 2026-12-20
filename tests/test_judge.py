@@ -99,6 +99,7 @@ def test_the_user_message_holds_question_reference_answer_and_each_cited_passage
     assert "Not allowed at night." in content
     for p in CITED:
         assert p.text in content and p.title in content and p.section_path in content
+        assert f"Publisher: {p.publisher}" in content and f"Source: {p.source_url}" in content
 
 
 def test_an_unanswerable_question_gets_the_no_answer_line():

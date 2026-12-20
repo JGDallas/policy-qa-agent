@@ -140,17 +140,24 @@ questions:
   - id: f19
     style: everyday
     question: "A patient was approved for free care on the hospital bill. Does that also cover the bill from the physician who treated them there?"
-    reference: "Yes. The hospital's financial assistance policy applies to its inpatient and outpatient departments and to its physicians, and the doctors who give necessary or emergency care in the hospital come under it."
+    reference: "Yes, under both hospitals' policies in the library. UC Davis Health's policy applies to its hospital departments and to UC Davis Health Physicians, and doctors who give necessary or emergency care at the hospital come under it. UCI Health's policy covers hospital-based professional fees."
     expected:
       - document_id: ucd-charity-care
         section_path: "VI. ELIGIBILITY PROCEDURES"
+      # Added in week 3 (judge check): UCI Health's policy states the same for its own physicians.
+      - document_id: uci-charity-care
+        section_path: "II. SETTING"
   - id: f20
     style: same-words
     question: "A patient has a C. difficile infection. Should staff wash with soap and water or is hand sanitizer enough?"
-    reference: "Hand sanitizer is enough. Sanitizer is preferred to soap and water, unless the hands are dirty to the eye, even for a C. difficile patient, because studies show no clear benefit from soap and water. Gloves are still needed."
+    reference: "The documents differ. CDC's hand hygiene guidance prefers hand sanitizer to soap and water even for a C. difficile patient unless hands are visibly dirty, and calls for soap and water during an outbreak. The University of Toledo policy tells staff always to wash with soap and water after caring for a patient with C. difficile."
     expected:
       - document_id: cdc-hand-hygiene
         section_path: "Clinical Safety: Hand Hygiene for Healthcare Workers > Recommendations > Follow specific recommendations when treating a patient with confirmed or suspected C. difficile infection"
+      # Added in week 3 (judge check): the Toledo policy gives the opposite rule, and a good
+      # answer reports both.
+      - document_id: utmc-hand-hygiene
+        section_path: "(D) Procedure"
   - id: f21
     style: unanswerable
     question: "How often do clinical staff have to renew their CPR certification?"

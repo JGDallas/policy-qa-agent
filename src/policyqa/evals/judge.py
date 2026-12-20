@@ -46,7 +46,8 @@ verdict:
 
 supported: true when every factual statement in the answer is stated in the cited passages.
 false when the answer states a fact the cited passages do not contain, even if that fact is
-true.
+true. Naming a document, or the organisation that published it, is not a factual statement
+to check when it matches the title, publisher or source shown for a cited passage.
 
 Give the reason in one sentence. Judge only against the reference and the passages; do not
 use what you know about healthcare rules.
@@ -90,7 +91,8 @@ def build_user_message(
     ]
     for number, p in enumerate(cited, start=1):
         parts.append(
-            f"Cited passage {number}\nTitle: {p.title}\nSection: {p.section_path}\n{p.text}"
+            f"Cited passage {number}\nTitle: {p.title}\nPublisher: {p.publisher}\n"
+            f"Source: {p.source_url}\nSection: {p.section_path}\n{p.text}"
         )
     if not cited:
         parts.append("Cited passages: none")
