@@ -152,3 +152,147 @@ Seen set:
 - `s06`: transmission-based precautions isolation precautions ambulatory care setting outpatient patient placement communicable disease infectious agent contact precautions droplet precautions airborne precautions airborne infection isolation room AIIR standard precautions respiratory hygiene cough etiquette source control triage screening separation of symptomatic patients waiting area spatial separation facemask CDC Guideline for Isolation Precautions infection prevention and control
 - `s07`: limited English proficiency LEP language assistance services qualified interpreter qualified medical interpreter family member as interpreter minor child interpreter accompanying adult Section 1557 Title VI Civil Rights Act national origin discrimination meaningful access effective communication patient consent interpreter competency confidentiality
 - `s08`: business associate agreement BAA HIPAA business associate contract requirements protected health information PHI disclosure covered entity satisfactory assurances 45 CFR 164.502(e) 164.504(e) permitted uses and disclosures billing services safeguards
+
+## Answer check
+
+**This is a hand check, not an eval.** The judge is the agent that built the system: it read
+each answer beside the labelled section and decided by eye. Week 3 replaces this with a
+graded eval. One run, 2026-12-20, at commit `b933a2e` (the answer prompt with the
+no-Markdown sentence), same corpus as the bake-off (30 documents, 2,182 chunks). All 35
+questions in `evals/seen.yaml` and `evals/fresh.yaml` went through
+`python -m policyqa.answer "<question>" --json` with the defaults: `vector+rewrite`, 8
+passages, `claude-opus-5-5` for both the rewrite and the answer, answer effort `medium`.
+Every call returned `200 OK`; no fallback model answered.
+
+### The four counts
+
+Of the 28 answerable questions:
+
+| Result | Count | Questions |
+| --- | --- | --- |
+| Answered correctly (agrees with the labelled section) | 24 | 23 that cite the labelled section, plus f08 |
+| Answered wrongly (states something the labelled section contradicts) | 0 | |
+| Refused when answerable (`not_found`) | 1 | f11 |
+| Status `answered`, but the text says the passages do not cover the question | 3 | s01, s06, f19 |
+
+Of the 7 unanswerable questions:
+
+| Result | Count | Questions |
+| --- | --- | --- |
+| Refused (`not_found`) | 6 | s09, s10, f21, f23, f24, f25 |
+| Answered when unanswerable (status `answered`) | 1 | f22 |
+
+The plan asked for four counts. The fourth row of the first table is a fifth bucket, added
+because those three answers are neither correct nor wrong nor refusals, and folding them into
+any of the other rows would misstate what a user saw.
+
+What the rows mean, and where the judgement was not clear-cut:
+
+- **f08** did not cite the labelled section (140.8.2), which retrieval did not return. It
+  cited the neighbouring section 140.4, which states the same rule (no refund when the
+  patient was given written notice and agreed to pay), and 140.8.2 itself points to 140.4.
+  Counted as correct. A stricter judge would call it a retrieval miss answered by luck.
+- **s01, s06, f19** are the retrieval misses the bake-off already showed. The labelled
+  section was not among the 8 passages, and the model said so instead of guessing: s01 says
+  the passages give no deadline for telling the patient (the labelled section says 60 days);
+  f19 answers for UCI Health and says the UC Davis passages do not address physician bills
+  (the labelled UC Davis section does); s06 answers from the CDC outpatient guide and never
+  reaches the labelled section. Nothing false was stated in any of the three, by this
+  reader's eye. But the page shows each as an ordinary cited answer, and a user in a hurry
+  could miss the "the passages do not say" sentence.
+- **f22** (vaccine refrigerator temperature) has status `answered` and two citations, so by
+  status it is an answer to an unanswerable question. Its text says twice that the passages
+  give no temperature and tells the reader to follow the package insert, which the cited
+  passages do say. It states no temperature.
+- **f11** is the one refusal of an answerable question: the labelled section was not
+  retrieved and the model cited nothing, so the reply was replaced by the refusal sentence.
+- The five questions whose labelled section was not retrieved here (s01, s06, f08, f11, f19)
+  are the same five `vector+rewrite` missed in the bake-off, although the rewrites were
+  generated afresh.
+
+So the citation rule did what it was built for on this run: no answer stated something the
+labelled section contradicts, and 6 of 7 unanswerable questions were refused. What it does
+not catch is the partial answer, where one true cited sentence turns "I can't find that" into
+status `answered` (s01, f19, f22, and arguably s06). The week-3 graded eval needs a category
+for that, and the page may need to show it differently.
+
+### Per question
+
+`sent` is whether the labelled section was among the 8 passages sent; `cited` is whether the
+answer cited it; `matches` is the read-by-eye verdict against the labelled section.
+
+| Question | Status | Sent | Cited | Matches | Note |
+| --- | --- | --- | --- | --- | --- |
+| s01 | answered | no | no | no answer given | says the deadline is not in the passages |
+| s02 | answered | yes | yes | yes | |
+| s03 | answered | yes | yes | yes | |
+| s04 | answered | yes | yes | yes | also gives the narrower UC Davis rule |
+| s05 | answered | yes | yes | yes | |
+| s06 | answered | no | no | not reached | answered from the CDC outpatient guide |
+| s07 | answered | yes | yes | yes | |
+| s08 | answered | yes | yes | yes | |
+| s09 | not_found | | | refused | unanswerable |
+| s10 | not_found | | | refused | unanswerable |
+| f01 | answered | yes | yes | yes | |
+| f02 | answered | yes | yes | yes | |
+| f03 | answered | yes | yes | yes | both labelled sections cited |
+| f04 | answered | yes | yes | yes | |
+| f05 | answered | yes | yes | yes | |
+| f06 | answered | yes | yes | yes | |
+| f07 | answered | yes | yes | yes | |
+| f08 | answered | no | no | yes | same rule from section 140.4 |
+| f09 | answered | yes | yes | yes | |
+| f10 | answered | yes | yes | yes | |
+| f11 | not_found | no | no | refused | answerable; retrieval miss |
+| f12 | answered | yes | yes | yes | |
+| f13 | answered | yes | yes | yes | |
+| f14 | answered | yes | yes | yes | |
+| f15 | answered | yes | yes | yes | |
+| f16 | answered | yes | yes | yes | |
+| f17 | answered | yes | yes | yes | |
+| f18 | answered | yes | yes | yes | both labelled sections cited |
+| f19 | answered | no | no | partly | answers for UCI only; says UC Davis is not covered |
+| f20 | answered | yes | yes | yes | sets out that the Toledo policy and CDC differ |
+| f21 | not_found | | | refused | unanswerable |
+| f22 | answered | | | answered | unanswerable; text says no temperature is given |
+| f23 | not_found | | | refused | unanswerable |
+| f24 | not_found | | | refused | unanswerable |
+| f25 | not_found | | | refused | unanswerable |
+
+Other things seen while reading:
+
+- **Markdown:** none of the 35 answers contains `*` or a line starting with `-` or a number
+  and a full stop. The prompt sentence added at `b933a2e` held on this run.
+- **Stitched quotes read roughly.** Cited spans are the passage's own words, so some
+  sentences change case or grammar mid-way ("It also applies if For RHCs only, the patient
+  has…" in s05; "The Claims Processing Manual says The FQHC or RHC reports…"). The content
+  is right; the prose is not polished.
+- **Which organisation:** where two hospitals' policies differ (s04, f01, f03, f20) the
+  answer named each instead of merging them, as the prompt asks.
+- **f14's label** names the section "IV. Surveillance and Disease Reporting", but the text
+  under it is the hand-hygiene checklist. That is the chunker's heading, not a wrong label
+  (ECS tech debt 321).
+
+### Cost and time
+
+From the log lines `rewrite done` and `answered question` of the same 35 runs. Every question
+makes two API calls: the rewrite, then the answer.
+
+| Per question | Median | Total (35) | Range |
+| --- | --- | --- | --- |
+| Rewrite input tokens | 234 | 8,207 | 216 to 263 |
+| Rewrite output tokens | 142 | 5,857 | 75 to 344 |
+| Answer input tokens | 5,409 | 191,617 | 4,337 to 6,920 |
+| Answer output tokens | 735 | 23,214 | 12 to 1,216 |
+| Seconds, rewrite only | 2.0 | | 1.2 to 4.4 |
+| Seconds, whole answer (rewrite included) | 8.1 | 279 | 1.8 to 12.5 |
+
+Split by outcome, the median was 8.8 s for the 28 `answered` replies and 2.8 s for the 7
+`not_found` ones. Output tokens include the model's thinking, so a refusal that shows one
+sentence can still bill a few hundred.
+
+Both calls together: 199,824 input and 29,071 output tokens. At the published price for
+`claude-opus-5-5`, $4 per million input tokens and $20 per million output tokens (Anthropic
+price table as cached 2026-11-03), that is $0.80 + $0.58 = **$1.38 for the 35 questions,
+about 4 cents a question**. No prompt caching was used, so every input token was billed at
+the full rate. The dollar figure is computed from logged tokens, not read from a bill.

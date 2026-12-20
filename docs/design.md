@@ -60,8 +60,9 @@ week has an implementation plan in `docs/superpowers/plans/`.
 | Embeddings | A small open model inside the container; no second vendor | Owner (TS-DEC-070) |
 | Embedding model | `BAAI/bge-small-en-v1.5` (384 dimensions) through `fastembed`, added at the embed task | Agent's call |
 | Retrieval | Changed 2026-12-18 after the week-1 hand check (4 of 8): week 2 measures six combinations of vector search, keyword search, question rewriting and re-ranking on 20 fresh labelled questions and ships the simplest one within one question of the best. Result 2026-12-19: `vector+rewrite` (vector search with the question and with a reworded question, fused), 17 of 20 fresh questions in the top 8 against 15 for vector search alone; target was 16. Rule and numbers: week-2 plan, `docs/week-2-notes.md` | Agent's call |
-| Refusal | An answer with no citation is shown as "I can't find that in the policies." Never a similarity cutoff | Agent's call |
+| Refusal | An answer with no citation is shown as "I can't find that in the policies." Never a similarity cutoff. Week 2 hand check (one run, judged by the agent): this did not catch a partial answer, where one cited sentence sits beside "the passages do not say" (3 of 28 answerable, 1 of 7 unanswerable) | Agent's call |
 | Claude model | `claude-opus-5-5` for the answer and the question rewrite, set by `ANSWER_MODEL` and `REWRITE_MODEL`; passages sent as `search_result` blocks with citations enabled | Agent's call |
+| Service exposure | The chat page and `/api/ask` have no login and each question spends API credit, so compose publishes `127.0.0.1:8000` only until week 4 adds access control | Agent's call |
 | Tooling | uv, psycopg with plain SQL (no ORM), pytest, ruff; FastAPI added in week 2 | Agent's call |
 | Migrations | Idempotent SQL files applied by `make migrate`; a migration tool only if the schema grows | Agent's call |
 | Access roles | `documents.audience` exists from the first migration; week 4 filters retrieval on it | Agent's call |
@@ -80,8 +81,8 @@ section title, page, text, embedding). See `migrations/001_init.sql`.
 | Week | Outcome |
 | --- | --- |
 | 1 | `make up`, `make ingest`, `make search q="..."` return passages with document and section, on about 30 documents |
-| 2 | Retrieval measured and fixed; question to grounded answer with citations; chat page |
-| 3 | Corpus grows toward 50-100 (moved from week 2, owner's word 2026-12-18: "write the plan with your picks"); eval set and one-command eval run; scores in the README |
+| 2 | Retrieval measured and fixed; question to grounded answer with citations; chat page. Done 2026-12-20 |
+| 3 | Corpus grows toward 50-100 (moved from week 2, owner's word 2026-12-18: "write the plan with your picks"); eval set and one-command eval run; scores in the README. The graded eval needs a category for the partial answer (status `answered` but the text says the passages do not cover the question), and label fixes where week 2 showed a label to be wrong |
 | 4 | Audit log, role-based access, protected-health-information design note, demo script, offer |
 
 ### Week 1 tasks
