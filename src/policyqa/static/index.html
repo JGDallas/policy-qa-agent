@@ -177,6 +177,16 @@ function buildAnswer(data, sourceItems) {
   return paragraph;
 }
 
+// Only web addresses become links: a "javascript:" address would run code when clicked.
+function isWebUrl(text) {
+  try {
+    const protocol = new URL(text).protocol;
+    return protocol === "http:" || protocol === "https:";
+  } catch (notAUrl) {
+    return false;
+  }
+}
+
 function buildSource(passage) {
   const item = el("li");
   item.tabIndex = -1;
@@ -184,11 +194,13 @@ function buildSource(passage) {
   let where = passage.section_path;
   if (passage.page !== null && passage.page !== undefined) where += ", page " + passage.page;
   item.appendChild(el("div", "meta", where));
-  const link = el("a", "", "Open the document");
-  link.href = passage.source_url;
-  link.target = "_blank";
-  link.rel = "noopener noreferrer";
-  item.appendChild(link);
+  if (isWebUrl(passage.source_url)) {
+    const link = el("a", "", "Open the document");
+    link.href = passage.source_url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    item.appendChild(link);
+  }
   const details = el("details");
   details.appendChild(el("summary", "", "Show the passage"));
   details.appendChild(el("p", "", passage.text));

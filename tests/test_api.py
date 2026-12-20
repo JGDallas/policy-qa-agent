@@ -242,3 +242,12 @@ def test_page_has_no_unsafe_dom_writes_or_external_assets() -> None:
     assert "document.write" not in page
     assert "http://" not in page
     assert "https://" not in page
+
+
+def test_page_only_links_web_addresses() -> None:
+    page = INDEX_HTML.read_text()
+
+    assert "new URL(" in page
+    assert '"http:"' in page
+    assert '"https:"' in page
+    assert page.index("isWebUrl(passage.source_url)") < page.index("link.href")

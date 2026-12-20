@@ -57,9 +57,10 @@ The passages can come from different organisations' policies and may disagree. W
 do, say which document says what instead of merging them.
 
 Write for someone at a front desk or a nursing station: lead with the answer in a sentence
-or two, then any condition or exception that changes what they should do. Plain prose, no
-headings, no preamble, and no list of sources at the end; the application shows the
-citations.
+or two, then any condition or exception that changes what they should do. The application
+shows your reply exactly as typed, with no formatting applied, so write plain sentences with
+no Markdown: no asterisks for bold, no bullet or numbered lists, no headings. No preamble,
+and no list of sources at the end; the application shows the citations.
 """
 
 # The request asks for server-side fallback so a policy refusal is retried on another model.

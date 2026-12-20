@@ -101,6 +101,48 @@ def _real_answerer() -> Answerer:
     return answerer
 
 
+async def log_request(
+    request: Request, call_next: Callable[[Request], Awaitable[Response]]
+) -> Response:
+    """One log line per request. The path only, never the body, so no question is logged."""
+    start = time.perf_counter()
+    status_code = 500  # what the client sees if the handler crashes
+    try:
+        response = await call_next(request)
+        status_code = response.status_code
+        return response
+    finally:
+        log.info(
+            "request",
+            extra={
+                "method": request.method,
+                "path": request.url.path,
+                "status_code": status_code,
+                "ms": round((time.perf_counter() - start) * 1000),
+            },
+        )
+
+
+def answer_or_http_error(answer_for: Answerer, question: str) -> dict:
+    """Answer the question, turning each known failure into the HTTP error a person should see.
+
+    Unknown errors are re-raised so a real bug shows up as a 500 and in the logs.
+    """
+    try:
+        return answer_to_response(answer_for(question))
+    except psycopg.OperationalError as error:
+        log.warning("database unavailable", extra={"error": type(error).__name__})
+        raise HTTPException(503, LIBRARY_UNAVAILABLE) from error
+    except AnswerError as error:
+        log.warning("answer not usable", extra={"error": type(error).__name__})
+        raise HTTPException(502, ANSWER_INCOMPLETE) from error
+    except Exception as error:
+        if not _model_is_unavailable(error):
+            raise
+        log.warning("model unavailable", extra={"error": type(error).__name__})
+        raise HTTPException(503, MODEL_UNAVAILABLE) from error
+
+
 def create_app(answerer: Answerer | None = None) -> FastAPI:
     """Build the app. Tests pass a fake answerer; the server passes nothing and gets the real one.
 
@@ -110,44 +152,11 @@ def create_app(answerer: Answerer | None = None) -> FastAPI:
     configure_logging(get_settings().log_level)
     answer_for = answerer if answerer is not None else _real_answerer()
     app = FastAPI(title="Policy Q&A", docs_url=None, redoc_url=None)
-
-    @app.middleware("http")
-    async def log_request(
-        request: Request, call_next: Callable[[Request], Awaitable[Response]]
-    ) -> Response:
-        """One log line per request. The path only, never the body, so no question is logged."""
-        start = time.perf_counter()
-        status_code = 500  # what the client sees if the handler crashes
-        try:
-            response = await call_next(request)
-            status_code = response.status_code
-            return response
-        finally:
-            log.info(
-                "request",
-                extra={
-                    "method": request.method,
-                    "path": request.url.path,
-                    "status_code": status_code,
-                    "ms": round((time.perf_counter() - start) * 1000),
-                },
-            )
+    app.middleware("http")(log_request)
 
     @app.post("/api/ask")
     def ask(body: AskRequest) -> dict:
-        try:
-            return answer_to_response(answer_for(body.question))
-        except psycopg.OperationalError as error:
-            log.warning("database unavailable", extra={"error": type(error).__name__})
-            raise HTTPException(503, LIBRARY_UNAVAILABLE) from error
-        except AnswerError as error:
-            log.warning("answer not usable", extra={"error": type(error).__name__})
-            raise HTTPException(502, ANSWER_INCOMPLETE) from error
-        except Exception as error:
-            if not _model_is_unavailable(error):
-                raise
-            log.warning("model unavailable", extra={"error": type(error).__name__})
-            raise HTTPException(503, MODEL_UNAVAILABLE) from error
+        return answer_or_http_error(answer_for, body.question)
 
     @app.get("/healthz")
     def healthz() -> dict:
@@ -161,6 +170,7 @@ def create_app(answerer: Answerer | None = None) -> FastAPI:
             with connect() as conn:
                 conn.execute("select 1")
         except psycopg.Error as error:
+            log.warning("database not ready", extra={"error": type(error).__name__})
             raise HTTPException(503, LIBRARY_UNAVAILABLE) from error
         return {"status": "ready"}
 
