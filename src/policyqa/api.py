@@ -1,0 +1,171 @@
+"""The HTTP service: one question endpoint, health checks, and the chat page.
+
+Usage:
+    make serve                       # http://127.0.0.1:8000, reloads on code changes
+    docker compose --profile app up app
+
+    curl -s localhost:8000/api/ask -H 'content-type: application/json' \
+         -d '{"question": "Can a family member stay after visiting hours?"}'
+
+The page and the endpoint have no login yet and every question spends model credit, so
+the service listens on this machine only (see compose.yaml) until access control exists.
+"""
+
+import time
+from collections.abc import Awaitable, Callable
+from pathlib import Path
+from typing import Annotated
+
+import anthropic
+import psycopg
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, StringConstraints
+
+from policyqa.answer import Answer, AnswerError, answer_question, build_deps
+from policyqa.config import get_settings
+from policyqa.db import connect
+from policyqa.llm import get_client
+from policyqa.logs import configure_logging, get_logger
+
+log = get_logger(__name__)
+
+MAX_QUESTION_CHARS = 500
+INDEX_PAGE = Path(__file__).parent / "static" / "index.html"
+
+MODEL_UNAVAILABLE = "The answer service is unavailable. Try again shortly."
+LIBRARY_UNAVAILABLE = "The policy library is unavailable. Try again shortly."
+ANSWER_INCOMPLETE = "The answer could not be completed. Try again."
+
+# What the SDK raises, as a TypeError, when a call is made with no API key or other credentials.
+# Matching the sentence keeps unrelated TypeErrors (real bugs) from being reported as a key problem.
+MISSING_CREDENTIALS_TEXT = "Could not resolve authentication method"
+
+Answerer = Callable[[str], Answer]
+
+
+class AskRequest(BaseModel):
+    # Stripped first, then length-checked, so whitespace alone is empty and padding is free.
+    question: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_QUESTION_CHARS)
+    ]
+
+
+def answer_to_response(answer: Answer) -> dict:
+    """The JSON the page needs: only the passages the answer cites, renumbered from zero.
+
+    `answer.passages` is everything sent to the model, so the indexes in each segment are
+    remapped to the shorter list. Anything that is not an answer shows no sources at all.
+    """
+    cited: list[int] = []
+    if answer.status == "answered":
+        for segment in answer.segments:
+            cited.extend(i for i in segment.passages if i not in cited)
+    new_index = {old: new for new, old in enumerate(cited)}
+    return {
+        "status": answer.status,
+        "segments": [
+            {"text": s.text, "passages": [new_index[i] for i in s.passages if i in new_index]}
+            for s in answer.segments
+        ],
+        "passages": [
+            {
+                "document_id": p.document_id,
+                "title": p.title,
+                "publisher": p.publisher,
+                "section_path": p.section_path,
+                "page": p.page,
+                "source_url": p.source_url,
+                "text": p.text,
+            }
+            for p in (answer.passages[i] for i in cited)
+        ],
+    }
+
+
+def _model_is_unavailable(error: Exception) -> bool:
+    """True for failures of the model service, including a missing API key."""
+    if isinstance(error, anthropic.APIError | anthropic.CredentialsError):
+        return True
+    return isinstance(error, TypeError) and MISSING_CREDENTIALS_TEXT in str(error)
+
+
+def _real_answerer() -> Answerer:
+    """Build the embedder and other retrieval parts once; open a database connection per call."""
+    deps = build_deps()
+
+    def answerer(question: str) -> Answer:
+        with connect() as conn:
+            return answer_question(conn, deps, get_client(), question)
+
+    return answerer
+
+
+def create_app(answerer: Answerer | None = None) -> FastAPI:
+    """Build the app. Tests pass a fake answerer; the server passes nothing and gets the real one.
+
+    A missing API key does not stop startup: the page and health checks still work, and a
+    question gets the "answer service unavailable" message instead.
+    """
+    configure_logging(get_settings().log_level)
+    answer_for = answerer if answerer is not None else _real_answerer()
+    app = FastAPI(title="Policy Q&A", docs_url=None, redoc_url=None)
+
+    @app.middleware("http")
+    async def log_request(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        """One log line per request. The path only, never the body, so no question is logged."""
+        start = time.perf_counter()
+        status_code = 500  # what the client sees if the handler crashes
+        try:
+            response = await call_next(request)
+            status_code = response.status_code
+            return response
+        finally:
+            log.info(
+                "request",
+                extra={
+                    "method": request.method,
+                    "path": request.url.path,
+                    "status_code": status_code,
+                    "ms": round((time.perf_counter() - start) * 1000),
+                },
+            )
+
+    @app.post("/api/ask")
+    def ask(body: AskRequest) -> dict:
+        try:
+            return answer_to_response(answer_for(body.question))
+        except psycopg.OperationalError as error:
+            log.warning("database unavailable", extra={"error": type(error).__name__})
+            raise HTTPException(503, LIBRARY_UNAVAILABLE) from error
+        except AnswerError as error:
+            log.warning("answer not usable", extra={"error": type(error).__name__})
+            raise HTTPException(502, ANSWER_INCOMPLETE) from error
+        except Exception as error:
+            if not _model_is_unavailable(error):
+                raise
+            log.warning("model unavailable", extra={"error": type(error).__name__})
+            raise HTTPException(503, MODEL_UNAVAILABLE) from error
+
+    @app.get("/healthz")
+    def healthz() -> dict:
+        """Is the process up. Never touches the database, so a database outage cannot restart it."""
+        return {"status": "ok"}
+
+    @app.get("/readyz")
+    def readyz() -> dict:
+        """Can the service reach its database."""
+        try:
+            with connect() as conn:
+                conn.execute("select 1")
+        except psycopg.Error as error:
+            raise HTTPException(503, LIBRARY_UNAVAILABLE) from error
+        return {"status": "ready"}
+
+    @app.get("/")
+    def index() -> FileResponse:
+        return FileResponse(INDEX_PAGE, media_type="text/html")
+
+    return app

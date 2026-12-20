@@ -24,4 +24,6 @@ RUN python -c "from policyqa.ingest.embed import get_embedder; get_embedder().em
 RUN useradd --create-home appuser && mkdir -p /app/data && chown appuser /app/data
 USER appuser
 
-CMD ["python", "-c", "print('policyqa image: no server yet (arrives in week 2)')"]
+# The re-ranker model is not baked in: the chosen retrieval mode (vector+rewrite) does not use it.
+EXPOSE 8000
+CMD ["uvicorn", "policyqa.api:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]

@@ -1,4 +1,4 @@
-.PHONY: up down migrate fetch ingest search test test-repeat lint fmt build eval-retrieval ask
+.PHONY: up down migrate fetch ingest search test test-repeat lint fmt build eval-retrieval ask serve
 
 up:        ## start Postgres and apply the schema
 	docker compose up -d --wait db
@@ -34,6 +34,9 @@ test-repeat:  ## run the whole suite N times and stop at the first failure (make
 
 ask:       ## make ask q="..." (add ARGS=--json for one JSON line)
 	uv run python -m policyqa.answer "$(q)" $(ARGS)
+
+serve:     ## chat page and API on http://127.0.0.1:8000, reloading on code changes
+	uv run uvicorn policyqa.api:create_app --factory --reload --port 8000
 
 SET ?= evals/fresh.yaml
 eval-retrieval:  ## measure the retrieval modes (make eval-retrieval SET=evals/seen.yaml)
