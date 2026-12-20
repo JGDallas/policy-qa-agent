@@ -15,13 +15,19 @@ services:
       timeout: 3s
       retries: 30
 
-  # The service image. Week 1 has no server yet, so this runs one-off commands:
+  # The service image. It serves the chat page and API on http://127.0.0.1:8000, and also
+  # runs one-off commands:
   #   docker compose run --rm app python -m policyqa.ingest.fetch
   app:
     build: .
     profiles: ["app"]
+    # Loopback only: there is no login yet and each question spends API credit.
+    ports:
+      - "127.0.0.1:8000:8000"
     environment:
       DATABASE_URL: postgresql://policyqa:policyqa@db:5432/policyqa
+      # Read from the host .env by compose; the file itself is not copied into the image.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     volumes:
       - ./corpus:/app/corpus:ro
       - ./data:/app/data

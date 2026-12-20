@@ -1,0 +1,253 @@
+from pathlib import Path
+from types import SimpleNamespace
+
+import anthropic
+import psycopg
+import pytest
+from fastapi.testclient import TestClient
+
+from policyqa.answer import Answer, AnswerError, Segment
+from policyqa.api import MAX_QUESTION_CHARS, create_app
+from policyqa.retrieval.search import Passage
+
+ANSWER_SERVICE_DOWN = {"detail": "The answer service is unavailable. Try again shortly."}
+LIBRARY_DOWN = {"detail": "The policy library is unavailable. Try again shortly."}
+INCOMPLETE = {"detail": "The answer could not be completed. Try again."}
+INDEX_HTML = Path(__file__).parent.parent / "src" / "policyqa" / "static" / "index.html"
+
+
+def make_passage(n: int) -> Passage:
+    return Passage(
+        chunk_id=n,
+        document_id=f"doc-{n}",
+        title=f"Visitor Policy {n}",
+        publisher="Example Clinic",
+        source_url=f"https://example.test/doc-{n}",
+        section_path=f"Section {n} > Hours",
+        page=n if n % 2 else None,
+        text=f"Synthetic policy text number {n}.",
+        score=0.5,
+    )
+
+
+def make_answer(status="answered", segments=(), passages=()) -> Answer:
+    return Answer(status, tuple(segments), tuple(passages), "the-model", 10, 5)
+
+
+class Recorder:
+    """A fake answerer that remembers its questions and returns or raises what it was given."""
+
+    def __init__(self, result: Answer | Exception) -> None:
+        self.result = result
+        self.questions: list[str] = []
+
+    def __call__(self, question: str) -> Answer:
+        self.questions.append(question)
+        if isinstance(self.result, Exception):
+            raise self.result
+        return self.result
+
+
+def client_for(result: Answer | Exception) -> tuple[TestClient, Recorder]:
+    answerer = Recorder(result)
+    return TestClient(create_app(answerer)), answerer
+
+
+def status_error(cls: type[anthropic.APIStatusError]) -> anthropic.APIStatusError:
+    """Build an SDK status error without a real HTTP response (the SDK does not check types)."""
+    response = SimpleNamespace(request=None, status_code=429, headers={})
+    return cls("rate limited", response=response, body=None)
+
+
+def test_answered_returns_only_cited_passages_in_first_cited_order() -> None:
+    sent = [make_passage(n) for n in range(6)]
+    answer = make_answer(
+        segments=[Segment("First. ", (5,)), Segment("Second. ", (2, 5)), Segment("Plain.", ())],
+        passages=sent,
+    )
+    client, _ = client_for(answer)
+
+    response = client.post("/api/ask", json={"question": "may a visitor stay?"})
+
+    body = response.json()
+    assert response.status_code == 200
+    assert body["status"] == "answered"
+    assert body["segments"] == [
+        {"text": "First. ", "passages": [0]},
+        {"text": "Second. ", "passages": [1, 0]},
+        {"text": "Plain.", "passages": []},
+    ]
+    assert [p["document_id"] for p in body["passages"]] == ["doc-5", "doc-2"]
+    assert set(body["passages"][0]) == {
+        "document_id",
+        "title",
+        "publisher",
+        "section_path",
+        "page",
+        "source_url",
+        "text",
+    }
+    assert body["passages"][0]["page"] == 5
+    assert body["passages"][1]["page"] is None
+
+
+@pytest.mark.parametrize("status", ["not_found", "declined"])
+def test_unanswered_status_has_no_passages(status: str) -> None:
+    answer = make_answer(status, [Segment("Stock sentence.", ())], [make_passage(0)])
+    client, _ = client_for(answer)
+
+    body = client.post("/api/ask", json={"question": "anything"}).json()
+
+    assert body == {
+        "status": status,
+        "segments": [{"text": "Stock sentence.", "passages": []}],
+        "passages": [],
+    }
+
+
+def test_question_is_stripped_before_answering() -> None:
+    client, answerer = client_for(make_answer("not_found", [Segment("x", ())]))
+
+    client.post("/api/ask", json={"question": "  may a visitor stay?  \n"})
+
+    assert answerer.questions == ["may a visitor stay?"]
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {},
+        {"question": ""},
+        {"question": "   \n\t "},
+        {"question": "a" * (MAX_QUESTION_CHARS + 1)},
+        {"question": 5},
+    ],
+)
+def test_invalid_question_is_422_and_answerer_not_called(payload: dict) -> None:
+    client, answerer = client_for(make_answer("not_found", [Segment("x", ())]))
+
+    response = client.post("/api/ask", json=payload)
+
+    assert response.status_code == 422
+    assert answerer.questions == []
+
+
+def test_question_of_exactly_the_limit_is_accepted() -> None:
+    client, answerer = client_for(make_answer("not_found", [Segment("x", ())]))
+
+    response = client.post("/api/ask", json={"question": "a" * MAX_QUESTION_CHARS})
+
+    assert MAX_QUESTION_CHARS == 500
+    assert response.status_code == 200
+    assert len(answerer.questions) == 1
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        anthropic.APIConnectionError(request=None),
+        status_error(anthropic.RateLimitError),
+        status_error(anthropic.AuthenticationError),
+        status_error(anthropic.InternalServerError),
+        anthropic.CredentialsError("no credentials"),
+        TypeError(
+            '"Could not resolve authentication method. Expected one of api_key, auth_token, '
+            'or credentials to be set."'
+        ),
+    ],
+    ids=lambda e: type(e).__name__,
+)
+def test_model_service_failure_is_503_without_traceback(error: Exception) -> None:
+    client, _ = client_for(error)
+
+    response = client.post("/api/ask", json={"question": "may a visitor stay?"})
+
+    assert response.status_code == 503
+    assert response.json() == ANSWER_SERVICE_DOWN
+    assert "Traceback" not in response.text
+
+
+def test_database_failure_is_503_without_traceback() -> None:
+    client, _ = client_for(psycopg.OperationalError("connection refused"))
+
+    response = client.post("/api/ask", json={"question": "may a visitor stay?"})
+
+    assert response.status_code == 503
+    assert response.json() == LIBRARY_DOWN
+    assert "Traceback" not in response.text
+
+
+def test_unusable_model_reply_is_502() -> None:
+    client, _ = client_for(AnswerError("cut off"))
+
+    response = client.post("/api/ask", json={"question": "may a visitor stay?"})
+
+    assert response.status_code == 502
+    assert response.json() == INCOMPLETE
+    assert "Traceback" not in response.text
+
+
+def test_unrelated_type_error_is_not_reported_as_missing_key() -> None:
+    answerer = Recorder(TypeError("unsupported operand"))
+    client = TestClient(create_app(answerer), raise_server_exceptions=False)
+
+    response = client.post("/api/ask", json={"question": "may a visitor stay?"})
+
+    assert response.status_code == 500
+    assert "Traceback" not in response.text
+
+
+def test_healthz_is_ok() -> None:
+    client, _ = client_for(make_answer())
+
+    response = client.get("/healthz")
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+
+
+def test_readyz_reports_the_database(conn: psycopg.Connection) -> None:
+    client, _ = client_for(make_answer())
+
+    assert client.get("/readyz").status_code == 200
+
+
+def test_readyz_is_503_when_database_is_down(monkeypatch: pytest.MonkeyPatch) -> None:
+    def refuse() -> None:
+        raise psycopg.OperationalError("connection refused")
+
+    monkeypatch.setattr("policyqa.api.connect", refuse)
+    client, _ = client_for(make_answer())
+
+    response = client.get("/readyz")
+
+    assert response.status_code == 503
+    assert "Traceback" not in response.text
+
+
+def test_index_page_is_served() -> None:
+    client, _ = client_for(make_answer())
+
+    response = client.get("/")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/html")
+    assert 'id="question"' in response.text
+
+
+def test_page_has_no_unsafe_dom_writes_or_external_assets() -> None:
+    page = INDEX_HTML.read_text()
+
+    assert "innerHTML" not in page
+    assert "document.write" not in page
+    assert "http://" not in page
+    assert "https://" not in page
+
+
+def test_page_only_links_web_addresses() -> None:
+    page = INDEX_HTML.read_text()
+
+    assert "new URL(" in page
+    assert '"http:"' in page
+    assert '"https:"' in page
+    assert page.index("isWebUrl(passage.source_url)") < page.index("link.href")

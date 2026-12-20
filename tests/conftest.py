@@ -40,7 +40,11 @@ def conn(_database_ready: bool) -> Iterator[psycopg.Connection]:
         register_vector(connection)
         # Open the transaction now. Otherwise load_document's own `with conn.transaction()`
         # would be the outermost one and would really COMMIT, leaking rows past the rollback.
-        connection.execute("select 1")
+        # The same statement turns off index scans for this transaction (`set local` ends at
+        # the rollback). Tests check ranking logic, so they read the table directly instead of
+        # through the approximate vector index, whose state is disturbed by the rows every test
+        # run rolls back. The real service still uses the index.
+        connection.execute("set local enable_indexscan = off")
         yield connection
         connection.rollback()
 

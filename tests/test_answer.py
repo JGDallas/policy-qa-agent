@@ -1,0 +1,363 @@
+import json
+import logging
+from types import SimpleNamespace
+
+import anthropic
+import pytest
+from conftest import FakeEmbedder
+
+from policyqa import answer as answer_module
+from policyqa.answer import (
+    DECLINED_TEXT,
+    NOT_FOUND_TEXT,
+    SYSTEM_PROMPT,
+    Answer,
+    AnswerError,
+    Segment,
+    answer_question,
+    build_content,
+    main,
+    parse_message,
+)
+from policyqa.config import get_settings
+from policyqa.retrieval.retrieve import RetrievalDeps
+from policyqa.retrieval.search import Passage
+
+QUESTION = "may a visitor stay after visiting hours"
+
+
+def make_passage(n: int) -> Passage:
+    return Passage(
+        chunk_id=n,
+        document_id=f"doc-{n}",
+        title=f"Visitor Policy {n}",
+        publisher="Example Clinic",
+        source_url=f"https://example.test/doc-{n}",
+        section_path=f"Section {n} > Hours",
+        page=n if n % 2 else None,
+        text=f"Synthetic policy text number {n}.",
+        score=0.5,
+    )
+
+
+PASSAGES = [make_passage(0), make_passage(1), make_passage(2)]
+
+
+def citation(index: int, type: str = "search_result_location") -> SimpleNamespace:
+    return SimpleNamespace(type=type, search_result_index=index)
+
+
+def text_block(text: str, citations=None) -> SimpleNamespace:
+    return SimpleNamespace(type="text", text=text, citations=citations)
+
+
+def message(content, stop_reason="end_turn", model="the-real-model") -> SimpleNamespace:
+    usage = SimpleNamespace(input_tokens=120, output_tokens=30)
+    return SimpleNamespace(content=content, stop_reason=stop_reason, model=model, usage=usage)
+
+
+class FakeClient:
+    """Stands in for anthropic.Anthropic: records each request and replays a canned reply."""
+
+    def __init__(self, reply=None, error=None):
+        self.reply = reply
+        self.error = error
+        self.calls: list[dict] = []
+        self.beta = SimpleNamespace(messages=SimpleNamespace(create=self._create))
+
+    def _create(self, **kwargs):
+        self.calls.append(kwargs)
+        if self.error:
+            raise self.error
+        return self.reply
+
+
+def fake_retrieve(passages):
+    calls: list[dict] = []
+
+    def retrieve(conn, deps, question, mode, k, audiences):
+        calls.append({"question": question, "mode": mode, "k": k, "audiences": audiences})
+        return list(passages)
+
+    retrieve.calls = calls
+    return retrieve
+
+
+DEPS = RetrievalDeps(FakeEmbedder())
+
+
+def test_build_content_has_one_search_result_per_passage_then_the_question():
+    content = build_content(QUESTION, PASSAGES)
+    assert len(content) == 4
+    for block, passage in zip(content[:3], PASSAGES, strict=True):
+        assert block == {
+            "type": "search_result",
+            "source": passage.source_url,
+            "title": f"{passage.title} | {passage.section_path}",
+            "content": [{"type": "text", "text": passage.text}],
+            "citations": {"enabled": True},
+        }
+    assert content[3] == {"type": "text", "text": QUESTION}
+
+
+def test_parse_message_keeps_cited_and_uncited_text_as_segments():
+    reply = message(
+        [
+            text_block("Visitors may stay until nine.", [citation(1)]),
+            text_block(" However, ", None),
+            text_block("a nurse may allow more.", [citation(2), citation(0)]),
+        ]
+    )
+    answer = parse_message(reply, PASSAGES)
+    assert answer.status == "answered"
+    assert answer.segments == (
+        Segment("Visitors may stay until nine.", (1,)),
+        Segment(" However, ", ()),
+        Segment("a nurse may allow more.", (2, 0)),
+    )
+    assert answer.passages == tuple(PASSAGES)
+    assert answer.model == "the-real-model"
+    assert (answer.input_tokens, answer.output_tokens) == (120, 30)
+
+
+def test_a_block_citing_one_passage_twice_lists_it_once():
+    reply = message([text_block("Yes.", [citation(1), citation(1), citation(0), citation(1)])])
+    assert parse_message(reply, PASSAGES).segments == (Segment("Yes.", (1, 0)),)
+
+
+def test_other_citation_types_do_not_count_and_other_blocks_are_skipped():
+    reply = message(
+        [
+            SimpleNamespace(type="thinking", thinking="hmm"),
+            text_block("Ungrounded.", [citation(0, type="char_location")]),
+            text_block(""),
+            text_block("Grounded.", [citation(2)]),
+        ]
+    )
+    answer = parse_message(reply, PASSAGES)
+    assert answer.segments == (Segment("Ungrounded.", ()), Segment("Grounded.", (2,)))
+
+
+def test_text_with_no_citation_is_shown_as_not_found():
+    reply = message([text_block("Visitors may stay as long as they like.", None)])
+    answer = parse_message(reply, PASSAGES)
+    assert answer.status == "not_found"
+    assert answer.segments == (Segment(NOT_FOUND_TEXT, ()),)
+    assert answer.model == "the-real-model"
+    assert answer.input_tokens == 120
+
+
+def test_only_other_citation_types_is_not_found():
+    reply = message([text_block("Text.", [citation(0, type="char_location")])])
+    assert parse_message(reply, PASSAGES).status == "not_found"
+
+
+def test_the_model_replying_not_found_is_not_found():
+    answer = parse_message(message([text_block(NOT_FOUND_TEXT)]), PASSAGES)
+    assert answer.status == "not_found"
+    assert answer.segments == (Segment(NOT_FOUND_TEXT, ()),)
+
+
+def test_refusal_is_declined():
+    answer = parse_message(message([], stop_reason="refusal"), PASSAGES)
+    assert answer.status == "declined"
+    assert answer.segments == (Segment(DECLINED_TEXT, ()),)
+    assert answer.output_tokens == 30
+
+
+@pytest.mark.parametrize("stop_reason", ["max_tokens", "pause_turn", "tool_use", None])
+def test_any_other_stop_reason_raises(stop_reason):
+    reply = message([text_block("Partial.", [citation(0)])], stop_reason=stop_reason)
+    with pytest.raises(AnswerError):
+        parse_message(reply, PASSAGES)
+
+
+@pytest.mark.parametrize("index", [3, -1])
+def test_citation_outside_the_passages_sent_raises(index):
+    reply = message([text_block("Yes.", [citation(index)])])
+    with pytest.raises(AnswerError):
+        parse_message(reply, PASSAGES)
+
+
+def test_answer_question_sends_one_request_with_the_configured_settings(monkeypatch):
+    settings = get_settings()
+    retrieve = fake_retrieve(PASSAGES)
+    monkeypatch.setattr(answer_module, "retrieve", retrieve)
+    client = FakeClient(message([text_block("Yes.", [citation(0)])]))
+
+    answer = answer_question(object(), DEPS, client, QUESTION, audiences=("all", "staff"))
+
+    assert answer.status == "answered"
+    assert retrieve.calls == [
+        {
+            "question": QUESTION,
+            "mode": settings.retrieval_mode,
+            "k": settings.context_passages,
+            "audiences": ("all", "staff"),
+        }
+    ]
+    assert len(client.calls) == 1
+    request = client.calls[0]
+    assert request["model"] == settings.answer_model
+    assert request["max_tokens"] == 16000
+    assert request["output_config"] == {"effort": settings.answer_effort}
+    assert request["betas"] == ["server-side-fallback-2026-07-01"]
+    assert request["fallbacks"] == "default"
+    assert request["system"] == SYSTEM_PROMPT
+    assert request["messages"] == [{"role": "user", "content": build_content(QUESTION, PASSAGES)}]
+    for name in ("thinking", "temperature", "top_p", "top_k"):
+        assert name not in request
+
+
+def test_no_passages_means_not_found_and_no_api_call(monkeypatch):
+    monkeypatch.setattr(answer_module, "retrieve", fake_retrieve([]))
+    client = FakeClient(message([]))
+    answer = answer_question(object(), DEPS, client, QUESTION)
+    assert answer == Answer("not_found", (Segment(NOT_FOUND_TEXT, ()),), (), "", 0, 0)
+    assert client.calls == []
+
+
+@pytest.mark.parametrize("question", ["", "   \n\t"])
+def test_blank_question_raises_before_any_retrieval(monkeypatch, question):
+    retrieve = fake_retrieve(PASSAGES)
+    monkeypatch.setattr(answer_module, "retrieve", retrieve)
+    client = FakeClient(message([]))
+    with pytest.raises(ValueError):
+        answer_question(object(), DEPS, client, question)
+    assert retrieve.calls == []
+    assert client.calls == []
+
+
+def test_api_errors_propagate_unchanged(monkeypatch):
+    monkeypatch.setattr(answer_module, "retrieve", fake_retrieve(PASSAGES))
+    error = anthropic.APIConnectionError(request=SimpleNamespace())
+    with pytest.raises(anthropic.APIConnectionError) as raised:
+        answer_question(object(), DEPS, FakeClient(error=error), QUESTION)
+    assert raised.value is error
+
+
+def test_the_log_line_has_counts_and_never_the_question_or_answer(monkeypatch, caplog):
+    monkeypatch.setattr(answer_module, "retrieve", fake_retrieve(PASSAGES))
+    reply = message([text_block("Secret answer words.", [citation(1), citation(1), citation(2)])])
+    with caplog.at_level(logging.INFO, logger="policyqa.answer"):
+        answer_question(object(), DEPS, FakeClient(reply), QUESTION)
+    record = next(r for r in caplog.records if r.getMessage() == "answered question")
+    assert record.status == "answered"
+    assert record.mode == get_settings().retrieval_mode
+    assert record.model == "the-real-model"
+    assert (record.passages, record.cited) == (3, 2)
+    assert (record.input_tokens, record.output_tokens) == (120, 30)
+    assert record.ms >= 0
+    assert "Secret answer" not in caplog.text
+    assert QUESTION not in caplog.text
+
+
+def test_discarded_uncited_text_is_logged_by_length_only(monkeypatch, caplog):
+    monkeypatch.setattr(answer_module, "retrieve", fake_retrieve(PASSAGES))
+    reply = message([text_block("Ungrounded claim.", None)])
+    with caplog.at_level(logging.INFO, logger="policyqa.answer"):
+        answer = answer_question(object(), DEPS, FakeClient(reply), QUESTION)
+    assert answer.status == "not_found"
+    record = next(r for r in caplog.records if r.getMessage() == "uncited_answer_discarded")
+    assert record.chars == len("Ungrounded claim.")
+    assert "Ungrounded" not in caplog.text
+
+
+# --- the command line ---------------------------------------------------------------------
+
+
+@pytest.fixture
+def cli(monkeypatch):
+    """Run main() with no database, model or API: every collaborator is replaced."""
+    monkeypatch.setattr(answer_module, "connect", lambda: FakeConnection())
+    monkeypatch.setattr(answer_module, "get_embedder", lambda: FakeEmbedder())
+    monkeypatch.setattr(answer_module, "get_client", lambda: object())
+    monkeypatch.setattr(answer_module, "configure_logging", lambda level: None)
+    monkeypatch.setattr(answer_module, "get_reranker", lambda: pytest.fail("no reranker needed"))
+    monkeypatch.setattr(answer_module, "claude_rewriter", lambda client, model: lambda q: q)
+
+
+class FakeConnection:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+def stub_answer(monkeypatch, result=None, error=None):
+    def fake(conn, deps, client, question, audiences=("all",)):
+        if error:
+            raise error
+        return result
+
+    monkeypatch.setattr(answer_module, "answer_question", fake)
+
+
+ANSWERED = Answer(
+    "answered",
+    (Segment("Visitors may stay.", (1,)), Segment(" Ask a nurse.", ())),
+    tuple(PASSAGES),
+    "the-real-model",
+    120,
+    30,
+)
+
+
+def test_cli_json_is_one_last_line_without_scores(cli, monkeypatch, capsys):
+    stub_answer(monkeypatch, ANSWERED)
+    assert main([QUESTION, "--json"]) == 0
+    last = capsys.readouterr().out.strip().splitlines()[-1]
+    data = json.loads(last)
+    assert set(data) == {
+        "status",
+        "segments",
+        "passages",
+        "model",
+        "input_tokens",
+        "output_tokens",
+    }
+    assert data["segments"][0] == {"text": "Visitors may stay.", "passages": [1]}
+    assert set(data["passages"][1]) == {
+        "document_id",
+        "title",
+        "publisher",
+        "section_path",
+        "page",
+        "source_url",
+        "text",
+    }
+
+
+def test_cli_text_shows_status_answer_and_only_the_cited_passages(cli, monkeypatch, capsys):
+    stub_answer(monkeypatch, ANSWERED)
+    assert main([QUESTION]) == 0
+    out = capsys.readouterr().out
+    assert "answered" in out
+    assert "Visitors may stay. Ask a nurse." in out
+    assert "1. Visitor Policy 1 | Section 1 > Hours" in out
+    assert "page 1" in out
+    assert "https://example.test/doc-1" in out
+    assert "Visitor Policy 0" not in out
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        AnswerError("The answer was cut off."),
+        anthropic.APIConnectionError(request=SimpleNamespace()),
+    ],
+)
+def test_cli_reports_failures_in_one_sentence(cli, monkeypatch, capsys, error):
+    stub_answer(monkeypatch, error=error)
+    assert main([QUESTION]) == 1
+    out = capsys.readouterr().out.strip()
+    assert out and "\n" not in out and "Traceback" not in out
+
+
+def test_the_model_saying_not_found_is_not_logged_as_a_discard(monkeypatch, caplog):
+    monkeypatch.setattr(answer_module, "retrieve", fake_retrieve(PASSAGES))
+    reply = message([text_block(NOT_FOUND_TEXT)])
+    with caplog.at_level(logging.INFO, logger="policyqa.answer"):
+        answer_question(object(), DEPS, FakeClient(reply), QUESTION)
+    assert "uncited_answer_discarded" not in caplog.text

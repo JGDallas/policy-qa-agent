@@ -1,0 +1,38 @@
+from types import SimpleNamespace
+
+import pytest
+from pydantic import SecretStr
+
+from policyqa import llm
+from policyqa.config import get_settings
+
+
+@pytest.fixture(autouse=True)
+def fresh_client(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    get_settings.cache_clear()
+    llm.get_client.cache_clear()
+    yield
+    get_settings.cache_clear()
+    llm.get_client.cache_clear()
+
+
+def test_uses_the_configured_key(monkeypatch):
+    monkeypatch.setattr(llm, "get_settings", lambda: _settings("sk-test-key"))
+    assert llm.get_client().api_key == "sk-test-key"
+
+
+@pytest.mark.parametrize("key", [None, "", "   "])
+def test_blank_key_lets_the_sdk_resolve_credentials(monkeypatch, key):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-from-env")
+    monkeypatch.setattr(llm, "get_settings", lambda: _settings(key))
+    assert llm.get_client().api_key == "sk-from-env"
+
+
+def test_one_client_per_process(monkeypatch):
+    monkeypatch.setattr(llm, "get_settings", lambda: _settings("sk-test-key"))
+    assert llm.get_client() is llm.get_client()
+
+
+def _settings(key):
+    return SimpleNamespace(anthropic_api_key=None if key is None else SecretStr(key))
