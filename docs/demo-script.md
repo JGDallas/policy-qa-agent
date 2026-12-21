@@ -30,7 +30,8 @@ make ingest
 
 Make one token per role. Each command prints the token on one line and a JSON entry (the
 hash) on the next. Keep the three tokens; merge the three entries into `ACCESS_TOKENS` in
-`.env` (`ACCESS_TOKENS` is one JSON object mapping each hash to its user and role).
+`.env` (`ACCESS_TOKENS` is one JSON object mapping each hash to its user and role; the README
+"Users and roles" section shows the single-quoted `ACCESS_TOKENS='{...}'` form).
 
 ```
 make token USER=demo-front ROLE=front_desk

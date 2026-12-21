@@ -51,8 +51,8 @@ def load_manifest(path: Path) -> list[ManifestEntry]:
     """Read the manifest YAML and return its `documents` as ManifestEntry objects.
 
     Raise ValueError if two entries share an id, an entry's format is not pdf or html, its
-    audience is not all, clinical or management, or its optional `withdrawn` is not a
-    non-empty string.
+    audience is missing or is not all, clinical or management (it is an access field, so
+    there is no default), or its optional `withdrawn` is not a non-empty string.
     Extra keys on an entry (such as notes) are ignored, so candidates.yaml also loads.
     """
     raw = yaml.safe_load(path.read_text()) or {}
@@ -64,7 +64,9 @@ def load_manifest(path: Path) -> list[ManifestEntry]:
             raise ValueError(f"duplicate document id: {item['id']}")
         if item["format"] not in allowed_formats:
             raise ValueError(f"{item['id']}: unknown format {item['format']!r}")
-        audience = item.get("audience", "all")
+        if "audience" not in item:
+            raise ValueError(f"{item['id']}: missing audience (use {AUDIENCES})")
+        audience = item["audience"]
         if audience not in AUDIENCES:
             raise ValueError(f"{item['id']}: unknown audience {audience!r} (use {AUDIENCES})")
         withdrawn = item.get("withdrawn")

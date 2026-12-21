@@ -164,8 +164,14 @@ def answer_or_http_error(
             raise
         log.warning("model unavailable", extra={"error": type(error).__name__})
         raise HTTPException(503, MODEL_UNAVAILABLE) from error
-    _record(record_entry, entry_for_answer(user, question, answer, elapsed_ms(start)))
-    return {**answer_to_response(answer), "role": user.role}
+    try:
+        response = {**answer_to_response(answer), "role": user.role}
+        entry = entry_for_answer(user, question, answer, elapsed_ms(start))
+    except Exception as error:
+        _record(record_entry, entry_for_error(user, question, error, elapsed_ms(start)))
+        raise
+    _record(record_entry, entry)
+    return response
 
 
 def create_app(answerer: Answerer | None = None, recorder: Recorder | None = None) -> FastAPI:

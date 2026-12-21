@@ -476,6 +476,37 @@ def test_a_refusal_is_recorded_as_not_found() -> None:
     assert entry.cited == ()
 
 
+def test_a_declined_answer_is_recorded_as_declined_and_shows_no_passages() -> None:
+    audit = AuditRecorder()
+    answer = make_answer(
+        "declined", [Segment("I can only answer policy questions.", ())], [make_passage(0)]
+    )
+
+    response = audited_client(answer, audit).post("/api/ask", json=ASK)
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "declined"
+    assert response.json()["passages"] == []
+    (entry,) = audit.entries
+    assert entry.status == "declined"
+    assert entry.cited == ()
+
+
+def test_an_answer_that_cannot_be_built_is_a_500_with_one_error_audit_entry() -> None:
+    audit = AuditRecorder()
+    answer = make_answer(
+        segments=[Segment("distinctive-answer-text. ", (7,))], passages=[make_passage(0)]
+    )
+
+    response = audited_client(answer, audit).post("/api/ask", json=ASK)
+
+    assert response.status_code == 500
+    assert "distinctive-answer-text" not in response.text
+    (entry,) = audit.entries
+    assert entry.status == "error"
+    assert entry.answer_text is None
+
+
 @pytest.mark.parametrize(
     ("error", "code"),
     [
@@ -564,9 +595,12 @@ def test_logs_never_hold_the_question_or_the_answer(capsys: pytest.CaptureFixtur
 
     out = capsys.readouterr()
     assert out.out.strip()  # the request lines were logged, so the check is not vacuous
+    token = TOKENS["manager"]
     for text in (out.out, out.err):
         assert "distinctive-question-text" not in text
         assert "distinctive-answer-text" not in text
+        assert token not in text
+        assert hash_token(token) not in text
     assert len(audit.entries) == 1
 
 

@@ -24,7 +24,8 @@ Commits named below are on the branch `week4/access-audit-handover`, which start
 
 Every manifest entry carries `audience: all | clinical | management`
 (`src/policyqa/ingest/fetch.py:22`; any other value is refused by `load_manifest`,
-`fetch.py:68`). The column existed since the first migration; week 4 fills it and uses it.
+`fetch.py:67` to `71`: a missing audience is refused too, because it is an access field and has
+no default). The column existed since the first migration; week 4 fills it and uses it.
 
 **The audience rule** (the comment at the top of `corpus/manifest.yaml`): a document is
 tagged by its main subject.
@@ -54,11 +55,13 @@ desk sees or misses one document.
 (`src/policyqa/ingest/load.py:83`) copies title, publisher, URL, format and audience onto an
 existing row when they differ, leaving chunks and embeddings alone. The real ingest after
 tagging (`make ingest ARGS=--skip-fetch`): 11 `metadata_updated`, 0 documents re-embedded.
+Audience is synced for every manifest entry on every full ingest, before fetch or extract
+outcomes, so a fetch failure or a withdrawn entry cannot leave an old audience in place.
 Review Focus 5 (changing only `audience` reaches the database on the next ingest) is tested in
 `tests/test_load.py` and `tests/test_ingest.py`.
 
 **A document removed from the manifest is removed from the database.** `prune_removed`
-(`load.py:105`) runs on a full ingest only, called from `main` (`ingest/__main__.py:146`), never
+(`load.py:105`) runs on a full ingest only, called from `main` (`ingest/__main__.py:152`), never
 on a partial run, because a partial list would delete the rest. It refuses an empty set of ids
 (a review finding: an empty manifest file would have deleted every document). It has no size
 guard beyond that: the manifest is committed, so a truncated manifest shows in `git diff`. If
@@ -86,7 +89,7 @@ them, at the cost of re-embedding.
   an ordinary `==` can leak how many leading characters matched; the cost of avoiding that is
   three lines. (This was the lead's ruling; the brief was silent on it.)
 - **401 before the body.** `/api/ask` checks the header before it reads the request body
-  (`api.py:191` to `193`), so a stranger learns nothing from the body being valid or not: a
+  (`api.py:197` to `199`), so a stranger learns nothing from the body being valid or not: a
   malformed-JSON body with no token gets 401, not 422. A missing, wrong, malformed or
   unknown-role token never reaches retrieval or the model. Review Focus 1; tests in
   `tests/test_api.py` (`test_a_missing_or_bad_token_is_401_and_the_answerer_is_never_called`,
@@ -123,7 +126,7 @@ deployment item.
   recorded is worse, for this purpose, than no answer.
 - **Every outcome leaves a row.** A refusal, a model error, an answer-incomplete error and a
   database error are each recorded with their status and error class
-  (`answer_or_http_error`, `api.py:142` to `168`; Review Focus 4, tests
+  (`answer_or_http_error`, `api.py:142` to `174`; Review Focus 4, tests
   `test_a_refusal_is_recorded_as_not_found` and
   `test_a_failed_answer_is_recorded_as_an_error_with_the_class_name`). Unknown errors are
   recorded, then re-raised so a real bug is a 500 and shows in the logs.
@@ -251,7 +254,8 @@ $0.53).
 | Answers judged fully supported, of those judged | 34 of 35 | 33 of 34, 36 of 36, 31 of 34 |
 
 The one week-4 run is inside the week-3 per-run range on correct (34 against 32 to 35). The
-same questions (s01, f11, g06, g08) are again the ones not correct. This shows that the roles
+s01, f11 and g06 were not correct in all three week-3 runs, g08 in two of three, and f13
+(refused in two week-3 runs) was correct this time. This shows that the roles
 and the audit did not obviously cost accuracy for `manager`; it cannot show a small change,
 because one run varies by a few questions by itself (week 3's three runs did). It does not
 test the other two roles' answers: their retrieval cost is the table above.
@@ -320,12 +324,14 @@ calls. The Task 6 notes and walkthrough made none either.
 | 4 | re-reviewer | 74,795 |
 | 5 | implementer (with follow-up and fix round) | 108,632 |
 | 5 | reviewer | 91,500 |
+| 5 | re-review | 79,436 |
+| 6 | writer | 171,978 |
+| 6 | reviewer | 147,160 |
 
-Per task: Task 1 281,317; Task 2 254,895; Task 3 206,003; Task 4 251,930; Task 5 200,132.
-Tasks 1 to 5 together: 1,194,277. **Not in these figures:** Task 5's scoped re-review (it was
-dispatched; its tokens are not in the ledger yet) and everything for Task 6 (the author of
-this file and its reviewer), whose rows are not in the budget ledger yet. The lead's own turns
-are not counted either.
+Per task: Task 1 281,317; Task 2 254,895; Task 3 206,003; Task 4 251,930; Task 5 279,568;
+Task 6 319,138. Tasks 1 to 6 together: 1,592,851. **Not in these figures:** the final
+whole-branch review and its fix wave, and the lead's own turns (the PR description reports
+them).
 
 ## Left for the owner
 

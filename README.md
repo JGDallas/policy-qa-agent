@@ -100,7 +100,7 @@ who asked (user and role), when, the question, the status (`answered`, `not_foun
 `declined` or `error`), the answer text, the passages the answer cites (chunk, document and
 section), the id of every passage sent to the model, the model, token counts, how long it
 took and, for an error, the exception class name only. A request with no valid token has no
-user to record and leaves no row. Refusals and failed answers (database down, model
+user to record and leaves no row, and a malformed question (422) leaves none either. Refusals and failed answers (database down, model
 unavailable, incomplete reply) are recorded too.
 
 The service will not show an answer it could not record: if the row cannot be written the

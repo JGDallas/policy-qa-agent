@@ -19,7 +19,7 @@ numbers it produced are in `docs/week-4-notes.md`.
 4. `src/policyqa/ingest/load.py` (`sync_metadata`, `prune_removed`) and
    `ingest/__main__.py`: how a changed audience reaches the database.
 5. `migrations/003_audit.sql`, then `src/policyqa/audit.py`: the table and the code that fills it.
-6. `src/policyqa/api.py`: where the three meet. Read `ask` (`api.py:189`) first, then
+6. `src/policyqa/api.py`: where the three meet. Read `ask` (`api.py:195`) first, then
    `answer_or_http_error` (`api.py:142`).
 7. `src/policyqa/static/index.html`: the token field and the warning.
 8. Tests beside each: `tests/test_access.py`, `test_audit.py`, `test_api.py`, `test_load.py`,
@@ -55,22 +55,22 @@ numbers it produced are in `docs/week-4-notes.md`.
 
 `src/policyqa/api.py`
 
-- `ask` (`api.py:189`): checks the token, and only then reads the body. That order is the point.
+- `ask` (`api.py:195`): checks the token, and only then reads the body. That order is the point.
 - `answer_or_http_error` (`api.py:142`): answers, records, and turns each known failure into the
   right HTTP error. Every path ends in `_record`.
 - `_record` (`api.py:133`): writes the row, and if that fails raises a 503 so the answer is never
   returned. This is the fail-closed rule in one place.
-- `create_app` (`api.py:171`): parses the tokens once at startup (a bad setting stops the
+- `create_app` (`api.py:177`): parses the tokens once at startup (a bad setting stops the
   service here), warns once if there are none, and takes a fake answerer and a fake recorder for
   tests.
 
 `src/policyqa/ingest/`
 
-- `AUDIENCES` (`fetch.py:22`): the three allowed values; `load_manifest` rejects anything else.
+- `AUDIENCES` (`fetch.py:22`): the three allowed values; `load_manifest` rejects a missing value and anything else.
 - `sync_metadata` (`load.py:83`): one `update ... where ... is distinct from`, so a retag is a
   row update and the chunks and embeddings are untouched.
 - `prune_removed` (`load.py:105`): deletes documents no longer in the manifest, and refuses an
-  empty list. Called only after a full ingest (`ingest/__main__.py:146`).
+  empty list. Called only after a full ingest (`ingest/__main__.py:152`).
 
 `src/policyqa/retrieval/`
 
@@ -82,10 +82,11 @@ numbers it produced are in `docs/week-4-notes.md`.
 
 1. The page sends `POST /api/ask` with `Authorization: Bearer <token>` and the question
    (`index.html:282`).
-2. `ask` (`api.py:189`) calls `user_for_header`. No match: 401, and nothing else runs.
+2. `ask` (`api.py:195`) calls `user_for_header`. No match: 401, and nothing else runs.
 3. The body is checked (1 to 500 characters); a bad one is a 422 and leaves no row.
 4. `answer_or_http_error` calls the answerer with the question and the `User`
-   (`api.py:104`): the real one passes `user.audiences` down to retrieval.
+   (the real one is `_real_answerer`, `api.py:100`, whose inner `answerer`, `api.py:104`, passes
+   `user.audiences` down to retrieval).
 5. Retrieval searches only documents whose audience the role may read. The model sees only those
    passages.
 6. The answer, or the failure, becomes an `AuditEntry` and `_record` writes it. If the write
@@ -110,6 +111,8 @@ Each was run at commit `e246ef2` by the agent that wrote this guide: the change 
 named test was run and failed as described, then the file was restored with
 `git checkout -- <file>`. The `git diff` was empty afterwards. None calls the API. They need the
 database running (`make up`) only where stated. After each, undo it before trying the next.
+All five were run again after the final-review fixes (the line numbers below are current)
+and failed as described; the code was restored from a copy afterwards.
 
 1. Let a role see every document. In `src/policyqa/retrieval/search.py:37` change
    `where d.audience = any(%s)` to `where true or d.audience = any(%s)`. Test:

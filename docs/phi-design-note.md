@@ -40,7 +40,7 @@ Service logs do not carry question or answer text (tests enforce this), so they 
 | Sign-in | Bearer tokens, one per user, three roles that limit which documents are used. Only sha256 hashes are stored. A missing or wrong token gets 401 before retrieval. Not tied to an identity provider. |
 | Breach notification | None. This repository has no process or alerting for it. |
 
-Each question that reaches the service leaves an audit row, and the answer is withheld if that row cannot be written.
+A question from a signed-in user that passes the length check leaves an audit row (a 401 or 422 leaves none), and the answer is withheld if that row cannot be written.
 
 ## Questions to put to each vendor in writing
 

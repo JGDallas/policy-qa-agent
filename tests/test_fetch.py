@@ -30,13 +30,17 @@ def test_load_manifest_returns_entries(tmp_path):
         "    publisher: Example Health\n"
         "    url: https://example.org/hand-hygiene.pdf\n"
         "    format: pdf\n"
+        "    audience: all\n"
     )
-    assert load_manifest(manifest) == [ENTRY]  # audience defaults to "all"
+    assert load_manifest(manifest) == [ENTRY]
 
 
 def test_load_manifest_rejects_duplicate_ids(tmp_path):
     manifest = tmp_path / "manifest.yaml"
-    one = "  - {id: a, title: T, publisher: P, url: 'https://example.org/a', format: html}\n"
+    one = (
+        "  - {id: a, title: T, publisher: P, url: 'https://example.org/a', format: html,"
+        " audience: all}\n"
+    )
     manifest.write_text("documents:\n" + one + one)
     with pytest.raises(ValueError, match="a"):
         load_manifest(manifest)
@@ -94,7 +98,8 @@ def test_load_manifest_rejects_unknown_format(tmp_path):
     manifest = tmp_path / "manifest.yaml"
     manifest.write_text(
         "documents:\n"
-        "  - {id: a, title: T, publisher: P, url: 'https://example.org/a', format: docx}\n"
+        "  - {id: a, title: T, publisher: P, url: 'https://example.org/a', format: docx,"
+        " audience: all}\n"
     )
     with pytest.raises(ValueError, match="docx"):
         load_manifest(manifest)
@@ -105,8 +110,9 @@ def test_load_manifest_reads_the_optional_withdrawn_field(tmp_path):
     manifest.write_text(
         "documents:\n"
         "  - {id: a, title: T, publisher: P, url: 'https://example.org/a', format: pdf,"
-        " withdrawn: '2026-01-01: taken down'}\n"
-        "  - {id: b, title: T, publisher: P, url: 'https://example.org/b', format: pdf}\n"
+        " audience: all, withdrawn: '2026-01-01: taken down'}\n"
+        "  - {id: b, title: T, publisher: P, url: 'https://example.org/b', format: pdf,"
+        " audience: all}\n"
     )
     first, second = load_manifest(manifest)
     assert first.withdrawn == "2026-01-01: taken down"
@@ -119,7 +125,7 @@ def test_load_manifest_rejects_a_withdrawn_field_that_is_not_a_non_empty_string(
     manifest.write_text(
         "documents:\n"
         f"  - {{id: a, title: T, publisher: P, url: 'https://example.org/a', format: pdf,"
-        f" withdrawn: {value}}}\n"
+        f" audience: all, withdrawn: {value}}}\n"
     )
     with pytest.raises(ValueError, match="withdrawn"):
         load_manifest(manifest)
@@ -151,4 +157,14 @@ def test_load_manifest_rejects_an_unknown_audience(tmp_path):
         "    format: pdf\n    audience: staff\n"
     )
     with pytest.raises(ValueError, match="a: .*audience"):
+        load_manifest(manifest)
+
+
+def test_load_manifest_rejects_a_missing_audience(tmp_path):
+    manifest = tmp_path / "manifest.yaml"
+    manifest.write_text(
+        "documents:\n  - id: a\n    title: A\n    publisher: P\n    url: https://x/a\n"
+        "    format: pdf\n"
+    )
+    with pytest.raises(ValueError, match="a: missing audience"):
         load_manifest(manifest)

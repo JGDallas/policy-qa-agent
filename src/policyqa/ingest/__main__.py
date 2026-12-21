@@ -141,6 +141,12 @@ def main(argv: list[str] | None = None) -> int:
 
     embedder = get_embedder()
     with connect() as conn:
+        # Audience is an access field: sync it for every entry first, so a fetch failure,
+        # a withdrawn entry or an extraction failure cannot leave an old value in place.
+        for entry in entries:
+            if sync_metadata(conn, entry):
+                log.info("metadata_updated", extra={"doc_id": entry.id})
+        conn.commit()
         failed = ingest_entries(conn, entries, settings.data_dir, embedder, fetch_failed)
         # Every run reads the whole manifest, so anything missing from it was removed.
         for doc_id in prune_removed(conn, {entry.id for entry in entries}):

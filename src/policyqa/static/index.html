@@ -298,7 +298,7 @@ async function ask(question) {
     return buildCard(question, null, typeof data.detail === "string" ? data.detail : FAILED);
   }
   if (!response.ok) {
-    // A 422 carries a list of field errors, not a sentence, so it gets the generic line.
+    // Every error the service sends carries a sentence in `detail`; anything else (a proxy page) gets the generic line.
     const detail = typeof data.detail === "string" ? data.detail : FAILED;
     return buildCard(question, null, detail);
   }

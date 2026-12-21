@@ -39,6 +39,7 @@ serve:     ## chat page and API on http://127.0.0.1:8000, reloading on code chan
 	uv run uvicorn policyqa.api:create_app --factory --reload --port 8000
 
 token:     ## make token USER=amira ROLE=front_desk|clinical|manager: a new access token and its entry
+	@test "$(origin USER)" = "command line" || { echo "give the user on the command line: make token USER=amira ROLE=front_desk" >&2; exit 1; }
 	uv run python -m policyqa.access --user "$(USER)" --role "$(ROLE)"
 
 audit:     ## the newest audit rows (make audit ARGS="--limit 50")
