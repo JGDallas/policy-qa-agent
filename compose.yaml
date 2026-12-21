@@ -6,7 +6,7 @@ services:
       POSTGRES_PASSWORD: policyqa   # local development only
       POSTGRES_DB: policyqa
     ports:
-      - "${DB_PORT:-5433}:5432"
+      - "127.0.0.1:${DB_PORT:-5433}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -21,13 +21,14 @@ services:
   app:
     build: .
     profiles: ["app"]
-    # Loopback only: there is no login yet and each question spends API credit.
+    # Loopback only: each question spends API credit, whoever holds a token.
     ports:
       - "127.0.0.1:8000:8000"
     environment:
       DATABASE_URL: postgresql://policyqa:policyqa@db:5432/policyqa
       # Read from the host .env by compose; the file itself is not copied into the image.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ACCESS_TOKENS: ${ACCESS_TOKENS:-}
     volumes:
       - ./corpus:/app/corpus:ro
       - ./data:/app/data

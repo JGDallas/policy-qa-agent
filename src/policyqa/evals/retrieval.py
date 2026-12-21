@@ -25,6 +25,7 @@ from pathlib import Path
 
 import psycopg
 
+from policyqa.access import EVAL_ROLE, ROLE_AUDIENCES
 from policyqa.config import get_settings
 from policyqa.db import connect
 from policyqa.evals.cost import dollars
@@ -145,6 +146,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="results each search contributes before fusion",
     )
     parser.add_argument("--out", type=Path, help="write the JSON report to this file")
+    parser.add_argument(
+        "--role",
+        choices=list(ROLE_AUDIENCES),
+        default=EVAL_ROLE,
+        help="retrieve as this role, so only its documents are visible (default: manager)",
+    )
     return parser
 
 
@@ -250,7 +257,8 @@ def build_report(
 def print_report(report: dict) -> None:
     """The tables a person reads: modes, then questions, then (if any) the rewrites."""
     modes = list(report["modes"])
-    print(f"set: {report['set']}   k: {report['k']}")
+    role = f"   role: {report['role']}" if "role" in report else ""
+    print(f"set: {report['set']}   k: {report['k']}{role}")
     print(f"{'mode':<24}{'hit@3':>7}{'hit@8':>7}{'of':>5}{'median s':>10}")
     for mode, row in report["modes"].items():
         print(
@@ -285,9 +293,12 @@ def print_summary(summary: dict, found: dict, runs: int) -> None:
 def main(
     argv: list[str] | None = None,
     rewriter_factory: RewriterFactory = claude_rewriter_factory,
-    audiences: Sequence[str] = ("all",),
+    audiences: Sequence[str] | None = None,
 ) -> int:
+    """`audiences` overrides what --role allows; tests use it to read a private audience."""
     args = build_parser().parse_args(argv)
+    if audiences is None:
+        audiences = ROLE_AUDIENCES[args.role]
     modes = [m for m in MODES if args.mode is None or m in args.mode]
     settings = get_settings()
     configure_logging(settings.log_level)
@@ -310,11 +321,10 @@ def main(
         for _ in range(args.runs):
             # A fresh rewriter each run, so every run asks the model again.
             new_rewriter = rewriter_factory(tally) if needs_rewrite else None
-            runs.append(
-                run_once(
-                    conn, base, new_rewriter, questions, modes, args.set, args.candidates, audiences
-                )
+            report_run = run_once(
+                conn, base, new_rewriter, questions, modes, args.set, args.candidates, audiences
             )
+            runs.append({**report_run, "role": args.role})
     summary, found = summarise(runs)
     rewrite = {
         **usage,

@@ -1,4 +1,4 @@
-.PHONY: eval eval-misses up down migrate fetch ingest search test test-repeat lint fmt build eval-retrieval ask serve
+.PHONY: eval eval-misses up down migrate fetch ingest search test test-repeat lint fmt build eval-retrieval ask serve token audit audit-prune
 
 up:        ## start Postgres and apply the schema
 	docker compose up -d --wait db
@@ -37,6 +37,16 @@ ask:       ## make ask q="..." (add ARGS=--json for one JSON line)
 
 serve:     ## chat page and API on http://127.0.0.1:8000, reloading on code changes
 	uv run uvicorn policyqa.api:create_app --factory --reload --port 8000
+
+token:     ## make token USER=amira ROLE=front_desk|clinical|manager: a new access token and its entry
+	@test "$(origin USER)" = "command line" || { echo "give the user on the command line: make token USER=amira ROLE=front_desk" >&2; exit 1; }
+	uv run python -m policyqa.access --user "$(USER)" --role "$(ROLE)"
+
+audit:     ## the newest audit rows (make audit ARGS="--limit 50")
+	uv run python -m policyqa.audit show $(ARGS)
+
+audit-prune:  ## delete audit rows older than AUDIT_RETENTION_DAYS
+	uv run python -m policyqa.audit prune
 
 SET ?= evals/fresh.yaml
 eval-retrieval:  ## measure the retrieval modes (make eval-retrieval SET=evals/seen.yaml ARGS="--runs 5 --mode vector+rewrite")

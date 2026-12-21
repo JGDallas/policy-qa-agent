@@ -34,3 +34,9 @@ def test_week_3_defaults():
 def test_retrieval_candidates_can_come_from_the_environment(monkeypatch):
     monkeypatch.setenv("RETRIEVAL_CANDIDATES", "200")
     assert Settings(_env_file=None).retrieval_candidates == 200
+
+
+def test_access_tokens_default_to_empty_and_come_from_the_environment(monkeypatch):
+    assert Settings(_env_file=None).access_tokens == ""
+    monkeypatch.setenv("ACCESS_TOKENS", "{}")
+    assert Settings(_env_file=None).access_tokens == "{}"

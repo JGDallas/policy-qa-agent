@@ -1,3 +1,6 @@
+import json
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -6,14 +9,41 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
+from policyqa.access import ROLE_AUDIENCES, User, hash_token, new_token
 from policyqa.answer import Answer, AnswerError, Segment
-from policyqa.api import MAX_QUESTION_CHARS, create_app
+from policyqa.api import AUDIT_FAILED, MAX_QUESTION_CHARS, create_app
+from policyqa.audit import AuditEntry
+from policyqa.config import get_settings
 from policyqa.retrieval.search import Passage
 
 ANSWER_SERVICE_DOWN = {"detail": "The answer service is unavailable. Try again shortly."}
 LIBRARY_DOWN = {"detail": "The policy library is unavailable. Try again shortly."}
 INCOMPLETE = {"detail": "The answer could not be completed. Try again."}
 INDEX_HTML = Path(__file__).parent.parent / "src" / "policyqa" / "static" / "index.html"
+
+
+# Tokens made at run time for each role; only their hashes reach the settings.
+TOKENS = {role: new_token() for role in ROLE_AUDIENCES}
+ACCESS_TOKENS = json.dumps(
+    {hash_token(token): {"user": f"{role}-user", "role": role} for role, token in TOKENS.items()}
+)
+
+
+@pytest.fixture(autouse=True)
+def access_tokens(monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest) -> None:
+    monkeypatch.setenv("ACCESS_TOKENS", ACCESS_TOKENS)
+    get_settings.cache_clear()
+    request.addfinalizer(get_settings.cache_clear)  # runs after monkeypatch restores the env
+
+
+@pytest.fixture(autouse=True)
+def no_database_audit(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tests that do not pass their own recorder must not reach the database."""
+    monkeypatch.setattr("policyqa.api.record_in_own_connection", lambda entry: 0)
+
+
+def bearer(role: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {TOKENS[role]}"}
 
 
 def make_passage(n: int) -> Passage:
@@ -40,17 +70,44 @@ class Recorder:
     def __init__(self, result: Answer | Exception) -> None:
         self.result = result
         self.questions: list[str] = []
+        self.users: list[User] = []
 
-    def __call__(self, question: str) -> Answer:
+    def __call__(self, question: str, user: User) -> Answer:
         self.questions.append(question)
+        self.users.append(user)
         if isinstance(self.result, Exception):
             raise self.result
         return self.result
 
 
-def client_for(result: Answer | Exception) -> tuple[TestClient, Recorder]:
+class AuditRecorder:
+    """A fake audit recorder: keeps each entry, or raises what it was given."""
+
+    def __init__(self, fail_with: Exception | None = None) -> None:
+        self.entries: list[AuditEntry] = []
+        self.fail_with = fail_with
+
+    def __call__(self, entry: AuditEntry) -> int:
+        if self.fail_with is not None:
+            raise self.fail_with
+        self.entries.append(entry)
+        return len(self.entries)
+
+
+def client_for(result: Answer | Exception, role: str = "manager") -> tuple[TestClient, Recorder]:
+    """A client that signs in as `role` on every request."""
     answerer = Recorder(result)
-    return TestClient(create_app(answerer)), answerer
+    return TestClient(create_app(answerer), headers=bearer(role)), answerer
+
+
+def audited_client(
+    result: Answer | Exception, recorder: AuditRecorder, role: str = "manager"
+) -> TestClient:
+    return TestClient(
+        create_app(Recorder(result), recorder),
+        raise_server_exceptions=False,
+        headers=bearer(role),
+    )
 
 
 def status_error(cls: type[anthropic.APIStatusError]) -> anthropic.APIStatusError:
@@ -102,7 +159,116 @@ def test_unanswered_status_has_no_passages(status: str) -> None:
         "status": status,
         "segments": [{"text": "Stock sentence.", "passages": []}],
         "passages": [],
+        "role": "manager",
     }
+
+
+SIGN_IN = {"detail": "Sign in with your access token."}
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {},
+        {"Authorization": ""},
+        {"Authorization": "Bearer"},
+        {"Authorization": "Bearer not-a-real-token"},
+        {"Authorization": "Basic abc"},
+        {"Authorization": "Bearer  " + TOKENS["manager"]},
+        {"Authorization": TOKENS["manager"]},
+    ],
+    ids=["none", "empty", "no-token", "unknown", "basic", "two-spaces", "no-scheme"],
+)
+def test_a_missing_or_bad_token_is_401_and_the_answerer_is_never_called(headers: dict) -> None:
+    answerer = Recorder(make_answer())
+    client = TestClient(create_app(answerer))
+
+    response = client.post("/api/ask", json={"question": "may a visitor stay?"}, headers=headers)
+
+    assert response.status_code == 401
+    assert response.json() == SIGN_IN
+    assert answerer.questions == []
+
+
+def test_a_bad_token_gets_401_even_when_the_body_is_not_valid() -> None:
+    answerer = Recorder(make_answer())
+    client = TestClient(create_app(answerer))
+
+    for kwargs in ({"content": b"{not json"}, {"json": {"question": ""}}):
+        response = client.post("/api/ask", **kwargs)
+        assert response.status_code == 401
+    assert answerer.questions == []
+
+
+def test_a_good_token_reaches_the_answerer_with_its_user_and_the_role_is_returned() -> None:
+    client, answerer = client_for(make_answer("not_found", [Segment("x", ())]), "clinical")
+
+    response = client.post("/api/ask", json={"question": "may a visitor stay?"})
+
+    assert response.status_code == 200
+    assert response.json()["role"] == "clinical"
+    assert answerer.users == [User("clinical-user", "clinical")]
+    assert answerer.users[0].audiences == ("all", "clinical")
+
+
+def test_a_front_desk_token_reaches_the_answerer_with_only_the_all_audience() -> None:
+    client, answerer = client_for(make_answer("not_found", [Segment("x", ())]), "front_desk")
+
+    client.post("/api/ask", json={"question": "may a visitor stay?"})
+
+    assert [u.audiences for u in answerer.users] == [("all",)]
+
+
+def test_a_scheme_in_any_case_is_accepted() -> None:
+    answerer = Recorder(make_answer("not_found", [Segment("x", ())]))
+    client = TestClient(create_app(answerer))
+
+    response = client.post(
+        "/api/ask",
+        json={"question": "may a visitor stay?"},
+        headers={"Authorization": f"BEARER {TOKENS['manager']}"},
+    )
+
+    assert response.status_code == 200
+
+
+def test_with_no_tokens_configured_the_app_starts_and_every_ask_is_401(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("ACCESS_TOKENS", "")
+    get_settings.cache_clear()
+    answerer = Recorder(make_answer())
+
+    client = TestClient(create_app(answerer))
+
+    events = [json.loads(line)["event"] for line in capsys.readouterr().out.splitlines()]
+    assert events.count("no_access_tokens") == 1
+    response = client.post(
+        "/api/ask", json={"question": "may a visitor stay?"}, headers=bearer("manager")
+    )
+    assert response.status_code == 401
+    assert client.get("/healthz").status_code == 200
+    assert answerer.questions == []
+
+
+def test_a_bad_access_tokens_setting_stops_startup_without_echoing_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    secret = "not-json-" + new_token()
+    monkeypatch.setenv("ACCESS_TOKENS", secret)
+    get_settings.cache_clear()
+
+    with pytest.raises(ValueError) as caught:
+        create_app(Recorder(make_answer()))
+
+    assert secret not in str(caught.value)
+
+
+def test_the_page_and_health_checks_need_no_token() -> None:
+    client = TestClient(create_app(Recorder(make_answer())))
+
+    assert client.get("/").status_code == 200
+    assert client.get("/healthz").status_code == 200
 
 
 def test_question_is_stripped_before_answering() -> None:
@@ -189,7 +355,9 @@ def test_unusable_model_reply_is_502() -> None:
 
 def test_unrelated_type_error_is_not_reported_as_missing_key() -> None:
     answerer = Recorder(TypeError("unsupported operand"))
-    client = TestClient(create_app(answerer), raise_server_exceptions=False)
+    client = TestClient(
+        create_app(answerer), raise_server_exceptions=False, headers=bearer("manager")
+    )
 
     response = client.post("/api/ask", json={"question": "may a visitor stay?"})
 
@@ -235,6 +403,18 @@ def test_index_page_is_served() -> None:
     assert 'id="question"' in response.text
 
 
+def test_index_page_carries_the_patient_details_warning() -> None:
+    client, _ = client_for(make_answer())
+
+    text = client.get("/").text
+
+    assert 'id="phi-warning"' in text
+    assert (
+        "Ask about policies only. Do not type patient names, dates of birth, "
+        "record numbers or other patient details."
+    ) in text
+
+
 def test_page_has_no_unsafe_dom_writes_or_external_assets() -> None:
     page = INDEX_HTML.read_text()
 
@@ -251,3 +431,192 @@ def test_page_only_links_web_addresses() -> None:
     assert '"http:"' in page
     assert '"https:"' in page
     assert page.index("isWebUrl(passage.source_url)") < page.index("link.href")
+
+
+def test_page_keeps_the_token_in_session_storage_and_sends_it_as_a_bearer_header() -> None:
+    page = INDEX_HTML.read_text()
+
+    assert 'id="token" type="password" autocomplete="off"' in page
+    assert page.index('id="token"') < page.index('id="question"')
+    assert '"policyqa-token"' in page
+    assert "sessionStorage" in page
+    assert '"Bearer " +' in page
+    assert "response.status === 401" in page
+    assert '"Signed in as " + data.role' in page
+
+
+ASK = {"question": "may a visitor stay?"}
+
+
+def test_an_answered_question_leaves_one_audit_entry() -> None:
+    sent = [make_passage(n) for n in range(3)]
+    answer = make_answer(segments=[Segment("Yes. ", (1,)), Segment("Plain.", ())], passages=sent)
+    audit = AuditRecorder()
+
+    response = audited_client(answer, audit, "clinical").post("/api/ask", json=ASK)
+
+    assert response.status_code == 200
+    (entry,) = audit.entries
+    assert entry.status == "answered"
+    assert (entry.user_id, entry.role) == ("clinical-user", "clinical")
+    assert entry.question == "may a visitor stay?"
+    assert entry.answer_text == "Yes. Plain."
+    assert [c["chunk_id"] for c in entry.cited] == [1]
+    assert entry.sent_chunk_ids == (0, 1, 2)
+
+
+def test_a_refusal_is_recorded_as_not_found() -> None:
+    audit = AuditRecorder()
+    answer = make_answer("not_found", [Segment("I can't find that.", ())], [make_passage(0)])
+
+    audited_client(answer, audit).post("/api/ask", json=ASK)
+
+    (entry,) = audit.entries
+    assert entry.status == "not_found"
+    assert entry.cited == ()
+
+
+def test_a_declined_answer_is_recorded_as_declined_and_shows_no_passages() -> None:
+    audit = AuditRecorder()
+    answer = make_answer(
+        "declined", [Segment("I can only answer policy questions.", ())], [make_passage(0)]
+    )
+
+    response = audited_client(answer, audit).post("/api/ask", json=ASK)
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "declined"
+    assert response.json()["passages"] == []
+    (entry,) = audit.entries
+    assert entry.status == "declined"
+    assert entry.cited == ()
+
+
+def test_an_answer_that_cannot_be_built_is_a_500_with_one_error_audit_entry() -> None:
+    audit = AuditRecorder()
+    answer = make_answer(
+        segments=[Segment("distinctive-answer-text. ", (7,))], passages=[make_passage(0)]
+    )
+
+    response = audited_client(answer, audit).post("/api/ask", json=ASK)
+
+    assert response.status_code == 500
+    assert "distinctive-answer-text" not in response.text
+    (entry,) = audit.entries
+    assert entry.status == "error"
+    assert entry.answer_text is None
+
+
+@pytest.mark.parametrize(
+    ("error", "code"),
+    [
+        (AnswerError("cut off"), 502),
+        (psycopg.OperationalError("down"), 503),
+        (anthropic.APIConnectionError(request=None), 503),
+        (TypeError("unsupported operand"), 500),
+    ],
+    ids=["incomplete", "database", "model", "unknown"],
+)
+def test_a_failed_answer_is_recorded_as_an_error_with_the_class_name(
+    error: Exception, code: int
+) -> None:
+    audit = AuditRecorder()
+
+    response = audited_client(error, audit).post("/api/ask", json=ASK)
+
+    assert response.status_code == code
+    (entry,) = audit.entries
+    assert entry.status == "error"
+    assert entry.error == type(error).__name__
+    assert entry.answer_text is None
+    assert entry.question == "may a visitor stay?"
+
+
+def test_when_the_audit_row_cannot_be_written_the_answer_is_not_shown(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    answer = make_answer(
+        segments=[Segment("The secret answer text.", (0,))], passages=[make_passage(0)]
+    )
+    audit = AuditRecorder(psycopg.OperationalError("audit database down for may a visitor stay?"))
+
+    response = audited_client(answer, audit).post("/api/ask", json=ASK)
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": AUDIT_FAILED}
+    assert "secret answer text" not in response.text
+    out = capsys.readouterr().out
+    failed = [json.loads(line) for line in out.splitlines() if "audit_write_failed" in line]
+    assert [f["error"] for f in failed] == ["OperationalError"]
+    assert "may a visitor stay?" not in out
+
+
+def test_a_failed_answer_whose_audit_row_also_fails_is_the_audit_503() -> None:
+    audit = AuditRecorder(psycopg.OperationalError("down"))
+
+    response = audited_client(AnswerError("cut off"), audit).post("/api/ask", json=ASK)
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": AUDIT_FAILED}
+
+
+def test_a_request_without_a_token_leaves_no_audit_entry() -> None:
+    audit = AuditRecorder()
+    client = TestClient(create_app(Recorder(make_answer()), audit))
+
+    assert client.post("/api/ask", json=ASK).status_code == 401
+    assert (
+        client.post("/api/ask", json=ASK, headers={"Authorization": "Bearer nope"}).status_code
+        == 401
+    )
+    assert audit.entries == []
+
+
+def test_an_invalid_question_leaves_no_audit_entry() -> None:
+    audit = AuditRecorder()
+
+    response = audited_client(make_answer(), audit).post("/api/ask", json={"question": ""})
+
+    assert response.status_code == 422
+    assert audit.entries == []
+
+
+def test_logs_never_hold_the_question_or_the_answer(capsys: pytest.CaptureFixture[str]) -> None:
+    question = "may a distinctive-question-text visitor stay?"
+    answer = make_answer(
+        segments=[Segment("A distinctive-answer-text sentence.", (0,))], passages=[make_passage(0)]
+    )
+    audit = AuditRecorder()
+    client = audited_client(answer, audit)
+
+    client.post("/api/ask", json={"question": question})
+    audit.fail_with = psycopg.OperationalError(question)
+    client.post("/api/ask", json={"question": question})
+
+    out = capsys.readouterr()
+    assert out.out.strip()  # the request lines were logged, so the check is not vacuous
+    token = TOKENS["manager"]
+    for text in (out.out, out.err):
+        assert "distinctive-question-text" not in text
+        assert "distinctive-answer-text" not in text
+        assert token not in text
+        assert hash_token(token) not in text
+    assert len(audit.entries) == 1
+
+
+def test_readyz_is_503_when_the_audit_table_is_missing(
+    conn: psycopg.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    conn.execute("alter table audit_log rename to audit_log_gone")  # rolled back by the fixture
+
+    @contextmanager
+    def the_test_connection() -> Iterator[psycopg.Connection]:
+        yield conn
+
+    monkeypatch.setattr("policyqa.api.connect", the_test_connection)
+    client, _ = client_for(make_answer())
+
+    response = client.get("/readyz")
+
+    assert response.status_code == 503
+    assert "Traceback" not in response.text

@@ -235,9 +235,26 @@ def test_an_answer_failure_is_recorded_with_the_answer_stage(tmp_path):
     assert read(tmp_path / "results.jsonl") == []
 
 
+def test_a_failed_question_logs_ids_and_class_but_no_question_or_error_text(tmp_path, caplog):
+    from policyqa.answer import AnswerError
+
+    question = QUESTIONS[0]
+
+    def failing(q):
+        raise AnswerError(f"cut off while answering: {q.question}")
+
+    with caplog.at_level("DEBUG"):
+        run_eval([("seen", QUESTIONS[:1])], 1, tmp_path, failing, Fakes().judger)
+
+    (line,) = [r for r in caplog.records if r.getMessage() == "eval question failed"]
+    assert (line.id, line.error) == (question.id, "AnswerError")
+    assert question.question not in caplog.text
+
+
 def test_parser_defaults():
     args = build_parser().parse_args([])
     assert args.runs == 1 and args.limit is None and args.out is None and args.set is None
+    assert args.role == "manager"
     args = build_parser().parse_args(["--set", "a.yaml", "--set", "b.yaml", "--runs", "3"])
     assert [str(p) for p in args.set] == ["a.yaml", "b.yaml"] and args.runs == 3
 
@@ -252,11 +269,30 @@ def test_main_writes_summary_and_exits_1_on_an_error(tmp_path, conn, capsys):
     fakes = Fakes(judge_fails_on="q1")
     out = tmp_path / "run"
     code = main(
-        ["--set", str(qfile), "--out", str(out)], build=lambda c: (fakes.answerer, fakes.judger)
+        ["--set", str(qfile), "--out", str(out)], build=lambda c, a: (fakes.answerer, fakes.judger)
     )
     assert code == 1
     assert json.loads((out / "summary.json").read_text())["all"]["errors"] == 1
     assert "runs: 1" in capsys.readouterr().out
+
+
+def test_main_passes_the_roles_audiences_to_build_and_names_the_role(tmp_path, conn, capsys):
+    qfile = tmp_path / "q.yaml"
+    qfile.write_text(
+        "questions:\n  - id: q1\n    style: everyday\n    question: Why?\n"
+        '    reference: "Because."\n    expected:\n      - document_id: d1\n'
+        '        section_path: "Rules"\n'
+    )
+    fakes = Fakes()
+    seen = []
+
+    def build(c, audiences):
+        seen.append(audiences)
+        return fakes.answerer, fakes.judger
+
+    main(["--set", str(qfile), "--out", str(tmp_path / "run"), "--role", "front_desk"], build=build)
+    assert seen == [("all",)]
+    assert "role: front_desk" in capsys.readouterr().out
 
 
 # ---- errors, retries and the spend on failed attempts ----
@@ -314,10 +350,10 @@ def test_a_pair_that_errors_and_is_never_retried_stays_an_error_and_exits_1(tmp_
     out = tmp_path / "run"
     fakes = Fakes(judge_fails_on="q1")
     args = ["--set", str(qfile), "--out", str(out)]
-    assert main(args, build=lambda c: (fakes.answerer, fakes.judger)) == 1
+    assert main(args, build=lambda c, a: (fakes.answerer, fakes.judger)) == 1
     assert summary_of(out)["all"]["errors"] == 1
     good = Fakes()
-    assert main(args, build=lambda c: (good.answerer, good.judger)) == 0  # resume succeeds
+    assert main(args, build=lambda c, a: (good.answerer, good.judger)) == 0  # resume succeeds
     assert summary_of(out)["all"]["errors"] == 0
 
 
@@ -343,12 +379,14 @@ def real_answerer(monkeypatch, request, failure):
 
     monkeypatch.setattr(module, "claude_rewriter", fake_rewriter)
 
-    def fake_answer_question(conn, deps, client, question):
+    def fake_answer_question(conn, deps, client, question, audiences):
+        captured["audiences"] = audiences
         captured["on_usage"](30, 5)
         raise failure
 
     monkeypatch.setattr(module, "answer_question", fake_answer_question)
-    answerer, _ = build_real(None)
+    answerer, _ = build_real(None, ("all", "clinical"))
+    answerer.captured = captured
     return answerer
 
 
@@ -361,6 +399,7 @@ def test_an_unusable_answer_reply_carries_the_rewrite_and_answer_tokens(monkeypa
     assert error.stage == "answer" and error.error == "AnswerError"
     assert error.rewrite_tokens == (30, 5)
     assert error.answer_tokens == (500, 60) and error.answer_model == "claude-opus-5-5"
+    assert answerer.captured["audiences"] == ("all", "clinical")
 
 
 def test_an_answer_failure_with_no_reply_carries_only_the_rewrite_tokens(monkeypatch, request):
