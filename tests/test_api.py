@@ -403,6 +403,18 @@ def test_index_page_is_served() -> None:
     assert 'id="question"' in response.text
 
 
+def test_index_page_carries_the_patient_details_warning() -> None:
+    client, _ = client_for(make_answer())
+
+    text = client.get("/").text
+
+    assert 'id="phi-warning"' in text
+    assert (
+        "Ask about policies only. Do not type patient names, dates of birth, "
+        "record numbers or other patient details."
+    ) in text
+
+
 def test_page_has_no_unsafe_dom_writes_or_external_assets() -> None:
     page = INDEX_HTML.read_text()
 

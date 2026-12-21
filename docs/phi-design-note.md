@@ -32,15 +32,15 @@ Service logs do not carry question or answer text (tests enforce this), so they 
 
 | Checklist item | Today |
 |---|---|
-| BAA with each vendor | None in place. Questions and retrieved passages go to the Anthropic API. |
-| Encryption at rest and in transit | No encryption at rest is configured. The database is local and not hardened. The service is reachable on 127.0.0.1 only; this repository configures no TLS of its own. |
+| BAA with each vendor | This repository records no BAA and assumes none. Questions and retrieved passages go to the Anthropic API. |
+| Encryption at rest and in transit | No encryption at rest is configured. The service and database ports are published on 127.0.0.1 only; this repository configures no TLS of its own. The database uses a fixed development password and is not hardened. |
 | Audit table access | Anyone with database access can read question and answer text. This repository does not log reads. |
 | Retention | `AUDIT_RETENTION_DAYS`, default 90, applied only when someone runs `make audit-prune`. Nothing prunes on its own. |
 | PHI screen | None. The page warning is the only control. |
 | Sign-in | Bearer tokens, one per user, three roles that limit which documents are used. Only sha256 hashes are stored. A missing or wrong token gets 401 before retrieval. Not tied to an identity provider. |
 | Breach notification | None. This repository has no process or alerting for it. |
 
-What does exist: each question leaves an audit row (user, role, status, passages cited and sent). The answer is withheld if that row cannot be written. The service listens on 127.0.0.1 only.
+Each question that reaches the service leaves an audit row, and the answer is withheld if that row cannot be written.
 
 ## Questions to put to each vendor in writing
 

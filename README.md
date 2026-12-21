@@ -56,7 +56,7 @@ Each question spends API credit: two model calls (the rewrite, then the answer),
 cents, computed from logged tokens (`docs/week-2-notes.md`, "Cost and time"). `make eval-retrieval` also makes
 one rewrite call per answerable question, per run. `make eval` adds a judge call per answered
 question; see "Scores" for its cost. `/api/ask` needs an access token (next section), and
-`make serve` and the compose file listen on 127.0.0.1 only. Do not expose the port.
+`make serve` and the compose file publish the service and database ports on 127.0.0.1 only. Do not expose the port.
 
 Other commands: `make fetch` (download only), `make ingest ARGS=--skip-fetch` (reuse `data/`),
 `make fmt`, `make build` (service image). `make search` prints the top 5 passages with
