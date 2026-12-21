@@ -55,13 +55,40 @@ git-ignored: they hold question and answer text.
 Each question spends API credit: two model calls (the rewrite, then the answer), about 4
 cents, computed from logged tokens (`docs/week-2-notes.md`, "Cost and time"). `make eval-retrieval` also makes
 one rewrite call per answerable question, per run. `make eval` adds a judge call per answered
-question; see "Scores" for its cost. The chat page and `/api/ask` have no login, so
+question; see "Scores" for its cost. `/api/ask` needs an access token (next section), and
 `make serve` and the compose file listen on 127.0.0.1 only. Do not expose the port.
 
 Other commands: `make fetch` (download only), `make ingest ARGS=--skip-fetch` (reuse `data/`),
 `make fmt`, `make build` (service image). `make search` prints the top 5 passages with
 document, section, page and URL; the script accepts `-k N` and `--json`. Running `make ingest`
 twice is safe: unchanged documents are logged `current` and skipped.
+
+## Users and roles
+
+Each person asks with an access token, and their role decides which documents the answers
+may draw on. Make one token per person:
+
+```
+make token USER=amira ROLE=front_desk
+```
+
+It prints the token on one line (give it to that person; it is not stored anywhere) and, on
+the next line, a JSON entry holding only the token's hash. Merge that entry into
+`ACCESS_TOKENS` in `.env` (one JSON object, in single quotes, for example
+`ACCESS_TOKENS='{"<hash>": {"user": "amira", "role": "front_desk"}, ...}'`) and restart the
+service. The chat page has a token field above the question box; it keeps the token for the
+tab only. With `ACCESS_TOKENS` empty the service starts but every question gets a 401.
+
+| Role | Documents it may use |
+|---|---|
+| `front_desk` | `all` |
+| `clinical` | `all`, `clinical` |
+| `manager` | `all`, `clinical`, `management` |
+
+Each document's audience is set in `corpus/manifest.yaml`. A question from a role never
+retrieves a passage from a document outside its audiences, in any retrieval mode. The evals
+take `--role` (default `manager`, which sees everything, so scores stay comparable with
+week 3). The service listens on 127.0.0.1 only; nothing here exposes it further.
 
 ## What was measured (week 1)
 

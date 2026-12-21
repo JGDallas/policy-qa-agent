@@ -5,10 +5,11 @@ Usage:
     docker compose --profile app up app
 
     curl -s localhost:8000/api/ask -H 'content-type: application/json' \
+         -H "Authorization: Bearer $TOKEN" \
          -d '{"question": "Can a family member stay after visiting hours?"}'
 
-The page and the endpoint have no login yet and every question spends model credit, so
-the service listens on this machine only (see compose.yaml) until access control exists.
+Every question needs an access token (see policyqa.access) and spends model credit; the
+service also listens on this machine only (see compose.yaml).
 """
 
 import time
@@ -19,9 +20,11 @@ from typing import Annotated
 import anthropic
 import psycopg
 from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, StringConstraints
+from pydantic import BaseModel, StringConstraints, ValidationError
 
+from policyqa.access import User, parse_access_tokens, user_for_header
 from policyqa.answer import Answer, AnswerError, answer_question, build_deps
 from policyqa.config import get_settings
 from policyqa.db import connect
@@ -36,8 +39,10 @@ INDEX_PAGE = Path(__file__).parent / "static" / "index.html"
 MODEL_UNAVAILABLE = "The answer service is unavailable. Try again shortly."
 LIBRARY_UNAVAILABLE = "The policy library is unavailable. Try again shortly."
 ANSWER_INCOMPLETE = "The answer could not be completed. Try again."
+SIGN_IN = "Sign in with your access token."
+BAD_QUESTION = f"Ask a question of 1 to {MAX_QUESTION_CHARS} characters."
 
-Answerer = Callable[[str], Answer]
+Answerer = Callable[[str, User], Answer]
 
 
 class AskRequest(BaseModel):
@@ -90,9 +95,9 @@ def _real_answerer() -> Answerer:
     """Build the embedder and other retrieval parts once; open a database connection per call."""
     deps = build_deps()
 
-    def answerer(question: str) -> Answer:
+    def answerer(question: str, user: User) -> Answer:
         with connect() as conn:
-            return answer_question(conn, deps, get_client(), question)
+            return answer_question(conn, deps, get_client(), question, user.audiences)
 
     return answerer
 
@@ -119,13 +124,13 @@ async def log_request(
         )
 
 
-def answer_or_http_error(answer_for: Answerer, question: str) -> dict:
+def answer_or_http_error(answer_for: Answerer, question: str, user: User) -> dict:
     """Answer the question, turning each known failure into the HTTP error a person should see.
 
     Unknown errors are re-raised so a real bug shows up as a 500 and in the logs.
     """
     try:
-        return answer_to_response(answer_for(question))
+        return {**answer_to_response(answer_for(question, user)), "role": user.role}
     except psycopg.OperationalError as error:
         log.warning("database unavailable", extra={"error": type(error).__name__})
         raise HTTPException(503, LIBRARY_UNAVAILABLE) from error
@@ -145,14 +150,26 @@ def create_app(answerer: Answerer | None = None) -> FastAPI:
     A missing API key does not stop startup: the page and health checks still work, and a
     question gets the "answer service unavailable" message instead.
     """
-    configure_logging(get_settings().log_level)
+    settings = get_settings()
+    configure_logging(settings.log_level)
+    users = parse_access_tokens(settings.access_tokens)  # a bad setting stops startup here
+    if not users:
+        log.warning("no_access_tokens")
     answer_for = answerer if answerer is not None else _real_answerer()
     app = FastAPI(title="Policy Q&A", docs_url=None, redoc_url=None)
     app.middleware("http")(log_request)
 
     @app.post("/api/ask")
-    def ask(body: AskRequest) -> dict:
-        return answer_or_http_error(answer_for, body.question)
+    async def ask(request: Request) -> dict:
+        # The token is checked before the body is read, so a stranger learns nothing from it.
+        user = user_for_header(request.headers.get("authorization"), users)
+        if user is None:
+            raise HTTPException(401, SIGN_IN, headers={"WWW-Authenticate": "Bearer"})
+        try:
+            body = AskRequest.model_validate_json(await request.body())
+        except ValidationError as error:
+            raise HTTPException(422, BAD_QUESTION) from error
+        return await run_in_threadpool(answer_or_http_error, answer_for, body.question, user)
 
     @app.get("/healthz")
     def healthz() -> dict:

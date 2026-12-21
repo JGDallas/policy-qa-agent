@@ -18,6 +18,7 @@ from pathlib import Path
 import psycopg
 from pgvector import Vector
 
+from policyqa.access import EVAL_ROLE, ROLE_AUDIENCES
 from policyqa.config import get_settings
 from policyqa.db import connect
 from policyqa.evals.cost import dollars
@@ -71,6 +72,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--set", type=Path, required=True, help="question file")
     parser.add_argument("--id", action="append", help="question id; repeat for several")
     parser.add_argument("--rewrite", action="store_true", help="also rewrite (one API call each)")
+    parser.add_argument(
+        "--role",
+        choices=list(ROLE_AUDIENCES),
+        default=EVAL_ROLE,
+        help="look only at the documents this role may see (default: manager)",
+    )
     return parser
 
 
@@ -79,24 +86,29 @@ def show(rank: int | None) -> str:
 
 
 def explain(
-    conn: psycopg.Connection, deps: RetrievalDeps, q: LabelledQuestion, rewriter: Rewriter | None
+    conn: psycopg.Connection,
+    deps: RetrievalDeps,
+    q: LabelledQuestion,
+    rewriter: Rewriter | None,
+    audiences: Sequence[str] = ROLE_AUDIENCES[EVAL_ROLE],
 ) -> list[str]:
     """One table row: chunks, deep rank of the question, then the rewrite columns."""
     settings = get_settings()
     embedder = deps.embedder
     row = [q.id, str(count_matching_chunks(conn, q.expected))]
-    row.append(show(deep_rank(conn, embedder, q.question, q.expected)))
+    row.append(show(deep_rank(conn, embedder, q.question, q.expected, audiences)))
     if rewriter is None:
         return [*row, "n/a", "n/a"]
     rewrite = rewriter(q.question)
-    row.append(show(deep_rank(conn, embedder, rewrite, q.expected)))
+    row.append(show(deep_rank(conn, embedder, rewrite, q.expected, audiences)))
     top = retrieve(
         conn,
         deps,
         q.question,
         settings.retrieval_mode,
         K,
-        candidates=settings.retrieval_candidates,
+        audiences,
+        settings.retrieval_candidates,
     )
     return [*row, show(hit_rank(top, q.expected))]
 
@@ -135,10 +147,11 @@ def main(argv: list[str] | None = None) -> int:
         rewriter, _ = memoised(claude_rewriter(get_client(), settings.rewrite_model, tally))
     reranker = get_reranker() if "rerank" in settings.retrieval_mode.split("+") else None
     deps = RetrievalDeps(get_embedder(), reranker, rewriter)
+    print(f"role: {args.role}")
     print_row(["id", "chunks", "deep(q)", "deep(rw)", f"top8 {settings.retrieval_mode}"])
     with connect() as conn:
         for q in chosen:
-            print_row(explain(conn, deps, q, rewriter))
+            print_row(explain(conn, deps, q, rewriter, ROLE_AUDIENCES[args.role]))
     if args.rewrite:
         cost = dollars(settings.rewrite_model, usage["input"], usage["output"])
         print(f"\nrewrite tokens: {usage['input']} in, {usage['output']} out, dollars: {cost}")

@@ -30,6 +30,7 @@ from pathlib import Path
 import anthropic
 import psycopg
 
+from policyqa.access import EVAL_ROLE, ROLE_AUDIENCES
 from policyqa.answer import Answer, AnswerError, answer_question
 from policyqa.config import get_settings
 from policyqa.db import connect
@@ -47,7 +48,7 @@ log = get_logger(__name__)
 # Answers a question and says how many (input, output) tokens its rewrite call used.
 Answerer = Callable[[LabelledQuestion], tuple[Answer, tuple[int, int]]]
 Judger = Callable[[LabelledQuestion, str, Sequence[Passage]], Judgement]
-Build = Callable[[psycopg.Connection], tuple[Answerer, Judger]]
+Build = Callable[[psycopg.Connection, Sequence[str]], tuple[Answerer, Judger]]
 
 GRADES = ("correct", "wrong", "partial", "refused", "declined", "answered")
 STAGES = ("rewrite", "answer", "judge")
@@ -347,9 +348,13 @@ def corpus_size(conn: psycopg.Connection) -> tuple[int, int]:
     return (docs[0] if docs else 0, chunks[0] if chunks else 0)
 
 
-def build_real(conn: psycopg.Connection) -> tuple[Answerer, Judger]:
-    """The real answerer and judger. The rewriter reports its tokens into `tally`, which the
-    answerer resets before each question and reads after it.
+def build_real(
+    conn: psycopg.Connection, audiences: Sequence[str] = ROLE_AUDIENCES[EVAL_ROLE]
+) -> tuple[Answerer, Judger]:
+    """The real answerer and judger, reading the documents `audiences` may see.
+
+    The rewriter reports its tokens into `tally`, which the answerer resets before each
+    question and reads after it.
     """
     settings = get_settings()
     client = get_client()
@@ -366,7 +371,7 @@ def build_real(conn: psycopg.Connection) -> tuple[Answerer, Judger]:
     def answerer(q: LabelledQuestion) -> tuple[Answer, tuple[int, int]]:
         tally[:] = [0, 0]
         try:
-            answer = answer_question(conn, deps, client, q.question)
+            answer = answer_question(conn, deps, client, q.question, audiences)
         except (anthropic.APIError, AnswerError) as error:
             # Carry what the attempt already paid, so a failed answer is not free in the summary.
             paid = error if isinstance(error, AnswerError) else None
@@ -393,6 +398,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--runs", type=int, default=1, help="answer every question this often")
     parser.add_argument("--out", type=Path, help="result folder; reuse one to resume")
     parser.add_argument("--limit", type=int, help="only the first N questions, across the sets")
+    parser.add_argument(
+        "--role",
+        choices=list(ROLE_AUDIENCES),
+        default=EVAL_ROLE,
+        help="answer as this role, so only its documents are retrievable (default: manager)",
+    )
     return parser
 
 
@@ -416,7 +427,13 @@ def print_summary(summary: dict, header: str) -> None:
 
 
 def summary_header(
-    summary: dict, stamp: datetime, commit: str, docs: int, chunks: int, out: Path
+    summary: dict,
+    stamp: datetime,
+    commit: str,
+    docs: int,
+    chunks: int,
+    out: Path,
+    role: str = EVAL_ROLE,
 ) -> str:
     """The line above the summary, describing the rows it covers (a resumed run covers more
     runs than this invocation asked for) and the models found in them.
@@ -440,7 +457,7 @@ def summary_header(
     )
     return (
         f"date: {stamp:%Y-%m-%d}  commit: {commit}  corpus: {docs} documents, {chunks} chunks  "
-        f"runs: {len(summary['runs'])}  models: {models}\nresults: {out}"
+        f"role: {role}  runs: {len(summary['runs'])}  models: {models}\nresults: {out}"
     )
 
 
@@ -459,11 +476,11 @@ def main(argv: list[str] | None = None, build: Build = build_real) -> int:
     out = args.out or Path("evals/runs") / f"{stamp:%Y%m%d-%H%M%S}-{commit}"
     with connect() as conn:
         docs, chunks = corpus_size(conn)
-        answerer, judger = build(conn)
+        answerer, judger = build(conn, ROLE_AUDIENCES[args.role])
         run_eval(limit_questions(sets, args.limit), args.runs, out, answerer, judger)
     summary = summarise(read_jsonl(out / "results.jsonl"), read_jsonl(out / "errors.jsonl"))
     (out / "summary.json").write_text(json.dumps(summary, indent=2))
-    header = summary_header(summary, stamp, commit, docs, chunks, out)
+    header = summary_header(summary, stamp, commit, docs, chunks, out, args.role)
     print_summary(summary, header)
     return 1 if summary["all"]["errors"] else 0
 

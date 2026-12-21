@@ -47,7 +47,11 @@
   h1 { font-size: 1.4rem; margin: 0.5rem 0 1rem; }
   label { display: block; font-weight: 600; margin-bottom: 0.25rem; }
   .ask-row { display: flex; gap: 0.5rem; }
-  input[type="text"] {
+  .token-row { margin-bottom: 0.9rem; }
+  .token-row input { width: 100%; }
+  #signed-in { min-height: 1.5rem; margin: 0.25rem 0 0; color: var(--muted); font-size: 0.9rem; }
+  input[type="text"],
+  input[type="password"] {
     flex: 1;
     min-width: 0;
     padding: 0.6rem 0.7rem;
@@ -118,6 +122,11 @@
 <main>
   <h1>Ask about our policies</h1>
   <form id="ask-form">
+    <div class="token-row">
+      <label for="token">Access token</label>
+      <input id="token" type="password" autocomplete="off">
+      <p id="signed-in" role="status" aria-live="polite"></p>
+    </div>
     <label for="question">Your question</label>
     <div class="ask-row">
       <input id="question" type="text" maxlength="500" autocomplete="off" required>
@@ -138,8 +147,35 @@ const form = document.getElementById("ask-form");
 const input = document.getElementById("question");
 const button = document.getElementById("ask");
 const statusLine = document.getElementById("status");
+const tokenInput = document.getElementById("token");
+const signedIn = document.getElementById("signed-in");
+const TOKEN_KEY = "policyqa-token";
 const results = document.getElementById("results");
 const FAILED = "Something went wrong. Try again.";
+
+// The token lives in sessionStorage: it is gone when the tab closes. Storage can be blocked.
+function loadToken() {
+  try {
+    return sessionStorage.getItem(TOKEN_KEY) || "";
+  } catch (blocked) {
+    return "";
+  }
+}
+
+function saveToken(value) {
+  try {
+    if (value) sessionStorage.setItem(TOKEN_KEY, value);
+    else sessionStorage.removeItem(TOKEN_KEY);
+  } catch (blocked) {
+    // Not stored: the field still works for this page.
+  }
+}
+
+tokenInput.value = loadToken();
+tokenInput.addEventListener("input", () => {
+  saveToken(tokenInput.value.trim());
+  signedIn.textContent = "";
+});
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -150,6 +186,7 @@ function el(tag, className, text) {
 
 function setBusy(busy) {
   input.disabled = busy;
+  tokenInput.disabled = busy;
   button.disabled = busy;
   statusLine.textContent = busy ? "Searching the policies\u2026" : "";
 }
@@ -228,12 +265,19 @@ function buildCard(question, data, errorText) {
   return card;
 }
 
+// Set when the service refused the token, so the page asks for it again.
+let needsToken = false;
+
 async function ask(question) {
+  needsToken = false;
   let response;
   try {
     response = await fetch("/api/ask", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + tokenInput.value.trim(),
+      },
       body: JSON.stringify({ question: question }),
     });
   } catch (networkError) {
@@ -245,11 +289,17 @@ async function ask(question) {
   } catch (parseError) {
     return buildCard(question, null, FAILED);
   }
+  if (response.status === 401) {
+    needsToken = true;
+    signedIn.textContent = "";
+    return buildCard(question, null, typeof data.detail === "string" ? data.detail : FAILED);
+  }
   if (!response.ok) {
     // A 422 carries a list of field errors, not a sentence, so it gets the generic line.
     const detail = typeof data.detail === "string" ? data.detail : FAILED;
     return buildCard(question, null, detail);
   }
+  signedIn.textContent = "Signed in as " + data.role;
   return buildCard(question, data, null);
 }
 
@@ -264,7 +314,7 @@ form.addEventListener("submit", async (event) => {
     input.value = "";
   } finally {
     setBusy(false);
-    input.focus();
+    (needsToken ? tokenInput : input).focus();
   }
 });
 </script>

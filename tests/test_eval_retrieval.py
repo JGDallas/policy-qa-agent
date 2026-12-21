@@ -243,3 +243,18 @@ def test_main_with_out_prints_tables_and_no_json(cli, tmp_path, capsys):
     assert len(report["runs"]) == 1
     assert report["runs"][0]["modes"]["vector"]["out_of"] == 2
     assert report["rewrite"]["calls"] == 0
+
+
+def test_role_option_defaults_to_manager_and_rejects_unknown_roles():
+    assert build_parser().parse_args([]).role == "manager"
+    assert build_parser().parse_args(["--role", "front_desk"]).role == "front_desk"
+    with pytest.raises(SystemExit):
+        build_parser().parse_args(["--role", "janitor"])
+
+
+def test_the_report_and_the_printed_tables_record_the_role(cli, tmp_path, capsys):
+    out = tmp_path / "role.json"
+    argv = ["--set", str(cli), "--mode", "vector", "--role", "front_desk", "--out", str(out)]
+    assert main(argv, rewriter_factory=fake_rewriter_factory, audiences=[LAB]) == 0
+    assert json.loads(out.read_text())["role"] == "front_desk"
+    assert "role: front_desk" in capsys.readouterr().out

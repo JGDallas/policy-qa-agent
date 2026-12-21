@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     # Where fastembed keeps the model. The Docker build fills this so runtime needs no network.
     embedding_cache_dir: Path = Path(".cache/fastembed")
     log_level: str = "INFO"
+    # JSON mapping each token's sha256 hash to a user and role; see policyqa.access.
+    access_tokens: str = ""
     # Which retrieval stages to run (see policyqa.retrieval.retrieve.MODES).
     retrieval_mode: str = "vector+rewrite"
     # How many passages are handed to the model as context for an answer.
