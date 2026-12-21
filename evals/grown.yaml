@@ -1,0 +1,96 @@
+# Questions on the 42 documents added to the corpus in week 3 (Task 4). Thirteen questions:
+# ten answerable ones and three unanswerable ones, written without running any search.
+# The answerable passages were picked from a fixed md5-ordered list of chunks of those documents
+# (chunks of at least 300 characters, ordered by md5(chunk id || 'week3')). The list was walked from
+# the top and a passage was taken only if it states a rule a clinic staff member could ask about,
+# within these limits: at least 8 documents, no more than 2 per document, at least 4 federal and
+# at least 4 hospital. So the questions do not favour what retrieval already finds.
+# References follow the rules in the header of evals/fresh.yaml. Labels are (document, section)
+# pairs; where another section states the same answer it is a second label.
+questions:
+  - id: g01
+    style: everyday
+    question: "We just took in a patient from another hospital who seems to have been sent over while too unstable to move. Do we have to tell anyone, and how quickly?"
+    reference: "Yes. A hospital that suspects it received an improperly transferred patient must promptly report it to CMS or the State survey agency, no later than 72 hours after it happened. Failing to report can put the hospital's provider agreement at risk of termination."
+    expected:
+      - document_id: cms-som-app-v
+        section_path: "42 CFR 489.24, special responsibilities of Medicare hospitals in emergency cases. Under"
+      - document_id: cms-som-app-v
+        section_path: "42 CFR §489.20(l), (m), (q), and (r) are subject to civil monetary penalties or"
+  - id: g02
+    style: same-words
+    question: "What does Medicare pay for the telehealth originating site facility fee, and does the patient owe coinsurance on it?"
+    reference: "Medicare pays 80 percent of whichever is lower, the actual charge or the set fee ($31.85 for 2026 services). It is billed separately to the MAC under HCPCS code Q3014, and the patient owes any unmet deductible plus coinsurance."
+    expected:
+      - document_id: cms-mln-telehealth
+        section_path: "Telehealth & Remote Monitoring (MLN901705)"
+  - id: g03
+    style: everyday
+    question: "A patient's urine drug screen came back with something we did not expect. How should the clinician bring it up with them?"
+    reference: "Talk about the unexpected result with the patient in a nonjudgmental way, avoiding stigmatizing words such as calling a specimen clean or dirty. Asking first can explain the result and make confirmatory testing unnecessary; if it stays unexplained, a more selective confirmatory test may be warranted."
+    expected:
+      - document_id: cdc-opioid-pdf
+        section_path: "50 MMWR / November 4, 2022 / Vol. 71 / No. 3"
+  - id: g04
+    style: same-words
+    question: "How can our billing staff test that our electronic Medicare claims meet HIPAA standards before we send them?"
+    reference: "Run them through ASETT, the CMS testing tool reached through its Identity Management system. Its test transaction tool checks syntax, compliance and business rules in formats such as ASC X12 5010, NCPDP D.0, ICD-10 codes and unique identifiers."
+    expected:
+      - document_id: mln-cms1500
+        section_path: "ASETT"
+      - document_id: mln-cms1450
+        section_path: "ASETT"
+  - id: g05
+    style: same-words
+    question: "When a hospital outpatient gets therapeutic services that need direct supervision, does the supervising physician have to be in the room?"
+    reference: "No. The physician or nonphysician practitioner must be immediately available to give help and direction throughout the procedure, but does not have to be in the room or inside any other physical boundary. Being busy with another procedure that cannot be interrupted would mean not immediately available."
+    expected:
+      - document_id: cms-bpm-ch06
+        section_path: "42 CFR §415.120 and §415.130, respectively of the Code of Federal > 20.5 - Outpatient Therapeutic Services > 20.5.2 - Coverage of Outpatient Therapeutic Services Incident to a"
+  - id: g06
+    style: everyday
+    question: "A manager hears that a patient may have been seriously harmed by a mistake in their care. What do they have to do right away, and who does it go to next?"
+    reference: "The manager immediately decides whether it could be a sentinel or never event and, if so, immediately notifies the house supervisor. The house supervisor checks it against the criteria and, if it could qualify, notifies the administrator on call, who decides and contacts the chief medical officer. That officer convenes an event support team within 48 hours."
+    expected:
+      - document_id: utmc-patient-safety-event
+        section_path: "(D) Safety Event Procedures"
+  - id: g07
+    style: everyday
+    question: "I got married and changed my name, address and phone number. What do I have to tell HR, and how long do I have to bring in the paperwork?"
+    reference: "Report the changes to Human Resources immediately. For a change of name or marital status, or of dependents or beneficiaries, the legal documents authorizing it must reach Human Resources within thirty days of the event, or the employee's benefits may be affected."
+    expected:
+      - document_id: umc-lv-hr-manual
+        section_path: "Human Resources Policies & Procedures Manual (March 2019)"
+  - id: g08
+    style: everyday
+    question: "A coworker asks me about a patient they are not treating. Can I tell them anything without the patient's signed permission?"
+    reference: "Not unless the patient or their legal representative has signed off in writing; staff may not access, obtain, disclose or discuss the patient's health information otherwise. The exceptions are when sharing is needed for treatment, payment or the operations of the health care business, or when the law requires it."
+    expected:
+      - document_id: umc-lv-compliance
+        section_path: "UMC COMPLIANCE"
+  - id: g09
+    style: everyday
+    question: "Can the registration desk ask an emergency patient about their insurance before the doctor has seen them?"
+    reference: "Yes, reasonable registration questions, including whether the person is insured and with whom, are allowed as long as they do not delay screening or treatment. Staff should not hold up care by asking about ability to pay, or while verifying the answers."
+    expected:
+      - document_id: cms-som-app-v
+        section_path: "42 CFR 489.24 continue to apply, even when a hospital is operating under an EMTALA > §489.24(d) Necessary Stabilizing Treatment for Emergency Medical"
+  - id: g10
+    style: same-words
+    question: "Does a patient have the right to ask for a chaperone during an exam, and does the hospital have to say yes?"
+    reference: "Patients may ask for a chaperone at any medical encounter, and every such request must be honored and recorded in the patient's medical record. The patient's wishes and comfort decide the chaperone's sex, and same-sex requests are honored where practicable."
+    expected:
+      - document_id: utmc-privacy-encounters
+        section_path: "Protecting the Privacy of Patients During Medical Encounters (Policy 3364-100-01-22)"
+  - id: g11
+    style: unanswerable
+    question: "Do we have to let a patient bring a service animal into the exam room, and what are we allowed to ask the handler?"
+    expected: []
+  - id: g12
+    style: unanswerable
+    question: "A patient says they are allergic to latex. Do we have to switch to non-latex gloves for the whole visit?"
+    expected: []
+  - id: g13
+    style: unanswerable
+    question: "How many days of paid bereavement leave does staff get when a family member dies?"
+    expected: []
