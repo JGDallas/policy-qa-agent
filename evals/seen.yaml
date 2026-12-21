@@ -1,3 +1,5 @@
+# References (the `reference:` line of each answerable question) were written by a model from the
+# labelled section and spot-checked by the lead (the coordinating agent, not the owner; no person audited them). The judge grades answers against them.
 # The ten questions from docs/week-1-notes.md ("Retrieval check"), wording and labels as written there,
 # except s06, whose label was corrected to the stored section path (the notes had an abbreviated one).
 # They were seen by the people tuning retrieval, so they are not an unbiased test set.
@@ -5,48 +7,61 @@ questions:
   - id: s01
     style: everyday
     question: "A patient's lab results were emailed to the wrong person. How long do we have to tell the patient?"
+    reference: "The notice to affected individuals must go out without unreasonable delay and at the latest 60 days after the breach is discovered, by first-class mail or by email if the person agreed to email."
     expected:
       - document_id: hhs-breach
         section_path: "Breach Notification Rule > Breach Notification Requirements > Individual Notice"
   - id: s02
     style: same-words
     question: "Can a family member stay with a patient after visiting hours are over?"
+    reference: "A visitor who wants to stay past visiting hours asks the unit leadership or the House Supervisor, and just a single visitor can remain in the room after hours, subject to the listed conditions such as leaving for patient care. Overnight stays are decided by the unit and the House Supervisor."
     expected:
       - document_id: utmc-visitation
         section_path: "(D) Procedure"
   - id: s03
     style: same-words
     question: "Are nurses allowed to have visible tattoos at work?"
+    reference: "Visible tattoos are allowed as long as they show nothing inappropriate, profane or offensive in image or words. Face tattoos are generally not allowed, with case-by-case exceptions for cultural or religious significance."
     expected:
       - document_id: uci-dress-code
         section_path: "III. POLICY"
   - id: s04
     style: same-words
     question: "Can a patient get financial assistance even if they never filled out the application?"
+    reference: "Yes. The hospital may judge need from other sources of information when a patient cannot or does not complete the application, and life circumstances such as homelessness or qualifying for food stamps can establish presumptive eligibility."
     expected:
       - document_id: uci-charity-care
         section_path: "IX. PRESUMPTIVE ELIGIBILITY"
   - id: s05
     style: same-words
     question: "If a patient comes back to our rural clinic in the afternoon, do we bill that as a second visit?"
+    reference: "A second encounter on the same day with the same or another practitioner is normally one visit and is paid once. Only the listed exceptions count as two visits, such as an illness or injury arising after the first visit, or a medical visit plus a mental health visit."
     expected:
       - document_id: cms-bpm-ch13
         section_path: "40 - RHC and FQHC Visits > 40.3 - Multiple Visits on Same Day"
   - id: s06
     style: everyday
     question: "Does a patient with a contagious illness need to be isolated in an outpatient clinic?"
+    reference: "Most outpatient clinics are not built for full isolation practices, so a patient with a suspected infection should be spotted early and, where possible, promptly put in a single-patient room, with transfer arranged when appropriate. Patients with respiratory symptoms should get a mask and be seated apart from others, and routine Standard Precautions may suffice for some infections in ambulatory care."
     expected:
       - document_id: cdc-isolation-precautions
         section_path: "III. Precautions to Prevent Transmission of Infectious Agents > III.E. Application of Transmission-Based Precautions in Ambulatory and Home Care Settings"
+      # Added in week 3: III.E says only that the risk in ambulatory care "has not been
+      # defined"; the outpatient guide's section on Transmission-Based Precautions is what
+      # tells a clinic to separate such patients. It is a wide section (many chunks).
+      - document_id: cdc-outpatient-guide
+        section_path: "OUTPATIENT SETTINGS"
   - id: s07
     style: everyday
     question: "A patient does not speak English. Can their relative interpret for the doctor?"
+    reference: "A relative may interpret if the patient asks, but for significant medical communication the hospital must still provide a qualified interpreter. A minor may not interpret except in an emergency with no qualified interpreter available, and if the patient insists on a relative alone after being offered a free interpreter, staff document that refusal."
     expected:
       - document_id: lacdhs-language-services
         section_path: "PROCEDURES"
   - id: s08
     style: everyday
     question: "Do we need a special agreement with our billing company before sharing patient information with them?"
+    reference: "Yes. The privacy and security rules call for a written business associate agreement between a covered entity and the outside company handling its patient information. It must limit what the company may do with the data and require it to follow the rules."
     expected:
       - document_id: hhs-ba
         section_path: "Privacy Rule: Business Associates > Business Associate Agreements"

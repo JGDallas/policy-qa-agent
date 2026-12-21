@@ -75,8 +75,16 @@ class FakeClient:
 def fake_retrieve(passages):
     calls: list[dict] = []
 
-    def retrieve(conn, deps, question, mode, k, audiences):
-        calls.append({"question": question, "mode": mode, "k": k, "audiences": audiences})
+    def retrieve(conn, deps, question, mode, k, audiences, candidates):
+        calls.append(
+            {
+                "question": question,
+                "mode": mode,
+                "k": k,
+                "audiences": audiences,
+                "candidates": candidates,
+            }
+        )
         return list(passages)
 
     retrieve.calls = calls
@@ -194,6 +202,7 @@ def test_answer_question_sends_one_request_with_the_configured_settings(monkeypa
             "mode": settings.retrieval_mode,
             "k": settings.context_passages,
             "audiences": ("all", "staff"),
+            "candidates": settings.retrieval_candidates,
         }
     ]
     assert len(client.calls) == 1
@@ -361,3 +370,30 @@ def test_the_model_saying_not_found_is_not_logged_as_a_discard(monkeypatch, capl
     with caplog.at_level(logging.INFO, logger="policyqa.answer"):
         answer_question(object(), DEPS, FakeClient(reply), QUESTION)
     assert "uncited_answer_discarded" not in caplog.text
+
+
+def test_the_prompt_tells_the_model_to_refuse_on_a_related_matter():
+    assert NOT_FOUND_TEXT in SYSTEM_PROMPT
+    assert "{not_found}" not in SYSTEM_PROMPT
+    assert "does not answer the question" in SYSTEM_PROMPT
+    assert "answer only part" not in SYSTEM_PROMPT
+
+
+def test_an_unfinished_reply_error_carries_the_model_and_tokens_it_cost():
+    reply = message([text_block("Partial.", [citation(0)])], stop_reason="max_tokens")
+    with pytest.raises(AnswerError) as caught:
+        parse_message(reply, PASSAGES)
+    error = caught.value
+    assert (error.model, error.input_tokens, error.output_tokens) == ("the-real-model", 120, 30)
+
+
+def test_a_bad_citation_error_carries_the_model_and_tokens_it_cost():
+    reply = message([text_block("Yes.", [citation(9)])])
+    with pytest.raises(AnswerError) as caught:
+        parse_message(reply, PASSAGES)
+    assert (caught.value.model, caught.value.input_tokens) == ("the-real-model", 120)
+
+
+def test_an_answer_error_made_without_a_reply_has_no_cost():
+    error = AnswerError("plain")
+    assert (error.model, error.input_tokens, error.output_tokens) == ("", 0, 0)

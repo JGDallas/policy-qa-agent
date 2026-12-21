@@ -1,3 +1,4 @@
+# Hosts that return 403 to the repo's fetch client (checked 2026-12-20): osha.gov, ahrq.gov, samhsa.gov.
 - id: cms-bpm-ch13
   title: "Medicare Benefit Policy Manual, Chapter 13 - Rural Health Clinic (RHC) and Federally Qualified Health Center (FQHC) Services"
   publisher: "Centers for Medicare & Medicaid Services"
@@ -393,7 +394,7 @@
   format: pdf
   topic: "dress code"
   verified: ok
-  note: "5 pages"
+  note: "5 pages; 2026-12-20: URL now redirects to a 404 page, so refetch fails; the copy fetched 2026-12-18 stays loaded"
 - id: sfdph-authorization
   title: "Authorization for Use & Disclosure of PHI (Policy C.1.0)"
   publisher: "San Francisco Department of Public Health"
@@ -412,3 +413,345 @@
   topic: "release of medical information"
   verified: ok
   note: "4 pages; last revised 06/2020 per document header"
+- id: cdc-injection-safety-faq
+  title: "Preventing Unsafe Injection Practices"
+  publisher: "Centers for Disease Control and Prevention"
+  group: federal
+  url: "https://www.cdc.gov/injection-safety/hcp/clinical-safety/index.html"
+  format: html
+  topic: "injection safety"
+  verified: ok
+  note: "13009 chars extracted, 93 blocks"
+- id: cdc-core-practices
+  title: "CDC's Core Infection Prevention and Control Practices for Safe Healthcare Delivery in All Settings"
+  publisher: "Centers for Disease Control and Prevention"
+  group: federal
+  url: "https://www.cdc.gov/infection-control/hcp/core-practices/index.html"
+  format: html
+  topic: "infection control core practices"
+  verified: ok
+  note: "22242 chars extracted, 27 blocks"
+- id: cdc-meds-storage-dental
+  title: "Summary of Infection Prevention Practices in Dental Settings: Basic Expectations for Safe Care"
+  publisher: "Centers for Disease Control and Prevention"
+  group: federal
+  url: "https://www.cdc.gov/dental-infection-control/hcp/summary/index.html"
+  format: html
+  topic: "infection control, sharps, medication"
+  verified: ok
+  note: "6315 chars extracted, 31 blocks"
+- id: cdc-vaccine-storage-html
+  title: "Vaccine Storage and Handling"
+  publisher: "Centers for Disease Control and Prevention"
+  group: federal
+  url: "https://www.cdc.gov/vaccines/hcp/storage-handling/index.html"
+  format: html
+  topic: "vaccine storage"
+  verified: ok
+  note: "7263 chars extracted, 70 blocks"
+- id: cdc-hiv-pep
+  title: "Clinical Guidance for PEP (HIV post-exposure prophylaxis)"
+  publisher: "Centers for Disease Control and Prevention"
+  group: federal
+  url: "https://www.cdc.gov/hivnexus/hcp/pep/index.html"
+  format: html
+  topic: "exposure management"
+  verified: ok
+  note: "13689 chars extracted, 93 blocks; URL from cdc.gov/hivnexus"
+- id: cdc-hepb-hcp
+  title: "Clinical Overview of Hepatitis B"
+  publisher: "Centers for Disease Control and Prevention"
+  group: federal
+  url: "https://www.cdc.gov/hepatitis-b/hcp/clinical-overview/index.html"
+  format: html
+  topic: "hepatitis B, staff vaccination and exposure"
+  verified: ok
+  note: "11313 chars extracted, 126 blocks"
+- id: cdc-opioid-pdf
+  title: "CDC Clinical Practice Guideline for Prescribing Opioids for Pain, United States, 2022 (MMWR RR 71(3))"
+  publisher: "Centers for Disease Control and Prevention"
+  group: federal
+  url: "https://www.cdc.gov/mmwr/volumes/71/rr/pdfs/rr7103a1-H.pdf"
+  format: pdf
+  topic: "controlled substances / opioids"
+  verified: ok
+  note: "100 pages, 550067 chars extracted, 378 blocks; 100 pages"
+- id: cms-som-app-v
+  title: "State Operations Manual Appendix V - Interpretive Guidelines - Responsibilities of Medicare Participating Hospitals in Emergency Cases"
+  publisher: "Centers for Medicare & Medicaid Services"
+  group: federal
+  url: "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/som107ap_v_emerg.pdf"
+  format: pdf
+  topic: "EMTALA"
+  verified: ok
+  note: "68 pages, 168943 chars extracted, 604 blocks"
+- id: cms-som-app-z
+  title: "State Operations Manual Appendix Z - Emergency Preparedness for All Provider and Certified Supplier Types"
+  publisher: "Centers for Medicare & Medicaid Services"
+  group: federal
+  url: "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/som107ap_z_emergprep.pdf"
+  format: pdf
+  topic: "emergency preparedness"
+  verified: ok
+  note: "108 pages, 291303 chars extracted, 947 blocks"
+- id: cms-bpm-ch06
+  title: "Medicare Benefit Policy Manual, Chapter 6 - Hospital Services Covered Under Part B"
+  publisher: "Centers for Medicare & Medicaid Services"
+  group: federal
+  url: "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/bp102c06.pdf"
+  format: pdf
+  topic: "outpatient hospital coverage"
+  verified: ok
+  note: "47 pages, 109715 chars extracted, 408 blocks"
+- id: cms-bpm-ch14
+  title: "Medicare Benefit Policy Manual, Chapter 14 - Medical Devices"
+  publisher: "Centers for Medicare & Medicaid Services"
+  group: federal
+  url: "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/bp102c14.pdf"
+  format: pdf
+  topic: "device coverage"
+  verified: ok
+  note: "9 pages, 15072 chars extracted, 100 blocks"
+- id: cms-mcm-ch01
+  title: "Medicare Benefit Policy Manual, Chapter 1 - Inpatient Hospital Services Covered Under Part A"
+  publisher: "Centers for Medicare & Medicaid Services"
+  group: federal
+  url: "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/bp102c01.pdf"
+  format: pdf
+  topic: "inpatient coverage"
+  verified: ok
+  note: "57 pages, 136569 chars extracted, 513 blocks"
+- id: cms-cpm-ch38
+  title: "Medicare Claims Processing Manual, Chapter 38 - Emergency Preparedness Fee-For-Service Guidance"
+  publisher: "Centers for Medicare & Medicaid Services"
+  group: federal
+  url: "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c38.pdf"
+  format: pdf
+  topic: "emergency preparedness billing"
+  verified: ok
+  note: "5 pages, 11121 chars extracted, 31 blocks"
+- id: cms-mpim-ch01
+  title: "Medicare Program Integrity Manual, Chapter 1 - Overview of Medical Review (MR) and Benefit Integrity"
+  publisher: "Centers for Medicare & Medicaid Services"
+  group: federal
+  url: "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/pim83c01.pdf"
+  format: pdf
+  topic: "program integrity"
+  verified: ok
+  note: "15 pages, 26438 chars extracted, 170 blocks"
+- id: mln-cms1500
+  title: "Medicare Billing: CMS-1500 & 837P (MLN006976)"
+  publisher: "Centers for Medicare & Medicaid Services"
+  group: federal
+  url: "https://www.cms.gov/files/document/mln006976-medicare-billing-cms-1500-837p.pdf"
+  format: pdf
+  topic: "professional billing"
+  verified: ok
+  note: "11 pages, 16193 chars extracted, 81 blocks"
+- id: mln-cms1450
+  title: "Medicare Billing: CMS-1450 & 837I (MLN006926)"
+  publisher: "Centers for Medicare & Medicaid Services"
+  group: federal
+  url: "https://www.cms.gov/files/document/837i-form-cms-1450-mln006926.pdf"
+  format: pdf
+  topic: "institutional billing"
+  verified: ok
+  note: "10 pages, 15687 chars extracted, 76 blocks"
+- id: cms-rural-chart
+  title: "MLN Booklet: Rural Providers and Suppliers Billing"
+  publisher: "Centers for Medicare & Medicaid Services"
+  group: federal
+  url: "https://www.cms.gov/sites/default/files/repo-new/10/RuralChart-Text-Only.pdf"
+  format: pdf
+  topic: "rural billing"
+  verified: ok
+  note: "47 pages, 46227 chars extracted, 149 blocks"
+- id: cms-mln-telehealth
+  title: "Telehealth & Remote Monitoring (MLN901705)"
+  publisher: "Centers for Medicare & Medicaid Services"
+  group: federal
+  url: "https://www.cms.gov/files/document/mln901705-telehealth-remote-monitoring.pdf"
+  format: pdf
+  topic: "telehealth billing"
+  verified: ok
+  note: "14 pages, 18635 chars extracted, 115 blocks"
+- id: fda-opioid
+  title: "Opioid Analgesic Risk Evaluation and Mitigation Strategy (REMS)"
+  publisher: "U.S. Food and Drug Administration"
+  group: federal
+  url: "https://www.fda.gov/drugs/risk-evaluation-and-mitigation-strategies-rems/opioid-analgesic-risk-evaluation-and-mitigation-strategy-rems"
+  format: html
+  topic: "controlled substances / opioids"
+  verified: ok
+  note: "6061 chars extracted, 19 blocks"
+- id: ecfr-45cfr164-502
+  title: "45 CFR 164.502 Uses and disclosures of protected health information: General rules"
+  publisher: "eCFR (U.S. Government Publishing Office / National Archives)"
+  group: federal
+  url: "https://www.ecfr.gov/api/renderer/v1/content/enhanced/current/title-45?subtitle=A&subchapter=C&part=164&subpart=E&section=164.502"
+  format: html
+  topic: "HIPAA uses and disclosures"
+  verified: ok
+  note: "21267 chars extracted, 105 blocks; eCFR renderer API URL used because the normal eCFR page returns a bot-block page to this client"
+- id: dea-telemedicine
+  title: "Telemedicine (DEA Diversion Control Division)"
+  publisher: "U.S. Drug Enforcement Administration"
+  group: federal
+  url: "https://www.deadiversion.usdoj.gov/telemedicine.html"
+  format: html
+  topic: "telehealth, controlled substances"
+  verified: ok
+  note: "4276 chars extracted, 56 blocks"
+- id: ut-workplace-violence
+  title: "Workplace violence (3364-25-67)"
+  publisher: "University of Toledo / UTMC"
+  group: hospital
+  url: "https://www.utoledo.edu/policies/administration/humanresources/pdfs/3364-25-67.pdf"
+  format: pdf
+  topic: "workplace violence"
+  verified: ok
+  note: "7 pages, 10826 chars extracted, 80 blocks"
+- id: utmc-agitated-persons
+  title: "Management and Control of Agitated or Disturbed Persons (3364-100-50-16)"
+  publisher: "University of Toledo / UTMC"
+  group: hospital
+  url: "https://www.utoledo.edu/policies/utmc/administrative/pdfs/3364-100-50-16.pdf"
+  format: pdf
+  topic: "agitated patients, safety"
+  verified: ok
+  note: "3 pages, 3328 chars extracted, 34 blocks"
+- id: utmc-domestic-violence
+  title: "Domestic Violence (3364-100-45-21)"
+  publisher: "University of Toledo / UTMC"
+  group: hospital
+  url: "https://www.utoledo.edu/policies/utmc/administrative/pdfs/3364-100-45-21.pdf"
+  format: pdf
+  topic: "domestic violence screening"
+  verified: ok
+  note: "5 pages, 12242 chars extracted, 81 blocks"
+- id: utmc-just-culture
+  title: "Just Culture (3364-100-50-48)"
+  publisher: "University of Toledo / UTMC"
+  group: hospital
+  url: "https://www.utoledo.edu/policies/utmc/administrative/pdfs/3364-100-50-48.pdf"
+  format: pdf
+  topic: "safety events, accountability"
+  verified: ok
+  note: "7 pages, 12771 chars extracted, 88 blocks"
+- id: utmc-emp-emergency-treatment
+  title: "Emergency Medical Treatment for Employees (3364-100-55-07)"
+  publisher: "University of Toledo / UTMC"
+  group: hospital
+  url: "https://www.utoledo.edu/policies/utmc/administrative/pdfs/3364-100-55-07.pdf"
+  format: pdf
+  topic: "employee emergency care"
+  verified: ok
+  note: "2 pages, 2253 chars extracted, 34 blocks"
+- id: ut-dispute-resolution
+  title: "Dispute resolution for non-faculty employees not subject to collective bargaining (3364-25-41)"
+  publisher: "University of Toledo / UTMC"
+  group: hospital
+  url: "https://www.utoledo.edu/policies/administration/humanresources/pdfs/3364-25-41.pdf"
+  format: pdf
+  topic: "employee disputes"
+  verified: ok
+  note: "5 pages, 6856 chars extracted, 45 blocks"
+- id: ut-separation
+  title: "Separation from employment (3364-25-48)"
+  publisher: "University of Toledo / UTMC"
+  group: hospital
+  url: "https://www.utoledo.edu/policies/administration/humanresources/pdfs/3364-25-48.pdf"
+  format: pdf
+  topic: "resignation, layoff"
+  verified: ok
+  note: "6 pages, 9309 chars extracted, 48 blocks"
+- id: ut-conflict-interest
+  title: "Conflict of interest and nepotism (3364-25-18)"
+  publisher: "University of Toledo / UTMC"
+  group: hospital
+  url: "https://www.utoledo.edu/policies/administration/humanresources/pdfs/3364-25-18.pdf"
+  format: pdf
+  topic: "conflict of interest"
+  verified: ok
+  note: "9 pages, 17562 chars extracted, 85 blocks"
+- id: ut-corrective-action
+  title: "Corrective action (non-collective bargaining unit employees) (3364-25-111)"
+  publisher: "University of Toledo / UTMC"
+  group: hospital
+  url: "https://www.utoledo.edu/policies/administration/humanresources/pdfs/3364_25_111.pdf"
+  format: pdf
+  topic: "discipline"
+  verified: ok
+  note: "4 pages, 6479 chars extracted, 43 blocks"
+- id: ut-safety-health-mgmt
+  title: "Safety and health management (3364-60-02)"
+  publisher: "University of Toledo / UTMC"
+  group: hospital
+  url: "https://www.utoledo.edu/policies/administration/safety_health/pdfs/3364-60-02.pdf"
+  format: pdf
+  topic: "workplace safety"
+  verified: ok
+  note: "6 pages, 10348 chars extracted, 67 blocks"
+- id: unc-social-media
+  title: "Social Media (UNC Health Care policy, PolicyStat)"
+  publisher: "UNC Health / UNC School of Medicine"
+  group: hospital
+  url: "https://www.med.unc.edu/patientprivacy/wp-content/uploads/sites/524/2019/03/Social-Media.pdf"
+  format: pdf
+  topic: "social media"
+  verified: ok
+  note: "4 pages, 7742 chars extracted, 16 blocks; effective 2016, next review 2019 (old)"
+- id: nm-social-media
+  title: "Employee Social Media Policy (ADM 01.0025)"
+  publisher: "Northwestern Medicine"
+  group: hospital
+  url: "https://www.nm.org/-/media/northwestern/resources/patients-and-visitors/northwestern-medicine-employee-social-media-policy.pdf"
+  format: pdf
+  topic: "social media"
+  verified: ok
+  note: "6 pages, 11886 chars extracted, 38 blocks"
+- id: mshs-social-media
+  title: "Mount Sinai Health System Social Media Policy"
+  publisher: "Mount Sinai Health System"
+  group: hospital
+  url: "https://www.mountsinai.org/files/MSHealth/Assets/HS/About/Coronavirus/MSHS-SocialMediaPolicy.pdf"
+  format: pdf
+  topic: "social media"
+  verified: dropped
+  note: "5 pages, 6447 chars extracted, 9 blocks; URL sits under a Coronavirus assets folder; dropped 2026-12-20: contains a named staff member's contact details"
+- id: umc-lv-hr-manual
+  title: "Human Resources Policies & Procedures Manual (March 2019)"
+  publisher: "University Medical Center of Southern Nevada"
+  group: hospital
+  url: "https://apps.umcsn.com/documents/NeoGov_Onboard/HRPoliciesandProcedures.pdf"
+  format: pdf
+  topic: "HR policies, attendance, conduct"
+  verified: ok
+  note: "97 pages, 187021 chars extracted, 1016 blocks; 97 pages; HR manual (attendance, conduct, drug-free etc. inside)"
+- id: umc-lv-compliance
+  title: "UMC Compliance Manual 2025"
+  publisher: "University Medical Center of Southern Nevada"
+  group: hospital
+  url: "https://apps.umcsn.com/Documents/HRNewHire/Associates/2025%20UMC%20Compliance%20Manual.pdf"
+  format: pdf
+  topic: "compliance program"
+  verified: ok
+  note: "11 pages, 30842 chars extracted, 64 blocks"
+- id: ucsf-medstaff-rules
+  title: "Rules and Regulations of the Medical Staff (approved August 2010)"
+  publisher: "UCSF Medical Center"
+  group: hospital
+  url: "https://medicalaffairs.ucsf.edu/document/medical-staff-rules-and-regulations-pdf"
+  format: pdf
+  topic: "medical staff rules"
+  verified: ok
+  note: "50 pages, 150968 chars extracted, 660 blocks; 50 pages; dated 2010, medical staff bylaws-style rules"
+- id: uhnj-competency
+  title: "Competency (831-200-478, Feb 2022)"
+  publisher: "University Hospital Newark NJ"
+  group: hospital
+  url: "https://uhnj.org/hrweb/policies/Competency.pdf"
+  format: pdf
+  topic: "staff competency"
+  verified: ok
+  note: "5 pages, 12014 chars extracted, 24 blocks"

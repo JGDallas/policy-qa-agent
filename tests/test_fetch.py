@@ -98,3 +98,47 @@ def test_load_manifest_rejects_unknown_format(tmp_path):
     )
     with pytest.raises(ValueError, match="docx"):
         load_manifest(manifest)
+
+
+def test_load_manifest_reads_the_optional_withdrawn_field(tmp_path):
+    manifest = tmp_path / "manifest.yaml"
+    manifest.write_text(
+        "documents:\n"
+        "  - {id: a, title: T, publisher: P, url: 'https://example.org/a', format: pdf,"
+        " withdrawn: '2026-01-01: taken down'}\n"
+        "  - {id: b, title: T, publisher: P, url: 'https://example.org/b', format: pdf}\n"
+    )
+    first, second = load_manifest(manifest)
+    assert first.withdrawn == "2026-01-01: taken down"
+    assert second.withdrawn is None
+
+
+@pytest.mark.parametrize("value", ["''", "5", "[x]"])
+def test_load_manifest_rejects_a_withdrawn_field_that_is_not_a_non_empty_string(tmp_path, value):
+    manifest = tmp_path / "manifest.yaml"
+    manifest.write_text(
+        "documents:\n"
+        f"  - {{id: a, title: T, publisher: P, url: 'https://example.org/a', format: pdf,"
+        f" withdrawn: {value}}}\n"
+    )
+    with pytest.raises(ValueError, match="withdrawn"):
+        load_manifest(manifest)
+
+
+def test_fetch_all_skips_a_withdrawn_entry_without_calling_the_client(tmp_path):
+    withdrawn = ManifestEntry("gone", "Gone", "P", "https://example.org/gone", "pdf", "all", "x")
+    calls: list[httpx.Request] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        return httpx.Response(500)
+
+    client = httpx.Client(transport=httpx.MockTransport(answer))
+    results, failures = fetch_all([withdrawn], tmp_path, client)
+    assert (results, failures, calls) == ([], [], [])
+
+
+def test_a_normal_entry_whose_fetch_fails_is_still_a_failure(tmp_path):
+    results, failures = fetch_all([ENTRY], tmp_path, client_returning(b"", status=404))
+    assert results == []
+    assert [entry.id for entry, _ in failures] == ["hand-hygiene"]

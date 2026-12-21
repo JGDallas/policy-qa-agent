@@ -56,8 +56,12 @@ def retrieve(
     mode: str,
     k: int = 8,
     audiences: Sequence[str] = ("all",),
+    candidates: int = CANDIDATES,
 ) -> list[Passage]:
-    """Return the k best passages for the question using the stages the mode names."""
+    """Return the k best passages for the question using the stages the mode names.
+
+    `candidates` is how many results each search contributes before fusion narrows them.
+    """
     if mode not in MODES:
         raise ValueError(f"unknown retrieval mode {mode!r}; choose one of {', '.join(MODES)}")
     stages = mode.split("+")
@@ -72,14 +76,14 @@ def retrieve(
 
     lists: list[list[Passage]] = []
     for query in queries:
-        lists.append(search(conn, deps.embedder, query, CANDIDATES, audiences))
+        lists.append(search(conn, deps.embedder, query, candidates, audiences))
         if "hybrid" in stages:
-            lists.append(keyword_search(conn, query, CANDIDATES, audiences))
-    candidates = lists[0] if len(lists) == 1 else rrf(lists, CANDIDATES)
+            lists.append(keyword_search(conn, query, candidates, audiences))
+    ordered = lists[0] if len(lists) == 1 else rrf(lists, candidates)
 
     if deps.reranker is not None and "rerank" in stages:
-        candidates = _rerank(deps.reranker, question, candidates)
-    return candidates[:k]
+        ordered = _rerank(deps.reranker, question, ordered)
+    return ordered[:k]
 
 
 def _rerank(reranker: Reranker, question: str, candidates: list[Passage]) -> list[Passage]:

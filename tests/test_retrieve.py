@@ -48,8 +48,17 @@ class FakeReranker:
         return [1.0 if self.favourite in text else 0.0 for text in texts]
 
 
-def run(conn, mode: str, question: str, deps: RetrievalDeps | None = None, k: int = 8):
-    return retrieve(conn, deps or RetrievalDeps(EMBEDDER), question, mode, k=k, audiences=[LAB])
+def run(
+    conn,
+    mode: str,
+    question: str,
+    deps: RetrievalDeps | None = None,
+    k: int = 8,
+    **options,
+):
+    return retrieve(
+        conn, deps or RetrievalDeps(EMBEDDER), question, mode, k=k, audiences=[LAB], **options
+    )
 
 
 def doc_ids(passages) -> list[str]:
@@ -98,6 +107,16 @@ def test_rerank_orders_by_reranker_scores_using_the_original_question(conn, corp
     ((query, texts),) = reranker.calls
     assert query == "original question"
     assert texts[0].startswith("Title ") and " | " in texts[0] and "\n" in texts[0]
+
+
+def test_candidates_limits_what_each_list_and_the_fusion_keep(conn, corpus):
+    # Every vector score ties at 0 for "visitor" and only keyword search finds r-beta, so the
+    # default of 50 candidates returns many passages and candidates=1 can return only one: the
+    # single best of the vector list or of the keyword list.
+    assert len(run(conn, "hybrid", "visitor", k=8)) > 2
+    one = run(conn, "hybrid", "visitor", k=8, candidates=1)
+    assert len(one) == 1
+    assert doc_ids(one)[0] in {doc_ids(run(conn, "vector", "visitor", k=1))[0], "r-beta"}
 
 
 def test_unknown_mode_raises(conn, corpus):

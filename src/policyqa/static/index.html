@@ -258,11 +258,14 @@ form.addEventListener("submit", async (event) => {
   const question = input.value.trim();
   if (!question) return;
   setBusy(true);
-  const card = await ask(question);
-  results.prepend(card);
-  input.value = "";
-  setBusy(false);
-  input.focus();
+  try {
+    const card = await ask(question);
+    results.prepend(card);
+    input.value = "";
+  } finally {
+    setBusy(false);
+    input.focus();
+  }
 });
 </script>
 </body>

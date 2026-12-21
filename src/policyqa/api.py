@@ -25,7 +25,7 @@ from pydantic import BaseModel, StringConstraints
 from policyqa.answer import Answer, AnswerError, answer_question, build_deps
 from policyqa.config import get_settings
 from policyqa.db import connect
-from policyqa.llm import get_client
+from policyqa.llm import MISSING_CREDENTIALS_TEXT, get_client
 from policyqa.logs import configure_logging, get_logger
 
 log = get_logger(__name__)
@@ -36,10 +36,6 @@ INDEX_PAGE = Path(__file__).parent / "static" / "index.html"
 MODEL_UNAVAILABLE = "The answer service is unavailable. Try again shortly."
 LIBRARY_UNAVAILABLE = "The policy library is unavailable. Try again shortly."
 ANSWER_INCOMPLETE = "The answer could not be completed. Try again."
-
-# What the SDK raises, as a TypeError, when a call is made with no API key or other credentials.
-# Matching the sentence keeps unrelated TypeErrors (real bugs) from being reported as a key problem.
-MISSING_CREDENTIALS_TEXT = "Could not resolve authentication method"
 
 Answerer = Callable[[str], Answer]
 

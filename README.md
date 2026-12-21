@@ -4,12 +4,12 @@ Staff ask a plain-English question and get an answer with citations to the exact
 document and section, or a clear "I can't find that in the policies" when the documents
 don't cover it. Public documents only: no patient data or protected health information.
 
-**Status: week 2 of 4 done (retrieval measured, answers with citations, chat page).** Thirty
+**Status: week 3 of 4 done (graded eval, corpus grown to 72 documents, scores below).** 72
 public documents are fetched, split into passages that keep their section path, embedded with
-a local model and searchable. A question now gets an answer from Claude with citations to the
-passages it used, or "I can't find that in the policies." The graded eval, corpus growth,
-audit log and access roles are not built yet. The only answer scores below come from a hand
-check, not an eval.
+a local model and searchable. A question gets an answer from Claude with citations to the
+passages it used, or "I can't find that in the policies." A graded eval of 48 questions runs
+with one command; its scores are in "Scores" below. The audit log and access roles are not
+built yet (week 4).
 
 ## Run
 
@@ -29,13 +29,33 @@ To ask questions you also need an Anthropic API key in `.env` (`ANTHROPIC_API_KE
 ```
 make serve                      # chat page and API on http://127.0.0.1:8000
 make ask q="Can a family member stay after visiting hours?"   # add ARGS=--json for one JSON line
+make eval                       # graded eval of the answers on every evals/*.yaml, one run
+make eval RUNS=3                # three runs; ARGS="--set evals/seen.yaml --limit 5" for a trial
+make eval-misses SET=evals/seen.yaml ARGS="--id s01 --rewrite"   # where a labelled chunk ranks
 make eval-retrieval             # six retrieval modes on evals/fresh.yaml
 make eval-retrieval SET=evals/seen.yaml
 ```
 
+`make eval` answers every labelled question through the real service code and has a second
+model grade each answer; it spends about $2.40 per run of 48 questions (see "Scores").
+`make eval-misses` makes one rewrite call per question when you add `--rewrite`.
+`make eval-retrieval` takes `SET` and passes `ARGS` on to the module:
+
+```
+make eval-retrieval SET=evals/grown.yaml ARGS="--runs 5 --out evals/runs/bakeoff.json"
+```
+
+The same thing without make: `uv run python -m policyqa.evals.retrieval --set evals/grown.yaml --runs 5 --out evals/runs/bakeoff.json`.
+
+`--runs N` repeats the measurement with fresh rewrites, `--candidates N` sets how many results
+each search contributes before fusion (default 50), `--out FILE` writes the JSON report, and
+`--mode NAME` (repeatable) runs only the named modes. Results go under `evals/runs/`, which is
+git-ignored: they hold question and answer text.
+
 Each question spends API credit: two model calls (the rewrite, then the answer), about 4
 cents, computed from logged tokens (`docs/week-2-notes.md`, "Cost and time"). `make eval-retrieval` also makes
-one rewrite call per answerable question. The chat page and `/api/ask` have no login, so
+one rewrite call per answerable question, per run. `make eval` adds a judge call per answered
+question; see "Scores" for its cost. The chat page and `/api/ask` have no login, so
 `make serve` and the compose file listen on 127.0.0.1 only. Do not expose the port.
 
 Other commands: `make fetch` (download only), `make ingest ARGS=--skip-fetch` (reuse `data/`),
@@ -84,7 +104,7 @@ out the rewrite call, whose median was 2.097 s on this set. Margin over plain ve
 questions of 20. A repeat could move a question or two.
 
 **Answer hand check, 35 questions.** This is a hand check, judged by the agent that built the
-system, one run, not an eval. Week 3 replaces it with a graded eval.
+system, one run, not an eval. Week 3 replaced it with the graded eval in "Scores".
 
 - 28 answerable: 24 answered correctly, 0 answered wrongly, 1 refused when answerable, and 3
   with status `answered` whose text says the passages do not cover the question. Those 3 are
@@ -93,6 +113,78 @@ system, one run, not an eval. Week 3 replaces it with a graded eval.
   temperature and states none).
 - Cost and time: about 4 cents and a median of 8.1 s per question, computed from logged
   tokens at the published price, not from a bill.
+
+## What was measured (week 3)
+
+From `docs/week-3-notes.md`, which names the date, commit, corpus size and number of runs of
+every table.
+
+- **Corpus** (2026-12-20, the final count at commit `061a68d`): grew from 30 to 72 documents (4,103 passages). 43 were added; one was dropped because its
+  text carries a named staff member's contact details. One original document (`uci-dress-code`)
+  was withdrawn by its publisher and is loaded from a saved copy, so a fresh clone builds 71 of
+  72 documents (ECS tech debt 324) and one question's label then does not resolve.
+- **Retrieval** (2026-12-20, commit `061a68d`, 72 documents, 5 runs): `vector+rewrite` stays
+  the mode by the week-2 rule. hit@8 on the 20 fresh questions was 18, 17, 17, 18, 18; plain
+  vector search scored 16 on every run. The rewrite stays on `claude-opus-5-5` (same date,
+  commit, corpus and 5 runs, 190 rewrite calls per model): Sonnet and Haiku had the same
+  median but a lower worst run.
+- **200 candidates per search** (2026-12-20, commit `ba53941`, 30 documents, 5 runs): sending
+  200 candidates instead of 50 did not help. This was not re-measured at 72 documents.
+- **Partial answers** (2026-12-20, 30 documents, one run each): a reply that does not state the
+  answer now becomes "I can't find that in the policies" (prompt change, commit `eba9350`). A
+  third "partly answered" status (commit `0b4e1e8`) was built, flagged 4 of 26 correct answers
+  against a limit of 2, and was dropped.
+
+## Scores
+
+```
+date: 2026-12-21  commit: 061a68d  corpus: 72 documents, 4103 chunks  runs: 3  models: answer claude-opus-5-5, rewrite claude-opus-5-5, judge claude-opus-5-5
+```
+
+48 questions per run (38 answerable, 10 unanswerable), 3 runs, so 114 answerable and 30
+unanswerable question-runs. The count and percentage are over all three runs; min and max are
+the lowest and highest single run.
+
+| Measure | All 3 runs | Min of a run | Max of a run |
+| --- | --- | --- | --- |
+| Answer accuracy (correct, of answerable) | 100 of 114 (87.7%) | 32 of 38 (84.2%) | 35 of 38 (92.1%) |
+| Wrong answers (of answerable) | 1 of 114 (0.9%) | 0 of 38 (0.0%) | 1 of 38 (2.6%) |
+| Partial answers (of answerable) | 3 of 114 (2.6%) | 1 of 38 (2.6%) | 1 of 38 (2.6%) |
+| Refusals of answerable questions | 10 of 114 (8.8%) | 2 of 38 (5.3%) | 4 of 38 (10.5%) |
+| Correct refusals of unanswerable questions | 30 of 30 (100%) | 10 of 10 (100%) | 10 of 10 (100%) |
+| Correct answers that cite the labelled section | 94 of 100 (94.0%) | 30 of 32 (93.8%) | 33 of 35 (94.3%) |
+| Answers fully supported by their citations (of those judged) | 100 of 104 (96.2%) | 31 of 34 (91.2%) | 36 of 36 (100%) |
+
+Cost: $2.39, $2.42 and $2.37 for the three runs, $7.18 in all, computed from logged tokens at
+the published prices, not read from a bill. `make eval` spends about $2.40 per run of 48
+questions.
+
+To reproduce:
+
+```
+make eval RUNS=3
+```
+
+How to read it:
+
+- **The judge is a model.** Each answer is graded by `claude-opus-5-5`, the same model that
+  writes the answers, against a reference we wrote. On 28 answers saved from week 2 it agreed
+  with the hand check on 26 of 28, twice; one of the 28 verdicts changed between two runs on
+  identical input. That hand check was made by the agent that built the system, not the owner.
+  So these are model-graded scores. They are not an audit by a person.
+- **Three runs of the same questions** show how much the model and the judge vary, not how the
+  service would do on questions nobody has seen. The three files are `evals/seen.yaml` (8
+  answerable and 2 unanswerable; reported but not used to decide in week 2), `evals/fresh.yaml`
+  (20 and 5; the set that decided in week 2) and `evals/grown.yaml` (10 and 3; new in week 3,
+  on documents added this week).
+- **The one wrong answer** (question g06, run 1) gives the general incident-reporting steps of
+  the cited policy and leaves out the serious-harm escalation chain the question asks for. The
+  judge called the same kind of answer partial in the other two runs. The lead agent's reading of
+  the answer against the reference is that it is incomplete; the judge found its statements
+  in the cited passages.
+- **Two questions are always refused** (s01 and f11): their labelled passage is not among the
+  8 sent. Some grown questions have labels on wide sections, so the "cites the labelled
+  section" figure is lenient on those.
 
 ## Layout
 
@@ -106,9 +198,9 @@ src/policyqa/ingest/     fetch, extract, chunk, embed, load, pipeline
 src/policyqa/retrieval/  search, fuse, rewrite, rerank, retrieve (the pipeline)
 src/policyqa/answer.py   question to cited answer or refusal
 src/policyqa/api.py      FastAPI service; src/policyqa/static/ is the chat page
-src/policyqa/evals/      retrieval bake-off
-evals/                   labelled question sets
-docs/walkthrough-week-1.md, docs/walkthrough-week-2.md  reading guides for the code
+src/policyqa/evals/      retrieval bake-off, graded eval (answers, judge, cost), miss report
+evals/                   labelled question sets (seen, fresh, grown); evals/runs/ is git-ignored
+docs/walkthrough-week-1.md, docs/walkthrough-week-2.md, docs/walkthrough-week-3.md  reading guides for the code
 docs/design.md           the design and the plan
 ```
 

@@ -17,3 +17,7 @@ data/
 
 # Downloaded embedding model
 .cache/
+
+# Test-repeat scratch log and eval result files (they may hold question and answer text)
+.test-repeat.log
+evals/runs/

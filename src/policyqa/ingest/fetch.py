@@ -30,6 +30,7 @@ class ManifestEntry:
     url: str
     format: Literal["pdf", "html"]
     audience: str = "all"
+    withdrawn: str | None = None  # date and reason; the publisher removed it, so never fetch
 
 
 @dataclass(frozen=True)
@@ -48,7 +49,8 @@ def make_client() -> httpx.Client:
 def load_manifest(path: Path) -> list[ManifestEntry]:
     """Read the manifest YAML and return its `documents` as ManifestEntry objects.
 
-    Raise ValueError if two entries share an id or an entry's format is not pdf or html.
+    Raise ValueError if two entries share an id, an entry's format is not pdf or html, or an
+    entry's optional `withdrawn` is not a non-empty string.
     Extra keys on an entry (such as notes) are ignored, so candidates.yaml also loads.
     """
     raw = yaml.safe_load(path.read_text()) or {}
@@ -60,6 +62,9 @@ def load_manifest(path: Path) -> list[ManifestEntry]:
             raise ValueError(f"duplicate document id: {item['id']}")
         if item["format"] not in allowed_formats:
             raise ValueError(f"{item['id']}: unknown format {item['format']!r}")
+        withdrawn = item.get("withdrawn")
+        if "withdrawn" in item and (not isinstance(withdrawn, str) or not withdrawn.strip()):
+            raise ValueError(f"{item['id']}: withdrawn must be a non-empty string")
         seen.add(item["id"])
         entries.append(
             ManifestEntry(
@@ -69,6 +74,7 @@ def load_manifest(path: Path) -> list[ManifestEntry]:
                 url=item["url"],
                 format=item["format"],
                 audience=item.get("audience", "all"),
+                withdrawn=withdrawn,
             )
         )
     return entries
@@ -110,10 +116,14 @@ def fetch_all(
     """Fetch every entry in order, one at a time. One bad document must not stop the rest.
 
     Returns the successful results and, separately, each failed entry with the reason.
+    A withdrawn entry is never requested and is not a failure; its local copy is used as is.
     """
     results: list[FetchResult] = []
     failures: list[tuple[ManifestEntry, str]] = []
     for entry in entries:
+        if entry.withdrawn:
+            log.warning("fetch_skipped_withdrawn", extra={"doc_id": entry.id})
+            continue
         try:
             results.append(fetch_document(entry, data_dir, client))
         except (httpx.HTTPError, ValueError) as error:

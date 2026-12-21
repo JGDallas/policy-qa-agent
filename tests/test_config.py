@@ -17,3 +17,20 @@ def test_environment_overrides_defaults(monkeypatch):
     settings = Settings(_env_file=None)
     assert settings.data_dir == Path("/tmp/elsewhere")
     assert settings.embedding_dim == 768
+
+
+def test_week_3_defaults():
+    settings = Settings(_env_file=None)
+    assert settings.judge_model == "claude-opus-5-5"
+    assert settings.retrieval_candidates == 50
+    assert settings.model_prices["claude-opus-5-5"] == (4.0, 20.0)
+    assert set(settings.model_prices) == {
+        "claude-opus-5-5",
+        "claude-sonnet-5-5",
+        "claude-haiku-5-5",
+    }
+
+
+def test_retrieval_candidates_can_come_from_the_environment(monkeypatch):
+    monkeypatch.setenv("RETRIEVAL_CANDIDATES", "200")
+    assert Settings(_env_file=None).retrieval_candidates == 200

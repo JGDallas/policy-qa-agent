@@ -29,12 +29,17 @@ class Expected:
 
 @dataclass(frozen=True)
 class LabelledQuestion:
-    """An empty `expected` means the corpus does not answer the question."""
+    """An empty `expected` means the corpus does not answer the question.
+
+    `reference` says, in our words, what the labelled section states that answers it. The
+    judge grades an answer against it, so it is required when answerable and empty otherwise.
+    """
 
     id: str
     question: str
     expected: tuple[Expected, ...]
     style: str
+    reference: str = ""
 
 
 def parse_label(qid: str, entry: dict) -> Expected:
@@ -60,7 +65,12 @@ def parse_question(item: dict) -> LabelledQuestion:
         raise ValueError(
             f"question {qid}: an answerable question needs at least one expected label"
         )
-    return LabelledQuestion(item["id"], item["question"], expected, item["style"])
+    reference = str(item.get("reference") or "").strip()
+    if item["style"] == "unanswerable" and reference:
+        raise ValueError(f"question {qid}: an unanswerable question must have no reference")
+    if item["style"] != "unanswerable" and not reference:
+        raise ValueError(f"question {qid}: an answerable question needs a reference")
+    return LabelledQuestion(item["id"], item["question"], expected, item["style"], reference)
 
 
 def load_questions(path: Path) -> list[LabelledQuestion]:

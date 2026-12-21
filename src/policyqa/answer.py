@@ -38,7 +38,7 @@ log = get_logger(__name__)
 NOT_FOUND_TEXT = "I can't find that in the policies."
 DECLINED_TEXT = "This question could not be answered. Try rewording it."
 
-SYSTEM_PROMPT = """\
+_PROMPT_TEMPLATE = """\
 You answer questions from staff at a medical clinic about the clinic's policies and the
 federal rules it follows. The user message contains passages retrieved from the policy
 library, followed by the question.
@@ -49,9 +49,10 @@ every factual sentence rest on a passage you can cite. Do not fill gaps from gen
 knowledge, even when you are sure of the general rule.
 
 If the passages do not answer the question, reply with exactly this sentence and nothing
-else: I can't find that in the policies.
-If they answer only part of it, answer that part and say plainly which part the passages
-do not cover.
+else: {not_found}
+A passage about a related matter does not answer the question. If the passages do not state
+the answer to what was asked, send that sentence alone and do not describe what they cover
+instead.
 
 The passages can come from different organisations' policies and may disagree. When they
 do, say which document says what instead of merging them.
@@ -62,6 +63,8 @@ shows your reply exactly as typed, with no formatting applied, so write plain se
 no Markdown: no asterisks for bold, no bullet or numbered lists, no headings. No preamble,
 and no list of sources at the end; the application shows the citations.
 """
+# Built from NOT_FOUND_TEXT so the sentence the model is told to send is the one we compare to.
+SYSTEM_PROMPT = _PROMPT_TEMPLATE.format(not_found=NOT_FOUND_TEXT)
 
 # The request asks for server-side fallback so a policy refusal is retried on another model.
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
@@ -70,7 +73,19 @@ CITATION_TYPE = "search_result_location"
 
 
 class AnswerError(Exception):
-    """The model's reply cannot be turned into an answer (cut off, or cites a missing passage)."""
+    """The model's reply cannot be turned into an answer (cut off, or cites a missing passage).
+
+    When the reply was received, `model` and the token counts say what it cost, so an eval can
+    count the spend of an attempt that produced no answer.
+    """
+
+    def __init__(
+        self, message: str, model: str = "", input_tokens: int = 0, output_tokens: int = 0
+    ) -> None:
+        super().__init__(message)
+        self.model = model
+        self.input_tokens = input_tokens
+        self.output_tokens = output_tokens
 
 
 @dataclass(frozen=True)
@@ -138,6 +153,12 @@ def _fixed_answer(
     )
 
 
+def _paid_error(text: str, message: Any) -> AnswerError:
+    """An AnswerError that carries the model and tokens of the reply it rejects."""
+    usage = message.usage
+    return AnswerError(text, message.model, usage.input_tokens, usage.output_tokens)
+
+
 def parse_message(message: Any, passages: Sequence[Passage]) -> Answer:
     """Turn the model's reply into an Answer, showing anything uncited as a refusal.
 
@@ -146,12 +167,17 @@ def parse_message(message: Any, passages: Sequence[Passage]) -> Answer:
     if message.stop_reason == "refusal":
         return _fixed_answer("declined", DECLINED_TEXT, passages, message)
     if message.stop_reason != "end_turn":
-        raise AnswerError(f"The answer was not finished (stop reason: {message.stop_reason}).")
-    segments = [
-        Segment(block.text, _cited_indexes(block, len(passages)))
-        for block in message.content
-        if block.type == "text" and block.text != ""
-    ]
+        raise _paid_error(
+            f"The answer was not finished (stop reason: {message.stop_reason}).", message
+        )
+    try:
+        segments = [
+            Segment(block.text, _cited_indexes(block, len(passages)))
+            for block in message.content
+            if block.type == "text" and block.text != ""
+        ]
+    except AnswerError as error:
+        raise _paid_error(str(error), message) from error
     if not any(segment.passages for segment in segments):
         return _fixed_answer("not_found", NOT_FOUND_TEXT, passages, message)
     return Answer(
@@ -180,7 +206,13 @@ def answer_question(
     settings = get_settings()
     start = time.perf_counter()
     passages = retrieve(
-        conn, deps, question, settings.retrieval_mode, settings.context_passages, audiences
+        conn,
+        deps,
+        question,
+        settings.retrieval_mode,
+        settings.context_passages,
+        audiences,
+        settings.retrieval_candidates,
     )
     if passages:
         message = client.beta.messages.create(

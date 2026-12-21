@@ -1,4 +1,4 @@
-.PHONY: up down migrate fetch ingest search test test-repeat lint fmt build eval-retrieval ask serve
+.PHONY: eval eval-misses up down migrate fetch ingest search test test-repeat lint fmt build eval-retrieval ask serve
 
 up:        ## start Postgres and apply the schema
 	docker compose up -d --wait db
@@ -39,8 +39,15 @@ serve:     ## chat page and API on http://127.0.0.1:8000, reloading on code chan
 	uv run uvicorn policyqa.api:create_app --factory --reload --port 8000
 
 SET ?= evals/fresh.yaml
-eval-retrieval:  ## measure the retrieval modes (make eval-retrieval SET=evals/seen.yaml)
-	uv run python -m policyqa.evals.retrieval --set $(SET)
+eval-retrieval:  ## measure the retrieval modes (make eval-retrieval SET=evals/seen.yaml ARGS="--runs 5 --mode vector+rewrite")
+	uv run python -m policyqa.evals.retrieval --set $(SET) $(ARGS)
+
+RUNS ?= 1
+eval:  ## graded eval of the answers (make eval RUNS=3; ARGS="--set evals/seen.yaml --limit 5"); calls the API
+	uv run python -m policyqa.evals.answers --runs $(RUNS) $(ARGS)
+
+eval-misses:  ## explain missed questions (make eval-misses SET=evals/seen.yaml ARGS="--id s01 --rewrite")
+	uv run python -m policyqa.evals.misses --set $(SET) $(ARGS)
 
 lint:
 	uv run ruff check .
