@@ -121,6 +121,7 @@
 <body>
 <main>
   <h1>Ask about our policies</h1>
+  <p id="phi-warning" class="card notice"></p>
   <form id="ask-form">
     <div class="token-row">
       <label for="token">Access token</label>
@@ -134,7 +135,6 @@
     </div>
   </form>
   <ul class="fixed-notes">
-    <li>Demo on public documents. Do not enter patient names or other patient details.</li>
     <li>Each question is answered on its own; earlier questions are not remembered.</li>
   </ul>
   <p id="status" role="status" aria-live="polite"></p>
@@ -142,6 +142,9 @@
 </main>
 <script>
 "use strict";
+
+document.getElementById("phi-warning").textContent =
+  "Ask about policies only. Do not type patient names, dates of birth, record numbers or other patient details.";
 
 const form = document.getElementById("ask-form");
 const input = document.getElementById("question");

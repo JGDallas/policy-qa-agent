@@ -2,7 +2,7 @@
 
 Staff ask a plain-English question and get an answer with citations to the exact policy
 document and section, or a clear "I can't find that in the policies" when the documents
-don't cover it. Public documents only: no patient data or protected health information.
+don't cover it. Public documents only: no patient data or protected health information (see `docs/phi-design-note.md`).
 
 **Status: week 3 of 4 done (graded eval, corpus grown to 72 documents, scores below).** 72
 public documents are fetched, split into passages that keep their section path, embedded with
@@ -252,6 +252,7 @@ src/policyqa/evals/      retrieval bake-off, graded eval (answers, judge, cost),
 evals/                   labelled question sets (seen, fresh, grown); evals/runs/ is git-ignored
 docs/walkthrough-week-1.md, docs/walkthrough-week-2.md, docs/walkthrough-week-3.md  reading guides for the code
 docs/design.md           the design and the plan
+docs/phi-design-note.md  one page on protected health information: what is held, what a real deployment needs
 ```
 
 Configuration is environment variables only; see `.env.example`.
