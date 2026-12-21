@@ -190,3 +190,261 @@ documents:
     url: https://www.med.unc.edu/patientprivacy/wp-content/uploads/sites/524/2018/09/Uses-and-Disclosure-of-PHI-Requiring-Authorization.pdf
     format: pdf
     audience: all
+  - id: utmc-patient-id
+    title: "Patient Identification (Policy 3364-100-01-16)"
+    publisher: "University of Toledo Medical Center"
+    url: https://www.utoledo.edu/policies/utmc/administrative/pdfs/3364-100-01-16.pdf
+    format: pdf
+    audience: all
+  - id: utmc-privacy-encounters
+    title: "Protecting the Privacy of Patients During Medical Encounters (Policy 3364-100-01-22)"
+    publisher: "University of Toledo Medical Center"
+    url: https://www.utoledo.edu/policies/utmc/administrative/pdfs/3364-100-01-22.pdf
+    format: pdf
+    audience: all
+  - id: utmc-patient-safety-event
+    title: "Patient Safety Event including Sentinel Events Policy (Policy 3364-100-50-38)"
+    publisher: "University of Toledo Medical Center"
+    url: https://www.utoledo.edu/policies/utmc/administrative/pdfs/3364-100-50-38.pdf
+    format: pdf
+    audience: all
+  - id: utmc-grievance
+    title: "Complaint/Grievance Management (Policy 3364-100-60-01)"
+    publisher: "University of Toledo Medical Center"
+    url: https://www.utoledo.edu/policies/utmc/administrative/pdfs/3364-100-60-01.pdf
+    format: pdf
+    audience: all
+  - id: utoledo-dress-code
+    title: "Dress code (Policy 3364-25-06)"
+    publisher: "The University of Toledo"
+    url: https://www.utoledo.edu/policies/administration/humanresources/pdfs/3364-25-06.pdf
+    format: pdf
+    audience: all
+  - id: cdc-injection-safety-faq
+    title: "Preventing Unsafe Injection Practices"
+    publisher: "Centers for Disease Control and Prevention"
+    url: https://www.cdc.gov/injection-safety/hcp/clinical-safety/index.html
+    format: html
+    audience: all
+  - id: cdc-core-practices
+    title: "CDC's Core Infection Prevention and Control Practices for Safe Healthcare Delivery in All Settings"
+    publisher: "Centers for Disease Control and Prevention"
+    url: https://www.cdc.gov/infection-control/hcp/core-practices/index.html
+    format: html
+    audience: all
+  - id: cdc-meds-storage-dental
+    title: "Summary of Infection Prevention Practices in Dental Settings: Basic Expectations for Safe Care"
+    publisher: "Centers for Disease Control and Prevention"
+    url: https://www.cdc.gov/dental-infection-control/hcp/summary/index.html
+    format: html
+    audience: all
+  - id: cdc-vaccine-storage-html
+    title: "Vaccine Storage and Handling"
+    publisher: "Centers for Disease Control and Prevention"
+    url: https://www.cdc.gov/vaccines/hcp/storage-handling/index.html
+    format: html
+    audience: all
+  - id: cdc-hiv-pep
+    title: "Clinical Guidance for PEP (HIV post-exposure prophylaxis)"
+    publisher: "Centers for Disease Control and Prevention"
+    url: https://www.cdc.gov/hivnexus/hcp/pep/index.html
+    format: html
+    audience: all
+  - id: cdc-hepb-hcp
+    title: "Clinical Overview of Hepatitis B"
+    publisher: "Centers for Disease Control and Prevention"
+    url: https://www.cdc.gov/hepatitis-b/hcp/clinical-overview/index.html
+    format: html
+    audience: all
+  - id: cdc-opioid-pdf
+    title: "CDC Clinical Practice Guideline for Prescribing Opioids for Pain, United States, 2022 (MMWR RR 71(3))"
+    publisher: "Centers for Disease Control and Prevention"
+    url: https://www.cdc.gov/mmwr/volumes/71/rr/pdfs/rr7103a1-H.pdf
+    format: pdf
+    audience: all
+  - id: cms-som-app-v
+    title: "State Operations Manual Appendix V - Interpretive Guidelines - Responsibilities of Medicare Participating Hospitals in Emergency Cases"
+    publisher: "Centers for Medicare & Medicaid Services"
+    url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/som107ap_v_emerg.pdf
+    format: pdf
+    audience: all
+  - id: cms-som-app-z
+    title: "State Operations Manual Appendix Z - Emergency Preparedness for All Provider and Certified Supplier Types"
+    publisher: "Centers for Medicare & Medicaid Services"
+    url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/som107ap_z_emergprep.pdf
+    format: pdf
+    audience: all
+  - id: cms-bpm-ch06
+    title: "Medicare Benefit Policy Manual, Chapter 6 - Hospital Services Covered Under Part B"
+    publisher: "Centers for Medicare & Medicaid Services"
+    url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/bp102c06.pdf
+    format: pdf
+    audience: all
+  - id: cms-bpm-ch14
+    title: "Medicare Benefit Policy Manual, Chapter 14 - Medical Devices"
+    publisher: "Centers for Medicare & Medicaid Services"
+    url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/bp102c14.pdf
+    format: pdf
+    audience: all
+  - id: cms-mcm-ch01
+    title: "Medicare Benefit Policy Manual, Chapter 1 - Inpatient Hospital Services Covered Under Part A"
+    publisher: "Centers for Medicare & Medicaid Services"
+    url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/bp102c01.pdf
+    format: pdf
+    audience: all
+  - id: cms-cpm-ch38
+    title: "Medicare Claims Processing Manual, Chapter 38 - Emergency Preparedness Fee-For-Service Guidance"
+    publisher: "Centers for Medicare & Medicaid Services"
+    url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c38.pdf
+    format: pdf
+    audience: all
+  - id: cms-mpim-ch01
+    title: "Medicare Program Integrity Manual, Chapter 1 - Overview of Medical Review (MR) and Benefit Integrity"
+    publisher: "Centers for Medicare & Medicaid Services"
+    url: https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/pim83c01.pdf
+    format: pdf
+    audience: all
+  - id: mln-cms1500
+    title: "Medicare Billing: CMS-1500 & 837P (MLN006976)"
+    publisher: "Centers for Medicare & Medicaid Services"
+    url: https://www.cms.gov/files/document/mln006976-medicare-billing-cms-1500-837p.pdf
+    format: pdf
+    audience: all
+  - id: mln-cms1450
+    title: "Medicare Billing: CMS-1450 & 837I (MLN006926)"
+    publisher: "Centers for Medicare & Medicaid Services"
+    url: https://www.cms.gov/files/document/837i-form-cms-1450-mln006926.pdf
+    format: pdf
+    audience: all
+  - id: cms-rural-chart
+    title: "MLN Booklet: Rural Providers and Suppliers Billing"
+    publisher: "Centers for Medicare & Medicaid Services"
+    url: https://www.cms.gov/sites/default/files/repo-new/10/RuralChart-Text-Only.pdf
+    format: pdf
+    audience: all
+  - id: cms-mln-telehealth
+    title: "Telehealth & Remote Monitoring (MLN901705)"
+    publisher: "Centers for Medicare & Medicaid Services"
+    url: https://www.cms.gov/files/document/mln901705-telehealth-remote-monitoring.pdf
+    format: pdf
+    audience: all
+  - id: fda-opioid
+    title: "Opioid Analgesic Risk Evaluation and Mitigation Strategy (REMS)"
+    publisher: "U.S. Food and Drug Administration"
+    url: https://www.fda.gov/drugs/risk-evaluation-and-mitigation-strategies-rems/opioid-analgesic-risk-evaluation-and-mitigation-strategy-rems
+    format: html
+    audience: all
+  - id: ecfr-45cfr164-502
+    title: "45 CFR 164.502 Uses and disclosures of protected health information: General rules"
+    publisher: "eCFR (U.S. Government Publishing Office / National Archives)"
+    url: https://www.ecfr.gov/api/renderer/v1/content/enhanced/current/title-45?subtitle=A&subchapter=C&part=164&subpart=E&section=164.502
+    format: html
+    audience: all
+  - id: dea-telemedicine
+    title: "Telemedicine (DEA Diversion Control Division)"
+    publisher: "U.S. Drug Enforcement Administration"
+    url: https://www.deadiversion.usdoj.gov/telemedicine.html
+    format: html
+    audience: all
+  - id: ut-workplace-violence
+    title: "Workplace violence (3364-25-67)"
+    publisher: "University of Toledo / UTMC"
+    url: https://www.utoledo.edu/policies/administration/humanresources/pdfs/3364-25-67.pdf
+    format: pdf
+    audience: all
+  - id: utmc-agitated-persons
+    title: "Management and Control of Agitated or Disturbed Persons (3364-100-50-16)"
+    publisher: "University of Toledo / UTMC"
+    url: https://www.utoledo.edu/policies/utmc/administrative/pdfs/3364-100-50-16.pdf
+    format: pdf
+    audience: all
+  - id: utmc-domestic-violence
+    title: "Domestic Violence (3364-100-45-21)"
+    publisher: "University of Toledo / UTMC"
+    url: https://www.utoledo.edu/policies/utmc/administrative/pdfs/3364-100-45-21.pdf
+    format: pdf
+    audience: all
+  - id: utmc-just-culture
+    title: "Just Culture (3364-100-50-48)"
+    publisher: "University of Toledo / UTMC"
+    url: https://www.utoledo.edu/policies/utmc/administrative/pdfs/3364-100-50-48.pdf
+    format: pdf
+    audience: all
+  - id: utmc-emp-emergency-treatment
+    title: "Emergency Medical Treatment for Employees (3364-100-55-07)"
+    publisher: "University of Toledo / UTMC"
+    url: https://www.utoledo.edu/policies/utmc/administrative/pdfs/3364-100-55-07.pdf
+    format: pdf
+    audience: all
+  - id: ut-dispute-resolution
+    title: "Dispute resolution for non-faculty employees not subject to collective bargaining (3364-25-41)"
+    publisher: "University of Toledo / UTMC"
+    url: https://www.utoledo.edu/policies/administration/humanresources/pdfs/3364-25-41.pdf
+    format: pdf
+    audience: all
+  - id: ut-separation
+    title: "Separation from employment (3364-25-48)"
+    publisher: "University of Toledo / UTMC"
+    url: https://www.utoledo.edu/policies/administration/humanresources/pdfs/3364-25-48.pdf
+    format: pdf
+    audience: all
+  - id: ut-conflict-interest
+    title: "Conflict of interest and nepotism (3364-25-18)"
+    publisher: "University of Toledo / UTMC"
+    url: https://www.utoledo.edu/policies/administration/humanresources/pdfs/3364-25-18.pdf
+    format: pdf
+    audience: all
+  - id: ut-corrective-action
+    title: "Corrective action (non-collective bargaining unit employees) (3364-25-111)"
+    publisher: "University of Toledo / UTMC"
+    url: https://www.utoledo.edu/policies/administration/humanresources/pdfs/3364_25_111.pdf
+    format: pdf
+    audience: all
+  - id: ut-safety-health-mgmt
+    title: "Safety and health management (3364-60-02)"
+    publisher: "University of Toledo / UTMC"
+    url: https://www.utoledo.edu/policies/administration/safety_health/pdfs/3364-60-02.pdf
+    format: pdf
+    audience: all
+  - id: unc-social-media
+    title: "Social Media (UNC Health Care policy, PolicyStat)"
+    publisher: "UNC Health / UNC School of Medicine"
+    url: https://www.med.unc.edu/patientprivacy/wp-content/uploads/sites/524/2019/03/Social-Media.pdf
+    format: pdf
+    audience: all
+  - id: nm-social-media
+    title: "Employee Social Media Policy (ADM 01.0025)"
+    publisher: "Northwestern Medicine"
+    url: https://www.nm.org/-/media/northwestern/resources/patients-and-visitors/northwestern-medicine-employee-social-media-policy.pdf
+    format: pdf
+    audience: all
+  - id: mshs-social-media
+    title: "Mount Sinai Health System Social Media Policy"
+    publisher: "Mount Sinai Health System"
+    url: https://www.mountsinai.org/files/MSHealth/Assets/HS/About/Coronavirus/MSHS-SocialMediaPolicy.pdf
+    format: pdf
+    audience: all
+  - id: umc-lv-hr-manual
+    title: "Human Resources Policies & Procedures Manual (March 2019)"
+    publisher: "University Medical Center of Southern Nevada"
+    url: https://apps.umcsn.com/documents/NeoGov_Onboard/HRPoliciesandProcedures.pdf
+    format: pdf
+    audience: all
+  - id: umc-lv-compliance
+    title: "UMC Compliance Manual 2025"
+    publisher: "University Medical Center of Southern Nevada"
+    url: https://apps.umcsn.com/Documents/HRNewHire/Associates/2025%20UMC%20Compliance%20Manual.pdf
+    format: pdf
+    audience: all
+  - id: ucsf-medstaff-rules
+    title: "Rules and Regulations of the Medical Staff (approved August 2010)"
+    publisher: "UCSF Medical Center"
+    url: https://medicalaffairs.ucsf.edu/document/medical-staff-rules-and-regulations-pdf
+    format: pdf
+    audience: all
+  - id: uhnj-competency
+    title: "Competency (831-200-478, Feb 2022)"
+    publisher: "University Hospital Newark NJ"
+    url: https://uhnj.org/hrweb/policies/Competency.pdf
+    format: pdf
+    audience: all
