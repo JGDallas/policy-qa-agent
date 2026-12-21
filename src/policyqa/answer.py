@@ -73,7 +73,19 @@ CITATION_TYPE = "search_result_location"
 
 
 class AnswerError(Exception):
-    """The model's reply cannot be turned into an answer (cut off, or cites a missing passage)."""
+    """The model's reply cannot be turned into an answer (cut off, or cites a missing passage).
+
+    When the reply was received, `model` and the token counts say what it cost, so an eval can
+    count the spend of an attempt that produced no answer.
+    """
+
+    def __init__(
+        self, message: str, model: str = "", input_tokens: int = 0, output_tokens: int = 0
+    ) -> None:
+        super().__init__(message)
+        self.model = model
+        self.input_tokens = input_tokens
+        self.output_tokens = output_tokens
 
 
 @dataclass(frozen=True)
@@ -141,6 +153,12 @@ def _fixed_answer(
     )
 
 
+def _paid_error(text: str, message: Any) -> AnswerError:
+    """An AnswerError that carries the model and tokens of the reply it rejects."""
+    usage = message.usage
+    return AnswerError(text, message.model, usage.input_tokens, usage.output_tokens)
+
+
 def parse_message(message: Any, passages: Sequence[Passage]) -> Answer:
     """Turn the model's reply into an Answer, showing anything uncited as a refusal.
 
@@ -149,12 +167,17 @@ def parse_message(message: Any, passages: Sequence[Passage]) -> Answer:
     if message.stop_reason == "refusal":
         return _fixed_answer("declined", DECLINED_TEXT, passages, message)
     if message.stop_reason != "end_turn":
-        raise AnswerError(f"The answer was not finished (stop reason: {message.stop_reason}).")
-    segments = [
-        Segment(block.text, _cited_indexes(block, len(passages)))
-        for block in message.content
-        if block.type == "text" and block.text != ""
-    ]
+        raise _paid_error(
+            f"The answer was not finished (stop reason: {message.stop_reason}).", message
+        )
+    try:
+        segments = [
+            Segment(block.text, _cited_indexes(block, len(passages)))
+            for block in message.content
+            if block.type == "text" and block.text != ""
+        ]
+    except AnswerError as error:
+        raise _paid_error(str(error), message) from error
     if not any(segment.passages for segment in segments):
         return _fixed_answer("not_found", NOT_FOUND_TEXT, passages, message)
     return Answer(

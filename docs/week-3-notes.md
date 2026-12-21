@@ -37,7 +37,7 @@ flatter hit@8 on the seen set by one.
 
 ## Label and reference changes
 
-All made after reading the labelled text; none made to improve a score.
+Each was made after reading the labelled text. "The lead" in this file and in the question files is the coordinating agent, not the owner: no person audited the answers.
 
 | Question | Change | Why | Commit |
 | --- | --- | --- | --- |
@@ -47,6 +47,7 @@ All made after reading the labelled text; none made to improve a score.
 | f20 | second label (`utmc-hand-hygiene`, "(D) Procedure") and a reference saying the two documents differ | the answer correctly reported that the Toledo policy and the CDC differ; the reference gave only the CDC side, so the judge said "wrong" | `586df31` |
 | g02 | reference corrected: it no longer says "or the set fee", which its passage does not say | found in review before the paid run | `061a68d` |
 | g05 | second label, section 20.5.3 | that section states the same supervision rule | `061a68d` |
+| g01, g02, g05, g06, g08, g10, f10, f20 | references reworded | a read-only check found runs of more than five consecutive words copied from the labelled passage; reworded after the README run (`061a68d`) with the meaning unchanged and no rerun | final fix wave, after `136cdd9` |
 
 Coarse labels. Some grown questions carry labels on wide sections, so a hit is easy to get
 there. Chunks carrying each question's labels at the final corpus (the `chunks` column of the
@@ -139,8 +140,10 @@ What the final retrieval tables show about particular questions (72 documents, 5
 - `vector+rewrite` never finds f08 (0 of 5) although plain `vector` finds it every run (rank 4).
   It never finds f11 or g08 either. s01 is found by no mode except the two `hybrid+rewrite`
   modes. f13 is found by `vector+rewrite` in 3 of 5 runs.
-- g06 is found by the three rewrite modes and by none of the three non-rewrite modes: this is
-  where the rewrite earns its keep on the grown set.
+- g06 is found in 5, 5 and 4 of 5 runs by `vector+rewrite`, `hybrid+rewrite` and
+  `hybrid+rewrite+rerank`, and in 0 of 5 by the three non-rewrite modes (72 documents,
+  commit `061a68d`, `found_in_runs` in `t6-bakeoff-72docs-grown.json`): this is where the
+  rewrite earns its keep on the grown set.
 - Median time for one retrieval, fresh set, run 1 (rewrite call not included): `vector` 0.010 s,
   `hybrid` 0.036 s, `hybrid+rerank` 0.432 s, `vector+rewrite` 0.018 s, `hybrid+rewrite` 0.256 s,
   `hybrid+rewrite+rerank` 0.674 s. The rewrite call itself had a median of 2.286 s on that set.
@@ -368,7 +371,7 @@ from a bill.
 
 ## The final eval (the README run)
 
-**2026-12-21, commit `061a68d`, 72 documents / 4,103 chunks, 3 runs, 48 questions per run (38
+**2026-12-21 (UTC, the date the eval header printed), commit `061a68d`, 72 documents / 4,103 chunks, 3 runs, 48 questions per run (38
 answerable and 10 unanswerable), answer, rewrite and judge all `claude-opus-5-5`. 0 errors.**
 This is the run the README quotes. Command: `make eval RUNS=3`.
 
@@ -399,8 +402,8 @@ The same run split by question file, answerable questions only, three runs toget
 
 What changed between runs, by question:
 
-- **Always refused: s01 and f11.** They are the retrieval misses described above; with the
-  prompt change the model says it cannot find the answer rather than describing nearby text.
+- **Always refused: s01 and f11.** In all 3 runs the labelled passage was not among those sent
+  to the model (`sent` false) and the status was `not_found`.
 - **Varied: f13** (refused, correct, refused), **g08** (refused, correct, refused), **f18**
   (partial, correct, correct), **g06** (wrong, partial, partial). Everything else answerable
   was correct in all three runs.
@@ -488,10 +491,14 @@ notification; they are tokens, not dollars):
 | 4 | re-reviewer | 82,470 |
 | 5 | implementer (with follow-up) | 134,118 |
 | 5 | reviewer | 121,304 |
+| 6 | implementer (with follow-up) | 258,788 |
+| 6 | reviewer | 156,288 |
 
 Per task: Task 1 237,826; Task 2 397,228; Task 3 282,745; Task 4 452,961 (research agent
 included); Task 5 255,422. Tasks 1 to 5 together: 1,626,182. Task 6 (the author of this file),
-the lead's own turns and the final whole-branch review are not in the ledger yet.
+Task 6 is the 258,788-token implementer and the 156,288-token reviewer below (415,076
+together); Tasks 1 to 6 together: 2,041,258. The lead's own turns and the final whole-branch
+review are not in the ledger.
 
 ## Left open at the end of week 3
 
@@ -502,7 +509,7 @@ the lead's own turns and the final whole-branch review are not in the ledger yet
   limit. Both are ECS tech debt 325.
 - `uci-dress-code` is loaded from a saved copy (ECS tech debt 324). A fresh clone builds 71 of 72 documents and
   s03's label does not resolve there. Week 4's notes must say so.
-- Tech debt 323 (partial answers) is resolved by the prompt change; f22 is still graded partial by the judge once in the baseline run. Tech debt 320 (the s01 retrieval miss) is now medium severity.
+- Tech debt 323 (partial answers) is resolved by the prompt change; f22 was graded partial by the judge in both the baseline (`586df31`) and the prompt-change run (`eba9350`), and was refused in all 3 README runs (`061a68d`). Tech debt 320 (the s01 retrieval miss) is now medium severity.
 - Not done on purpose (the plan's deferred list): chunker changes, any change to the six modes
   or the fusion constant, prompt caching and batch pricing, parallel eval workers, and the audit
   log and roles (week 4).

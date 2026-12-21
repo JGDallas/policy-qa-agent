@@ -257,8 +257,10 @@ def summarise_rows(rows: list[dict], errors: list[dict]) -> dict:
     """Counts, rates, tokens and dollars for one group of rows (one run, or all of them).
 
     `errors` counts pairs with an error record and no result row. Tokens and dollars also
-    include failed attempts, except a judge call whose reply could not be parsed: its usage
-    is not captured, so the dollars can undercount by those calls.
+    include failed attempts, with these exceptions, whose usage is not captured so the dollars
+    can undercount by them: a judge call whose reply could not be parsed, and an answer call
+    that raised an Anthropic API error (no reply arrived, so nothing was reported). An
+    answer reply that arrived but could not be used (cut off, bad citation) is counted.
     """
     answerable = [r for r in rows if r["answerable"]]
     unanswerable = [r for r in rows if not r["answerable"]]
@@ -363,7 +365,18 @@ def build_real(conn: psycopg.Connection) -> tuple[Answerer, Judger]:
 
     def answerer(q: LabelledQuestion) -> tuple[Answer, tuple[int, int]]:
         tally[:] = [0, 0]
-        answer = answer_question(conn, deps, client, q.question)
+        try:
+            answer = answer_question(conn, deps, client, q.question)
+        except (anthropic.APIError, AnswerError) as error:
+            # Carry what the attempt already paid, so a failed answer is not free in the summary.
+            paid = error if isinstance(error, AnswerError) else None
+            raise StageError(
+                "answer",
+                error,
+                (tally[0], tally[1]),
+                (paid.input_tokens, paid.output_tokens) if paid else (0, 0),
+                paid.model if paid else "",
+            ) from error
         return answer, (tally[0], tally[1])
 
     def judger(q: LabelledQuestion, text: str, cited: Sequence[Passage]) -> Judgement:
@@ -402,6 +415,35 @@ def print_summary(summary: dict, header: str) -> None:
     print(json.dumps(summary, indent=2))
 
 
+def summary_header(
+    summary: dict, stamp: datetime, commit: str, docs: int, chunks: int, out: Path
+) -> str:
+    """The line above the summary, describing the rows it covers (a resumed run covers more
+    runs than this invocation asked for) and the models found in them.
+    """
+    settings = get_settings()
+    rows = read_jsonl(out / "results.jsonl")
+    found = {
+        "answer": sorted({r["answer_model"] for r in rows if r.get("answer_model")}),
+        "rewrite": sorted({r["rewrite_model"] for r in rows if r.get("rewrite_model")}),
+        "judge": sorted({r["judge_model"] for r in rows if r.get("judge_model")}),
+    }
+    configured = {
+        "answer": settings.answer_model,
+        "rewrite": settings.rewrite_model,
+        "judge": settings.judge_model,
+    }
+    differs = {s: bool(found[s]) and found[s] != [configured[s]] for s in STAGES}
+    note = " (differs from settings)"
+    models = ", ".join(
+        f"{s} {'/'.join(found[s]) or configured[s]}{note if differs[s] else ''}" for s in STAGES
+    )
+    return (
+        f"date: {stamp:%Y-%m-%d}  commit: {commit}  corpus: {docs} documents, {chunks} chunks  "
+        f"runs: {len(summary['runs'])}  models: {models}\nresults: {out}"
+    )
+
+
 def main(argv: list[str] | None = None, build: Build = build_real) -> int:
     args = build_parser().parse_args(argv)
     settings = get_settings()
@@ -421,11 +463,7 @@ def main(argv: list[str] | None = None, build: Build = build_real) -> int:
         run_eval(limit_questions(sets, args.limit), args.runs, out, answerer, judger)
     summary = summarise(read_jsonl(out / "results.jsonl"), read_jsonl(out / "errors.jsonl"))
     (out / "summary.json").write_text(json.dumps(summary, indent=2))
-    header = (
-        f"date: {stamp:%Y-%m-%d}  commit: {commit}  corpus: {docs} documents, {chunks} chunks  "
-        f"runs: {args.runs}  models: answer {settings.answer_model}, "
-        f"rewrite {settings.rewrite_model}, judge {settings.judge_model}\nresults: {out}"
-    )
+    header = summary_header(summary, stamp, commit, docs, chunks, out)
     print_summary(summary, header)
     return 1 if summary["all"]["errors"] else 0
 

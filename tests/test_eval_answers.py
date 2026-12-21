@@ -3,7 +3,16 @@ import json
 import pytest
 
 from policyqa.answer import Answer, AnswerError, Segment
-from policyqa.evals.answers import build_parser, grade, main, run_eval, summarise
+from policyqa.evals.answers import (
+    StageError,
+    build_parser,
+    build_real,
+    grade,
+    main,
+    run_eval,
+    summarise,
+    summary_header,
+)
 from policyqa.evals.judge import JudgeError, Judgement
 from policyqa.evals.questions import Expected, LabelledQuestion
 from policyqa.retrieval.search import Passage
@@ -310,3 +319,74 @@ def test_a_pair_that_errors_and_is_never_retried_stays_an_error_and_exits_1(tmp_
     good = Fakes()
     assert main(args, build=lambda c: (good.answerer, good.judger)) == 0  # resume succeeds
     assert summary_of(out)["all"]["errors"] == 0
+
+
+# ---- answer-stage spend and the header ----
+
+
+def real_answerer(monkeypatch, request, failure):
+    """build_real's answerer with the rewrite call reporting 30/5 tokens, then `failure`."""
+    import policyqa.evals.answers as module
+    from policyqa.config import get_settings
+    from policyqa.retrieval.retrieve import RetrievalDeps
+
+    monkeypatch.setattr(module, "get_client", lambda: object())
+    monkeypatch.setattr(module, "warm_up_reranker", lambda modes: RetrievalDeps(None, None, None))
+    monkeypatch.setenv("RETRIEVAL_MODE", "hybrid+rewrite")
+    get_settings.cache_clear()
+    request.addfinalizer(get_settings.cache_clear)  # runs after monkeypatch restores the env
+    captured = {}
+
+    def fake_rewriter(client, model, on_usage):
+        captured["on_usage"] = on_usage
+        return lambda q: q
+
+    monkeypatch.setattr(module, "claude_rewriter", fake_rewriter)
+
+    def fake_answer_question(conn, deps, client, question):
+        captured["on_usage"](30, 5)
+        raise failure
+
+    monkeypatch.setattr(module, "answer_question", fake_answer_question)
+    answerer, _ = build_real(None)
+    return answerer
+
+
+def test_an_unusable_answer_reply_carries_the_rewrite_and_answer_tokens(monkeypatch, request):
+    failure = AnswerError("cut off", "claude-opus-5-5", 500, 60)
+    answerer = real_answerer(monkeypatch, request, failure)
+    with pytest.raises(StageError) as caught:
+        answerer(QUESTIONS[0])
+    error = caught.value
+    assert error.stage == "answer" and error.error == "AnswerError"
+    assert error.rewrite_tokens == (30, 5)
+    assert error.answer_tokens == (500, 60) and error.answer_model == "claude-opus-5-5"
+
+
+def test_an_answer_failure_with_no_reply_carries_only_the_rewrite_tokens(monkeypatch, request):
+    answerer = real_answerer(monkeypatch, request, AnswerError("no reply"))
+    with pytest.raises(StageError) as caught:
+        answerer(QUESTIONS[0])
+    assert caught.value.rewrite_tokens == (30, 5)
+    assert caught.value.answer_tokens == (0, 0) and caught.value.answer_model == ""
+
+
+def test_the_header_describes_the_rows_the_summary_covers(tmp_path):
+    from datetime import UTC, datetime
+
+    run_eval([("seen", QUESTIONS)], 2, tmp_path, Fakes().answerer, Fakes().judger)
+    (tmp_path / "results.jsonl").write_text(
+        "".join(
+            json.dumps({**r, "answer_model": "other-model"}) + "\n"
+            for r in read(tmp_path / "results.jsonl")
+        )
+    )
+    summary = summary_header_input(tmp_path)
+    header = summary_header(summary, datetime(2026, 1, 2, tzinfo=UTC), "abc1234", 3, 9, tmp_path)
+    assert "runs: 2" in header
+    assert "answer other-model (differs from settings)" in header
+    assert "judge claude-opus-5-5" in header and "date: 2026-01-02" in header
+
+
+def summary_header_input(out):
+    return summarise(read(out / "results.jsonl"), read(out / "errors.jsonl"))

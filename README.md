@@ -119,17 +119,21 @@ system, one run, not an eval. Week 3 replaced it with the graded eval in "Scores
 From `docs/week-3-notes.md`, which names the date, commit, corpus size and number of runs of
 every table.
 
-- **Corpus:** 30 to 72 documents (4,103 passages). 43 were added; one was dropped because its
+- **Corpus** (2026-12-20, the final count at commit `061a68d`): grew from 30 to 72 documents (4,103 passages). 43 were added; one was dropped because its
   text carries a named staff member's contact details. One original document (`uci-dress-code`)
   was withdrawn by its publisher and is loaded from a saved copy, so a fresh clone builds 71 of
   72 documents (ECS tech debt 324) and one question's label then does not resolve.
-- **Retrieval, 5 runs at 72 documents:** `vector+rewrite` stays the mode by the week-2 rule.
-  hit@8 on the 20 fresh questions was 18, 17, 17, 18, 18; plain vector search scored 16 on
-  every run. Sending 200 candidates per search instead of 50 did not help. The rewrite stays on
-  `claude-opus-5-5`: Sonnet and Haiku had the same median but a lower worst run.
-- **Partial answers:** a reply that does not state the answer now becomes "I can't find that in
-  the policies" (prompt change). A third "partly answered" status was built, flagged 4 of 26
-  correct answers against a limit of 2, and was dropped.
+- **Retrieval** (2026-12-20, commit `061a68d`, 72 documents, 5 runs): `vector+rewrite` stays
+  the mode by the week-2 rule. hit@8 on the 20 fresh questions was 18, 17, 17, 18, 18; plain
+  vector search scored 16 on every run. The rewrite stays on `claude-opus-5-5` (same date,
+  commit, corpus and 5 runs, 190 rewrite calls per model): Sonnet and Haiku had the same
+  median but a lower worst run.
+- **200 candidates per search** (2026-12-20, commit `ba53941`, 30 documents, 5 runs): sending
+  200 candidates instead of 50 did not help. This was not re-measured at 72 documents.
+- **Partial answers** (2026-12-20, 30 documents, one run each): a reply that does not state the
+  answer now becomes "I can't find that in the policies" (prompt change, commit `eba9350`). A
+  third "partly answered" status (commit `0b4e1e8`) was built, flagged 4 of 26 correct answers
+  against a limit of 2, and was dropped.
 
 ## Scores
 
@@ -175,8 +179,9 @@ How to read it:
   on documents added this week).
 - **The one wrong answer** (question g06, run 1) gives the general incident-reporting steps of
   the cited policy and leaves out the serious-harm escalation chain the question asks for. The
-  judge called the same kind of answer partial in the other two runs. It is an incomplete
-  answer; the judge found its statements in the cited passages.
+  judge called the same kind of answer partial in the other two runs. The lead agent's reading of
+  the answer against the reference is that it is incomplete; the judge found its statements
+  in the cited passages.
 - **Two questions are always refused** (s01 and f11): their labelled passage is not among the
   8 sent. Some grown questions have labels on wide sections, so the "cites the labelled
   section" figure is lenient on those.

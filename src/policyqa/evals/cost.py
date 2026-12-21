@@ -2,7 +2,7 @@
 
 Usage:
     from policyqa.evals.cost import dollars
-    dollars("claude-opus-5-5", input_tokens=1200, output_tokens=300)
+    dollars(settings.answer_model, input_tokens=1200, output_tokens=300)
 """
 
 from policyqa.config import get_settings

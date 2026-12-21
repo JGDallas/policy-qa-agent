@@ -1,5 +1,5 @@
 # References (the `reference:` line of each answerable question) were written by a model from the
-# labelled section and spot-checked by the lead. The judge grades answers against them.
+# labelled section and spot-checked by the lead (the coordinating agent, not the owner; no person audited them). The judge grades answers against them.
 # The ten questions from docs/week-1-notes.md ("Retrieval check"), wording and labels as written there,
 # except s06, whose label was corrected to the stored section path (the notes had an abbreviated one).
 # They were seen by the people tuning retrieval, so they are not an unbiased test set.

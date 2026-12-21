@@ -377,3 +377,23 @@ def test_the_prompt_tells_the_model_to_refuse_on_a_related_matter():
     assert "{not_found}" not in SYSTEM_PROMPT
     assert "does not answer the question" in SYSTEM_PROMPT
     assert "answer only part" not in SYSTEM_PROMPT
+
+
+def test_an_unfinished_reply_error_carries_the_model_and_tokens_it_cost():
+    reply = message([text_block("Partial.", [citation(0)])], stop_reason="max_tokens")
+    with pytest.raises(AnswerError) as caught:
+        parse_message(reply, PASSAGES)
+    error = caught.value
+    assert (error.model, error.input_tokens, error.output_tokens) == ("the-real-model", 120, 30)
+
+
+def test_a_bad_citation_error_carries_the_model_and_tokens_it_cost():
+    reply = message([text_block("Yes.", [citation(9)])])
+    with pytest.raises(AnswerError) as caught:
+        parse_message(reply, PASSAGES)
+    assert (caught.value.model, caught.value.input_tokens) == ("the-real-model", 120)
+
+
+def test_an_answer_error_made_without_a_reply_has_no_cost():
+    error = AnswerError("plain")
+    assert (error.model, error.input_tokens, error.output_tokens) == ("", 0, 0)

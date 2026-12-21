@@ -138,3 +138,12 @@ def test_a_successful_rewrite_logs_token_usage_but_not_the_text(caplog):
     assert record.ms >= 0
     assert QUESTION not in caplog.text
     assert "breach notice" not in caplog.text
+
+
+def test_an_unfinished_reply_still_reports_the_tokens_it_cost():
+    seen: list[tuple[int, int]] = []
+    usage = SimpleNamespace(input_tokens=40, output_tokens=2000)
+    message = SimpleNamespace(stop_reason="max_tokens", content=[text_block("part")], usage=usage)
+    rewrite = claude_rewriter(FakeClient(message), "m", on_usage=lambda i, o: seen.append((i, o)))
+    assert rewrite(QUESTION) == QUESTION
+    assert seen == [(40, 2000)]

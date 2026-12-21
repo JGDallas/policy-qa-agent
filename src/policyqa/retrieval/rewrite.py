@@ -43,8 +43,8 @@ def claude_rewriter(
 ) -> Rewriter:
     """Build a rewriter that asks the model once per question.
 
-    `on_usage(input_tokens, output_tokens)` is called after each successful call, so an eval
-    can add up what the rewrites cost.
+    `on_usage(input_tokens, output_tokens)` is called after each reply that arrives, finished
+    or not, so an eval can add up what the rewrites cost.
     """
 
     def rewrite(question: str) -> str:
@@ -64,6 +64,9 @@ def claude_rewriter(
             # Log the error class only; the question is staff text and stays out of logs.
             log.warning("rewrite failed", extra={"error": type(error).__name__})
             return question
+        # Count the tokens first: an unfinished reply was still paid for.
+        if on_usage is not None:
+            on_usage(response.usage.input_tokens, response.usage.output_tokens)
         if response.stop_reason != "end_turn":
             log.warning("rewrite unfinished", extra={"stop_reason": response.stop_reason})
             return question
@@ -76,8 +79,6 @@ def claude_rewriter(
                 "ms": round((time.perf_counter() - start) * 1000),
             },
         )
-        if on_usage is not None:
-            on_usage(response.usage.input_tokens, response.usage.output_tokens)
         blocks = (b.text.strip() for b in response.content if b.type == "text")
         return " ".join(t for t in blocks if t) or question
 
