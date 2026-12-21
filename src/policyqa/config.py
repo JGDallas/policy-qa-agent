@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     # JSON mapping each token's sha256 hash to a user and role; see policyqa.access.
     access_tokens: str = ""
+    # How long audit_log rows are kept; `make audit-prune` deletes older ones.
+    audit_retention_days: int = 90
     # Which retrieval stages to run (see policyqa.retrieval.retrieve.MODES).
     retrieval_mode: str = "vector+rewrite"
     # How many passages are handed to the model as context for an answer.

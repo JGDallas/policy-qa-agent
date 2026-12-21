@@ -235,6 +235,22 @@ def test_an_answer_failure_is_recorded_with_the_answer_stage(tmp_path):
     assert read(tmp_path / "results.jsonl") == []
 
 
+def test_a_failed_question_logs_ids_and_class_but_no_question_or_error_text(tmp_path, caplog):
+    from policyqa.answer import AnswerError
+
+    question = QUESTIONS[0]
+
+    def failing(q):
+        raise AnswerError(f"cut off while answering: {q.question}")
+
+    with caplog.at_level("DEBUG"):
+        run_eval([("seen", QUESTIONS[:1])], 1, tmp_path, failing, Fakes().judger)
+
+    (line,) = [r for r in caplog.records if r.getMessage() == "eval question failed"]
+    assert (line.id, line.error) == (question.id, "AnswerError")
+    assert question.question not in caplog.text
+
+
 def test_parser_defaults():
     args = build_parser().parse_args([])
     assert args.runs == 1 and args.limit is None and args.out is None and args.set is None

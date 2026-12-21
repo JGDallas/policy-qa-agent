@@ -139,6 +139,18 @@ def _cited_indexes(block: Any, passage_count: int) -> tuple[int, ...]:
     return tuple(indexes)
 
 
+def cited_indexes(answer: Answer) -> list[int]:
+    """Indexes into answer.passages of the passages an answered reply cites, first-cited order.
+
+    Anything that is not an answer cites nothing.
+    """
+    cited: list[int] = []
+    if answer.status == "answered":
+        for segment in answer.segments:
+            cited.extend(i for i in segment.passages if i not in cited)
+    return cited
+
+
 def _fixed_answer(
     status: Literal["not_found", "declined"], text: str, passages: Sequence[Passage], message: Any
 ) -> Answer:

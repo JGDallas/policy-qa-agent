@@ -25,7 +25,14 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, StringConstraints, ValidationError
 
 from policyqa.access import User, parse_access_tokens, user_for_header
-from policyqa.answer import Answer, AnswerError, answer_question, build_deps
+from policyqa.answer import Answer, AnswerError, answer_question, build_deps, cited_indexes
+from policyqa.audit import (
+    AuditEntry,
+    elapsed_ms,
+    entry_for_answer,
+    entry_for_error,
+    record_in_own_connection,
+)
 from policyqa.config import get_settings
 from policyqa.db import connect
 from policyqa.llm import MISSING_CREDENTIALS_TEXT, get_client
@@ -38,11 +45,13 @@ INDEX_PAGE = Path(__file__).parent / "static" / "index.html"
 
 MODEL_UNAVAILABLE = "The answer service is unavailable. Try again shortly."
 LIBRARY_UNAVAILABLE = "The policy library is unavailable. Try again shortly."
+AUDIT_FAILED = "The answer could not be recorded, so it is not shown. Try again later."
 ANSWER_INCOMPLETE = "The answer could not be completed. Try again."
 SIGN_IN = "Sign in with your access token."
 BAD_QUESTION = f"Ask a question of 1 to {MAX_QUESTION_CHARS} characters."
 
 Answerer = Callable[[str, User], Answer]
+Recorder = Callable[[AuditEntry], int]
 
 
 class AskRequest(BaseModel):
@@ -58,10 +67,7 @@ def answer_to_response(answer: Answer) -> dict:
     `answer.passages` is everything sent to the model, so the indexes in each segment are
     remapped to the shorter list. Anything that is not an answer shows no sources at all.
     """
-    cited: list[int] = []
-    if answer.status == "answered":
-        for segment in answer.segments:
-            cited.extend(i for i in segment.passages if i not in cited)
+    cited = cited_indexes(answer)
     new_index = {old: new for new, old in enumerate(cited)}
     return {
         "status": answer.status,
@@ -124,28 +130,47 @@ async def log_request(
         )
 
 
-def answer_or_http_error(answer_for: Answerer, question: str, user: User) -> dict:
-    """Answer the question, turning each known failure into the HTTP error a person should see.
-
-    Unknown errors are re-raised so a real bug shows up as a 500 and in the logs.
-    """
+def _record(record_entry: Recorder, entry: AuditEntry) -> None:
+    """Write the audit row. If that fails nothing is shown, so no answer goes out unlogged."""
     try:
-        return {**answer_to_response(answer_for(question, user)), "role": user.role}
-    except psycopg.OperationalError as error:
-        log.warning("database unavailable", extra={"error": type(error).__name__})
-        raise HTTPException(503, LIBRARY_UNAVAILABLE) from error
-    except AnswerError as error:
-        log.warning("answer not usable", extra={"error": type(error).__name__})
-        raise HTTPException(502, ANSWER_INCOMPLETE) from error
+        record_entry(entry)
     except Exception as error:
+        log.error("audit_write_failed", extra={"error": type(error).__name__})
+        raise HTTPException(503, AUDIT_FAILED) from error
+
+
+def answer_or_http_error(
+    answer_for: Answerer, question: str, user: User, record_entry: Recorder
+) -> dict:
+    """Answer the question and record it, turning each known failure into the HTTP error a
+    person should see.
+
+    Every outcome leaves an audit row, a failed answer included. If the row cannot be written
+    the answer is dropped. Unknown errors are recorded, then re-raised so a real bug shows up
+    as a 500 and in the logs.
+    """
+    start = time.perf_counter()
+    try:
+        answer = answer_for(question, user)
+    except Exception as error:
+        _record(record_entry, entry_for_error(user, question, error, elapsed_ms(start)))
+        if isinstance(error, psycopg.OperationalError):
+            log.warning("database unavailable", extra={"error": type(error).__name__})
+            raise HTTPException(503, LIBRARY_UNAVAILABLE) from error
+        if isinstance(error, AnswerError):
+            log.warning("answer not usable", extra={"error": type(error).__name__})
+            raise HTTPException(502, ANSWER_INCOMPLETE) from error
         if not _model_is_unavailable(error):
             raise
         log.warning("model unavailable", extra={"error": type(error).__name__})
         raise HTTPException(503, MODEL_UNAVAILABLE) from error
+    _record(record_entry, entry_for_answer(user, question, answer, elapsed_ms(start)))
+    return {**answer_to_response(answer), "role": user.role}
 
 
-def create_app(answerer: Answerer | None = None) -> FastAPI:
-    """Build the app. Tests pass a fake answerer; the server passes nothing and gets the real one.
+def create_app(answerer: Answerer | None = None, recorder: Recorder | None = None) -> FastAPI:
+    """Build the app. Tests pass a fake answerer and recorder; the server passes nothing and
+    gets the real ones (the recorder opens its own database connection).
 
     A missing API key does not stop startup: the page and health checks still work, and a
     question gets the "answer service unavailable" message instead.
@@ -156,6 +181,7 @@ def create_app(answerer: Answerer | None = None) -> FastAPI:
     if not users:
         log.warning("no_access_tokens")
     answer_for = answerer if answerer is not None else _real_answerer()
+    record_entry = recorder if recorder is not None else record_in_own_connection
     app = FastAPI(title="Policy Q&A", docs_url=None, redoc_url=None)
     app.middleware("http")(log_request)
 
@@ -169,7 +195,9 @@ def create_app(answerer: Answerer | None = None) -> FastAPI:
             body = AskRequest.model_validate_json(await request.body())
         except ValidationError as error:
             raise HTTPException(422, BAD_QUESTION) from error
-        return await run_in_threadpool(answer_or_http_error, answer_for, body.question, user)
+        return await run_in_threadpool(
+            answer_or_http_error, answer_for, body.question, user, record_entry
+        )
 
     @app.get("/healthz")
     def healthz() -> dict:
@@ -178,10 +206,11 @@ def create_app(answerer: Answerer | None = None) -> FastAPI:
 
     @app.get("/readyz")
     def readyz() -> dict:
-        """Can the service reach its database."""
+        """Can the service reach its database and the audit table it must write to."""
         try:
             with connect() as conn:
                 conn.execute("select 1")
+                conn.execute("select 1 from audit_log limit 1")
         except psycopg.Error as error:
             log.warning("database not ready", extra={"error": type(error).__name__})
             raise HTTPException(503, LIBRARY_UNAVAILABLE) from error

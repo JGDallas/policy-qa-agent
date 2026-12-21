@@ -8,8 +8,8 @@ don't cover it. Public documents only: no patient data or protected health infor
 public documents are fetched, split into passages that keep their section path, embedded with
 a local model and searchable. A question gets an answer from Claude with citations to the
 passages it used, or "I can't find that in the policies." A graded eval of 48 questions runs
-with one command; its scores are in "Scores" below. The audit log and access roles are not
-built yet (week 4).
+with one command; its scores are in "Scores" below. Access roles and the audit log
+are described in "Users and roles" and "Audit log".
 
 ## Run
 
@@ -89,6 +89,29 @@ Each document's audience is set in `corpus/manifest.yaml`. A question from a rol
 retrieves a passage from a document outside its audiences, in any retrieval mode. The evals
 take `--role` (default `manager`, which sees everything, so scores stay comparable with
 week 3). The service listens on 127.0.0.1 only; nothing here exposes it further.
+
+## Audit log
+
+Every question asked of `/api/ask` by a signed-in user leaves one row in the `audit_log`
+table of the same Postgres database (migration `003_audit.sql`, applied by `make migrate`):
+who asked (user and role), when, the question, the status (`answered`, `not_found`,
+`declined` or `error`), the answer text, the passages the answer cites (chunk, document and
+section), the id of every passage sent to the model, the model, token counts, how long it
+took and, for an error, the exception class name only. A request with no valid token has no
+user to record and leaves no row. Refusals and failed answers (database down, model
+unavailable, incomplete reply) are recorded too.
+
+The service will not show an answer it could not record: if the row cannot be written the
+user gets a 503 and no answer text. `/readyz` also checks that the table exists.
+
+Anyone with access to the database can read the table, question and answer text included.
+This table is the only place that text is stored; the service's stdout logs never hold a
+question, an answer, a token or a token hash.
+
+`make audit` prints the newest rows (`make audit ARGS="--limit 50"`): id, time, user, role,
+status, the first 80 characters of the question and the cited document ids. Rows are kept for
+`AUDIT_RETENTION_DAYS` (default 90); `make audit-prune` deletes older ones and prints how
+many. Nothing prunes on its own, so run it on a schedule if the log should stay bounded.
 
 ## What was measured (week 1)
 
