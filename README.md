@@ -4,12 +4,13 @@ Staff ask a plain-English question and get an answer with citations to the exact
 document and section, or a clear "I can't find that in the policies" when the documents
 don't cover it. Public documents only: no patient data or protected health information (see `docs/phi-design-note.md`).
 
-**Status: week 3 of 4 done (graded eval, corpus grown to 72 documents, scores below).** 72
+**Status: week 4 of 4 done (roles, tokens, audit log, PHI note, demo script; scores below).** 72
 public documents are fetched, split into passages that keep their section path, embedded with
 a local model and searchable. A question gets an answer from Claude with citations to the
 passages it used, or "I can't find that in the policies." A graded eval of 48 questions runs
 with one command; its scores are in "Scores" below. Access roles and the audit log
-are described in "Users and roles" and "Audit log".
+are described in "Users and roles" and "Audit log"; "What was measured (week 4)" has the
+numbers and "Demo" the recording script.
 
 ## Run
 
@@ -88,7 +89,8 @@ tab only. With `ACCESS_TOKENS` empty the service starts but every question gets 
 Each document's audience is set in `corpus/manifest.yaml`. A question from a role never
 retrieves a passage from a document outside its audiences, in any retrieval mode. The evals
 take `--role` (default `manager`, which sees everything, so scores stay comparable with
-week 3). The service listens on 127.0.0.1 only; nothing here exposes it further.
+week 3). `make ask` (the local command-line tool) is not a user path and reads `all` documents
+only. The service listens on 127.0.0.1 only; nothing here exposes it further.
 
 ## Audit log
 
@@ -112,6 +114,25 @@ question, an answer, a token or a token hash.
 status, the first 80 characters of the question and the cited document ids. Rows are kept for
 `AUDIT_RETENTION_DAYS` (default 90); `make audit-prune` deletes older ones and prints how
 many. Nothing prunes on its own, so run it on a schedule if the log should stay bounded.
+
+## PHI
+
+The corpus is public documents and the service holds no patient data by design. The chat page
+warns staff not to type patient details, and that warning is the only control against it:
+nothing checks what is typed. A question that did contain PHI would go to the model provider
+and be stored in the audit table until pruned. `docs/phi-design-note.md` is one page for a
+clinic's IT or compliance lead: where PHI could enter, the seven things a deployment needs
+first (agreements with each vendor, encryption, audit-table access, retention, a PHI screen,
+sign-in through the clinic's identity provider, a breach path), and what this repository does
+for each today (for several, nothing).
+
+## Demo
+
+`docs/demo-script.md` is a script for a 5 to 7 minute screen recording: setup, a cited answer,
+a correct refusal, the same question under two roles, the audit log and the scores. Each scene
+says whether its behaviour was measured (date, commit, run) or only expected. It uses only
+questions that mention no patient. Nobody has recorded it, and nothing in it says where it may
+be posted.
 
 ## What was measured (week 1)
 
@@ -185,6 +206,25 @@ every table.
   third "partly answered" status (commit `0b4e1e8`) was built, flagged 4 of 26 correct answers
   against a limit of 2, and was dropped.
 
+## What was measured (week 4)
+
+From `docs/week-4-notes.md`, which names the date, commit, corpus size and number of runs of
+every table.
+
+- **Audiences** (corpus at 2026-12-21, 72 documents): 11 are not `all` (6 `management`, 5
+  `clinical`). Retagging reaches the database without re-embedding (11 updated, 0 re-embedded).
+- **What roles hide** (2026-12-21, commit `20c7251`, 72 documents, `vector+rewrite`, one run per
+  role, retrieval only): hit@8 for `manager` and `front_desk` on `seen` 7 and 7 of 8, `fresh`
+  18 and 18 of 20, `grown` 9 and 7 of 10. Only g03 and g07 stop being found for front desk;
+  their labelled documents are `clinical` and `management`.
+- **Live check** (2026-12-21, commit `22c4f39`, one run): one question per role answered with
+  citations; a request with no token got 401 and left no row; the audit table held exactly the
+  three rows.
+- **Regression eval** (2026-12-21, commit `d6cb3f2`, 72 documents, role `manager`, one run of
+  48 questions, model-graded, $2.35): 34 of 38 answerable correct, 0 wrong, 1 partial, 3
+  refused (s01, f11, g08); 10 of 10 unanswerable refused. Week 3's three runs gave 32, 35 and
+  33 correct, so this one run is inside that range. One run cannot show a small change.
+
 ## Scores
 
 ```
@@ -247,12 +287,16 @@ src/policyqa/db.py       database connection
 src/policyqa/ingest/     fetch, extract, chunk, embed, load, pipeline
 src/policyqa/retrieval/  search, fuse, rewrite, rerank, retrieve (the pipeline)
 src/policyqa/answer.py   question to cited answer or refusal
+src/policyqa/access.py   users, roles, tokens (hashes only)
+src/policyqa/audit.py    the audit log: one row per question
 src/policyqa/api.py      FastAPI service; src/policyqa/static/ is the chat page
 src/policyqa/evals/      retrieval bake-off, graded eval (answers, judge, cost), miss report
 evals/                   labelled question sets (seen, fresh, grown); evals/runs/ is git-ignored
-docs/walkthrough-week-1.md, docs/walkthrough-week-2.md, docs/walkthrough-week-3.md  reading guides for the code
+docs/walkthrough-week-1.md ... docs/walkthrough-week-4.md  reading guides for the code (week 4: roles, tokens, audit)
+docs/week-4-notes.md     what week 4 built, measured and left open; the owner's list
 docs/design.md           the design and the plan
 docs/phi-design-note.md  one page on protected health information: what is held, what a real deployment needs
+docs/demo-script.md      script for the recorded demo (not recorded)
 ```
 
 Configuration is environment variables only; see `.env.example`.
