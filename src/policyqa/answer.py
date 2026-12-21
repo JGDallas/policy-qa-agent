@@ -38,7 +38,7 @@ log = get_logger(__name__)
 NOT_FOUND_TEXT = "I can't find that in the policies."
 DECLINED_TEXT = "This question could not be answered. Try rewording it."
 
-SYSTEM_PROMPT = """\
+_PROMPT_TEMPLATE = """\
 You answer questions from staff at a medical clinic about the clinic's policies and the
 federal rules it follows. The user message contains passages retrieved from the policy
 library, followed by the question.
@@ -49,9 +49,10 @@ every factual sentence rest on a passage you can cite. Do not fill gaps from gen
 knowledge, even when you are sure of the general rule.
 
 If the passages do not answer the question, reply with exactly this sentence and nothing
-else: I can't find that in the policies.
-If they answer only part of it, answer that part and say plainly which part the passages
-do not cover.
+else: {not_found}
+A passage about a related matter does not answer the question. If the passages do not state
+the answer to what was asked, send that sentence alone and do not describe what they cover
+instead.
 
 The passages can come from different organisations' policies and may disagree. When they
 do, say which document says what instead of merging them.
@@ -62,6 +63,8 @@ shows your reply exactly as typed, with no formatting applied, so write plain se
 no Markdown: no asterisks for bold, no bullet or numbered lists, no headings. No preamble,
 and no list of sources at the end; the application shows the citations.
 """
+# Built from NOT_FOUND_TEXT so the sentence the model is told to send is the one we compare to.
+SYSTEM_PROMPT = _PROMPT_TEMPLATE.format(not_found=NOT_FOUND_TEXT)
 
 # The request asks for server-side fallback so a policy refusal is retried on another model.
 FALLBACK_BETA = "server-side-fallback-2026-07-01"

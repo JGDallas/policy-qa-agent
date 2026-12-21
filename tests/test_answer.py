@@ -370,3 +370,10 @@ def test_the_model_saying_not_found_is_not_logged_as_a_discard(monkeypatch, capl
     with caplog.at_level(logging.INFO, logger="policyqa.answer"):
         answer_question(object(), DEPS, FakeClient(reply), QUESTION)
     assert "uncited_answer_discarded" not in caplog.text
+
+
+def test_the_prompt_tells_the_model_to_refuse_on_a_related_matter():
+    assert NOT_FOUND_TEXT in SYSTEM_PROMPT
+    assert "{not_found}" not in SYSTEM_PROMPT
+    assert "does not answer the question" in SYSTEM_PROMPT
+    assert "answer only part" not in SYSTEM_PROMPT
