@@ -1,6 +1,7 @@
 from dataclasses import replace
 from datetime import UTC, datetime
 
+import pytest
 from conftest import FakeEmbedder
 
 from policyqa.ingest.chunk import Chunk
@@ -116,3 +117,10 @@ def test_prune_removed_with_every_id_kept_deletes_nothing(conn):
     load_two(conn)
     keep = {row[0] for row in conn.execute("select id from documents").fetchall()}
     assert prune_removed(conn, keep) == []
+
+
+def test_prune_removed_refuses_an_empty_keep_set_and_deletes_nothing(conn):
+    load(conn, "aaa", "some text")
+    with pytest.raises(ValueError, match="manifest lists no documents"):
+        prune_removed(conn, set())
+    assert conn.execute("select count(*) from documents where id = 'test-doc'").fetchone() == (1,)

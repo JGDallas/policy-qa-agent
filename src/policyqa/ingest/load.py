@@ -107,7 +107,10 @@ def prune_removed(conn: psycopg.Connection, keep_ids: set[str]) -> list[str]:
     foreign key's on delete cascade). Return the deleted ids.
 
     Only call this with every id in the manifest: a partial list would delete the rest.
+    An empty set is refused: it would delete everything (an empty manifest file does this).
     """
+    if not keep_ids:
+        raise ValueError("refusing to prune: the manifest lists no documents")
     rows = conn.execute(
         "delete from documents where id <> all(%s) returning id", (sorted(keep_ids),)
     ).fetchall()

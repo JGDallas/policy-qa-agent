@@ -51,8 +51,8 @@ def load_manifest(path: Path) -> list[ManifestEntry]:
     """Read the manifest YAML and return its `documents` as ManifestEntry objects.
 
     Raise ValueError if two entries share an id, an entry's format is not pdf or html, its
-    audience is not all, clinical or management, or an
-    entry's optional `withdrawn` is not a non-empty string.
+    audience is not all, clinical or management, or its optional `withdrawn` is not a
+    non-empty string.
     Extra keys on an entry (such as notes) are ignored, so candidates.yaml also loads.
     """
     raw = yaml.safe_load(path.read_text()) or {}

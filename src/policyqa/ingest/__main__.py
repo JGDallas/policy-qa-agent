@@ -41,7 +41,11 @@ def content_sha256(blocks: list[Block]) -> str:
 def ingest_document(
     conn: psycopg.Connection, entry: ManifestEntry, data_dir: Path, embedder: Embedder
 ) -> tuple[str, int]:
-    """Process one document. Return (status, chunk count); raise if it cannot be loaded."""
+    """Process one document. Return (status, chunk count); raise if it cannot be loaded.
+
+    A current document gets its metadata synced from the manifest. If extraction fails
+    (such as a missing local file) that sync is skipped and waits for the next good run.
+    """
     path = data_dir / f"{entry.id}.{entry.format}"
     blocks = extract(path, entry.format)
     sha256 = content_sha256(blocks)
