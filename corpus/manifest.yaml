@@ -6,8 +6,17 @@
 #     publisher: "Organisation"
 #     url: "https://..."
 #     format: pdf | html
-#     audience: all                  (who may see it; role-based access uses this in week 4)
+#     audience: all | clinical | management   (who may see it; retrieval filters by the asker's role)
 #     withdrawn: "date and reason"   (optional; publisher removed it: never fetched, loaded from data/)
+#
+# Audience rule (decided by the document's main subject):
+#   management  managing employees: discipline and corrective action, separation, dispute
+#               resolution, just-culture review of staff conduct, HR administration manuals.
+#   clinical    a decision only a licensed clinician makes: prescribing, post-exposure
+#               prophylaxis, medical staff rules and privileges.
+#   all         everything else, including billing, privacy, infection control, patient
+#               rights, safety reporting, dress code and conduct rules every employee follows.
+# Changing only an audience takes effect on the next `make ingest` without re-embedding.
 #
 # Pick the first 30 from corpus/candidates.yaml.
 documents:
@@ -251,7 +260,7 @@ documents:
     publisher: "Centers for Disease Control and Prevention"
     url: https://www.cdc.gov/hivnexus/hcp/pep/index.html
     format: html
-    audience: all
+    audience: clinical
   - id: cdc-hepb-hcp
     title: "Clinical Overview of Hepatitis B"
     publisher: "Centers for Disease Control and Prevention"
@@ -263,7 +272,7 @@ documents:
     publisher: "Centers for Disease Control and Prevention"
     url: https://www.cdc.gov/mmwr/volumes/71/rr/pdfs/rr7103a1-H.pdf
     format: pdf
-    audience: all
+    audience: clinical
   - id: cms-som-app-v
     title: "State Operations Manual Appendix V - Interpretive Guidelines - Responsibilities of Medicare Participating Hospitals in Emergency Cases"
     publisher: "Centers for Medicare & Medicaid Services"
@@ -335,7 +344,7 @@ documents:
     publisher: "U.S. Food and Drug Administration"
     url: https://www.fda.gov/drugs/risk-evaluation-and-mitigation-strategies-rems/opioid-analgesic-risk-evaluation-and-mitigation-strategy-rems
     format: html
-    audience: all
+    audience: clinical
   - id: ecfr-45cfr164-502
     title: "45 CFR 164.502 Uses and disclosures of protected health information: General rules"
     publisher: "eCFR (U.S. Government Publishing Office / National Archives)"
@@ -347,7 +356,7 @@ documents:
     publisher: "U.S. Drug Enforcement Administration"
     url: https://www.deadiversion.usdoj.gov/telemedicine.html
     format: html
-    audience: all
+    audience: clinical
   - id: ut-workplace-violence
     title: "Workplace violence (3364-25-67)"
     publisher: "University of Toledo / UTMC"
@@ -371,7 +380,7 @@ documents:
     publisher: "University of Toledo / UTMC"
     url: https://www.utoledo.edu/policies/utmc/administrative/pdfs/3364-100-50-48.pdf
     format: pdf
-    audience: all
+    audience: management
   - id: utmc-emp-emergency-treatment
     title: "Emergency Medical Treatment for Employees (3364-100-55-07)"
     publisher: "University of Toledo / UTMC"
@@ -383,13 +392,13 @@ documents:
     publisher: "University of Toledo / UTMC"
     url: https://www.utoledo.edu/policies/administration/humanresources/pdfs/3364-25-41.pdf
     format: pdf
-    audience: all
+    audience: management
   - id: ut-separation
     title: "Separation from employment (3364-25-48)"
     publisher: "University of Toledo / UTMC"
     url: https://www.utoledo.edu/policies/administration/humanresources/pdfs/3364-25-48.pdf
     format: pdf
-    audience: all
+    audience: management
   - id: ut-conflict-interest
     title: "Conflict of interest and nepotism (3364-25-18)"
     publisher: "University of Toledo / UTMC"
@@ -401,7 +410,7 @@ documents:
     publisher: "University of Toledo / UTMC"
     url: https://www.utoledo.edu/policies/administration/humanresources/pdfs/3364_25_111.pdf
     format: pdf
-    audience: all
+    audience: management
   - id: ut-safety-health-mgmt
     title: "Safety and health management (3364-60-02)"
     publisher: "University of Toledo / UTMC"
@@ -425,7 +434,7 @@ documents:
     publisher: "University Medical Center of Southern Nevada"
     url: https://apps.umcsn.com/documents/NeoGov_Onboard/HRPoliciesandProcedures.pdf
     format: pdf
-    audience: all
+    audience: management
   - id: umc-lv-compliance
     title: "UMC Compliance Manual 2025"
     publisher: "University Medical Center of Southern Nevada"
@@ -437,10 +446,10 @@ documents:
     publisher: "UCSF Medical Center"
     url: https://medicalaffairs.ucsf.edu/document/medical-staff-rules-and-regulations-pdf
     format: pdf
-    audience: all
+    audience: clinical
   - id: uhnj-competency
     title: "Competency (831-200-478, Feb 2022)"
     publisher: "University Hospital Newark NJ"
     url: https://uhnj.org/hrweb/policies/Competency.pdf
     format: pdf
-    audience: all
+    audience: management

@@ -142,3 +142,13 @@ def test_a_normal_entry_whose_fetch_fails_is_still_a_failure(tmp_path):
     results, failures = fetch_all([ENTRY], tmp_path, client_returning(b"", status=404))
     assert results == []
     assert [entry.id for entry, _ in failures] == ["hand-hygiene"]
+
+
+def test_load_manifest_rejects_an_unknown_audience(tmp_path):
+    manifest = tmp_path / "manifest.yaml"
+    manifest.write_text(
+        "documents:\n  - id: a\n    title: A\n    publisher: P\n    url: https://x/a\n"
+        "    format: pdf\n    audience: staff\n"
+    )
+    with pytest.raises(ValueError, match="a: .*audience"):
+        load_manifest(manifest)

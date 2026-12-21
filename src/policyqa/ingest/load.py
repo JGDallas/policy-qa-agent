@@ -78,3 +78,37 @@ def load_document(
                     for c, embedding in zip(chunks, embeddings, strict=True)
                 ],
             )  # fmt: skip
+
+
+def sync_metadata(conn: psycopg.Connection, entry: ManifestEntry) -> bool:
+    """Copy the manifest's title, publisher, url, format and audience onto an existing row.
+
+    Return True when the row changed. Chunks and embeddings are untouched, so a retagged
+    audience reaches the database without re-embedding.
+    """
+    cur = conn.execute(
+        """
+        update documents set title = %s, publisher = %s, source_url = %s, format = %s,
+                             audience = %s
+        where id = %s
+          and (title, publisher, source_url, format, audience)
+              is distinct from (%s, %s, %s, %s, %s)
+        """,
+        (
+            entry.title, entry.publisher, entry.url, entry.format, entry.audience, entry.id,
+            entry.title, entry.publisher, entry.url, entry.format, entry.audience,
+        ),
+    )  # fmt: skip
+    return cur.rowcount > 0
+
+
+def prune_removed(conn: psycopg.Connection, keep_ids: set[str]) -> list[str]:
+    """Delete documents whose id is not in `keep_ids` (their chunks go with them, by the
+    foreign key's on delete cascade). Return the deleted ids.
+
+    Only call this with every id in the manifest: a partial list would delete the rest.
+    """
+    rows = conn.execute(
+        "delete from documents where id <> all(%s) returning id", (sorted(keep_ids),)
+    ).fetchall()
+    return sorted(row[0] for row in rows)

@@ -19,6 +19,7 @@ from policyqa.config import get_settings
 from policyqa.logs import configure_logging, get_logger
 
 USER_AGENT = "policyqa-ingest/0.1"
+AUDIENCES = ("all", "clinical", "management")
 log = get_logger(__name__)
 
 
@@ -49,7 +50,8 @@ def make_client() -> httpx.Client:
 def load_manifest(path: Path) -> list[ManifestEntry]:
     """Read the manifest YAML and return its `documents` as ManifestEntry objects.
 
-    Raise ValueError if two entries share an id, an entry's format is not pdf or html, or an
+    Raise ValueError if two entries share an id, an entry's format is not pdf or html, its
+    audience is not all, clinical or management, or an
     entry's optional `withdrawn` is not a non-empty string.
     Extra keys on an entry (such as notes) are ignored, so candidates.yaml also loads.
     """
@@ -62,6 +64,9 @@ def load_manifest(path: Path) -> list[ManifestEntry]:
             raise ValueError(f"duplicate document id: {item['id']}")
         if item["format"] not in allowed_formats:
             raise ValueError(f"{item['id']}: unknown format {item['format']!r}")
+        audience = item.get("audience", "all")
+        if audience not in AUDIENCES:
+            raise ValueError(f"{item['id']}: unknown audience {audience!r} (use {AUDIENCES})")
         withdrawn = item.get("withdrawn")
         if "withdrawn" in item and (not isinstance(withdrawn, str) or not withdrawn.strip()):
             raise ValueError(f"{item['id']}: withdrawn must be a non-empty string")
@@ -73,7 +78,7 @@ def load_manifest(path: Path) -> list[ManifestEntry]:
                 publisher=item["publisher"],
                 url=item["url"],
                 format=item["format"],
-                audience=item.get("audience", "all"),
+                audience=audience,
                 withdrawn=withdrawn,
             )
         )

@@ -3,8 +3,9 @@
 Run with:  make ingest   (or: uv run python -m policyqa.ingest [--skip-fetch])
 
 Running it twice is safe. A document whose extracted text is unchanged is logged `current`
-and left alone; one whose text changed has its chunks replaced. The exit code is 1 if any
-document failed, but a failure never stops the other documents.
+and left alone (its title, publisher, url, format and audience still follow the manifest);
+one whose text changed has its chunks replaced. Documents no longer in the manifest are
+deleted. The exit code is 1 if any document failed, but a failure never stops the other documents.
 """
 
 import argparse
@@ -22,7 +23,7 @@ from policyqa.ingest.chunk import chunk_blocks
 from policyqa.ingest.embed import Embedder, get_embedder, passage_text
 from policyqa.ingest.extract import Block, extract
 from policyqa.ingest.fetch import ManifestEntry, fetch_all, load_manifest, make_client
-from policyqa.ingest.load import document_is_current, load_document
+from policyqa.ingest.load import document_is_current, load_document, prune_removed, sync_metadata
 from policyqa.logs import configure_logging, get_logger
 
 log = get_logger(__name__)
@@ -45,6 +46,8 @@ def ingest_document(
     blocks = extract(path, entry.format)
     sha256 = content_sha256(blocks)
     if document_is_current(conn, entry.id, sha256):
+        if sync_metadata(conn, entry):
+            log.info("metadata_updated", extra={"doc_id": entry.id})
         return "current", 0
     chunks = chunk_blocks(blocks, entry.title)
     if not chunks:
@@ -135,6 +138,10 @@ def main(argv: list[str] | None = None) -> int:
     embedder = get_embedder()
     with connect() as conn:
         failed = ingest_entries(conn, entries, settings.data_dir, embedder, fetch_failed)
+        # Every run reads the whole manifest, so anything missing from it was removed.
+        for doc_id in prune_removed(conn, {entry.id for entry in entries}):
+            log.info("document_removed", extra={"doc_id": doc_id})
+        conn.commit()
     return 1 if failed else 0
 
 
