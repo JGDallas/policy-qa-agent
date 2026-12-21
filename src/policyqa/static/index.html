@@ -80,7 +80,6 @@
     overflow-wrap: anywhere;
   }
   .card.notice { background: var(--notice-bg); border-color: var(--notice-border); border-left-width: 6px; }
-  .card .partial-note { margin: 0 0 0.6rem; font-weight: 600; }
   .card.error { background: var(--error-bg); border-color: var(--error-border); border-left-width: 6px; }
   .card .question { font-weight: 600; margin: 0 0 0.6rem; }
   .card .answer { margin: 0 0 0.8rem; }
@@ -141,8 +140,6 @@ const button = document.getElementById("ask");
 const statusLine = document.getElementById("status");
 const results = document.getElementById("results");
 const FAILED = "Something went wrong. Try again.";
-const PARTIAL_NOTICE =
-  "The policies only partly cover this question. Check the sources before acting on it.";
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -220,7 +217,6 @@ function buildCard(question, data, errorText) {
     return card;
   }
   if (data.status !== "answered") card.classList.add("notice");
-  if (data.status === "partial") card.appendChild(el("p", "partial-note", PARTIAL_NOTICE));
   const sourceItems = data.passages.map(buildSource);
   card.appendChild(buildAnswer(data, sourceItems));
   if (sourceItems.length > 0) {

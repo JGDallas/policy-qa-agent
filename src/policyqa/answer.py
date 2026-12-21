@@ -15,7 +15,6 @@ confident sentence the policies do not support is the failure this service exist
 
 import argparse
 import json
-import re
 import time
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
@@ -39,7 +38,7 @@ log = get_logger(__name__)
 NOT_FOUND_TEXT = "I can't find that in the policies."
 DECLINED_TEXT = "This question could not be answered. Try rewording it."
 
-_PROMPT_TEMPLATE = """\
+SYSTEM_PROMPT = """\
 You answer questions from staff at a medical clinic about the clinic's policies and the
 federal rules it follows. The user message contains passages retrieved from the policy
 library, followed by the question.
@@ -50,12 +49,9 @@ every factual sentence rest on a passage you can cite. Do not fill gaps from gen
 knowledge, even when you are sure of the general rule.
 
 If the passages do not answer the question, reply with exactly this sentence and nothing
-else: {not_found}
-Otherwise start your reply with a line that holds only [full] or [partial]. Use [full] when
-the passages answer the question that was asked. Use [partial] when they answer only part of
-it, or only a related matter: then give what the passages do say and state plainly what they
-do not cover. The application removes this line and uses it to tell the reader how far to
-rely on the answer.
+else: I can't find that in the policies.
+If they answer only part of it, answer that part and say plainly which part the passages
+do not cover.
 
 The passages can come from different organisations' policies and may disagree. When they
 do, say which document says what instead of merging them.
@@ -66,10 +62,6 @@ shows your reply exactly as typed, with no formatting applied, so write plain se
 no Markdown: no asterisks for bold, no bullet or numbered lists, no headings. No preamble,
 and no list of sources at the end; the application shows the citations.
 """
-# Built from NOT_FOUND_TEXT so the sentence the model is told to send is the one we compare to.
-SYSTEM_PROMPT = _PROMPT_TEMPLATE.format(not_found=NOT_FOUND_TEXT)
-
-_COVERAGE_TAG = re.compile(r"\s*\[(full|partial)\]\s*", re.IGNORECASE)
 
 # The request asks for server-side fallback so a policy refusal is retried on another model.
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
@@ -91,7 +83,7 @@ class Segment:
 
 @dataclass(frozen=True)
 class Answer:
-    status: Literal["answered", "partial", "not_found", "declined"]
+    status: Literal["answered", "not_found", "declined"]
     segments: tuple[Segment, ...]
     passages: tuple[Passage, ...]  # everything sent, so a segment's indexes point into this
     model: str
@@ -146,56 +138,24 @@ def _fixed_answer(
     )
 
 
-def split_coverage(text: str) -> tuple[Literal["full", "partial"] | None, str]:
-    """Read the leading [full] or [partial] tag and return it with the text after it.
-
-    Only a tag at the very start counts, so a bracketed word inside a sentence is left alone.
-    """
-    match = _COVERAGE_TAG.match(text)
-    if match is None:
-        return None, text
-    tag: Literal["full", "partial"] = "partial" if match.group(1).lower() == "partial" else "full"
-    return tag, text[match.end() :]
-
-
-def _segments(message: Any, passage_count: int) -> tuple[str | None, list[Segment]]:
-    """The reply's text blocks as segments, with the coverage tag read off the first of them.
-
-    A block that is only the tag is dropped, so the page never shows an empty run of text.
-    """
-    tag: str | None = None
-    tag_checked = False
-    segments: list[Segment] = []
-    for block in message.content:
-        if block.type != "text" or block.text == "":
-            continue
-        text = block.text
-        if not tag_checked and text.strip() != "":
-            tag_checked = True
-            tag, text = split_coverage(text)
-            if text == "":
-                continue
-        segments.append(Segment(text, _cited_indexes(block, passage_count)))
-    return tag, segments
-
-
 def parse_message(message: Any, passages: Sequence[Passage]) -> Answer:
     """Turn the model's reply into an Answer, showing anything uncited as a refusal.
 
-    Text is kept verbatim (apart from the coverage tag) because the segments are joined back
-    together for display.
+    Text is kept verbatim because the segments are joined back together for display.
     """
     if message.stop_reason == "refusal":
         return _fixed_answer("declined", DECLINED_TEXT, passages, message)
     if message.stop_reason != "end_turn":
         raise AnswerError(f"The answer was not finished (stop reason: {message.stop_reason}).")
-    tag, segments = _segments(message, len(passages))
+    segments = [
+        Segment(block.text, _cited_indexes(block, len(passages)))
+        for block in message.content
+        if block.type == "text" and block.text != ""
+    ]
     if not any(segment.passages for segment in segments):
         return _fixed_answer("not_found", NOT_FOUND_TEXT, passages, message)
-    if tag is None:
-        log.warning("coverage_tag_missing")
     return Answer(
-        "partial" if tag == "partial" else "answered",
+        "answered",
         tuple(segments),
         tuple(passages),
         message.model,

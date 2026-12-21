@@ -173,7 +173,7 @@ def grade_one(
     except (anthropic.APIError, AnswerError) as error:
         raise StageError("answer", error) from error
     judgement = None
-    if answer.status in ("answered", "partial"):
+    if answer.status == "answered":
         try:
             judgement = judger(
                 question, "".join(s.text for s in answer.segments), cited_passages(answer)
@@ -253,19 +253,6 @@ def spend_items(rows: list[dict], errors: list[dict]) -> list[tuple[str, str | N
     return items
 
 
-def partial_status(rows: list[dict]) -> dict:
-    """How often the service's `partial` status agrees with the judge, as [flagged, total].
-
-    `of_judged_partial` is the catch rate; `of_correct` counts false alarms.
-    """
-
-    def flagged(grade_name: str) -> list[int]:
-        group = [r for r in rows if r["grade"] == grade_name]
-        return [sum(1 for r in group if r["status"] == "partial"), len(group)]
-
-    return {"of_judged_partial": flagged("partial"), "of_correct": flagged("correct")}
-
-
 def summarise_rows(rows: list[dict], errors: list[dict]) -> dict:
     """Counts, rates, tokens and dollars for one group of rows (one run, or all of them).
 
@@ -298,7 +285,6 @@ def summarise_rows(rows: list[dict], errors: list[dict]) -> dict:
         "unanswerable_refused": count(unanswerable, "refused"),
         "unanswerable_partial": count(unanswerable, "partial"),
         "unanswerable_answered": count(unanswerable, "answered"),
-        "partial_status": partial_status(rows),
         "accuracy": rate(count(answerable, "correct"), len(answerable)),
         "correct_refusal_rate": rate(count(unanswerable, "refused"), len(unanswerable)),
         "cited_expected": sum(1 for r in rows if r["grade"] == "correct" and r["cited"]),
