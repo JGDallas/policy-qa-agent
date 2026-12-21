@@ -30,7 +30,7 @@ make ingest
 
 Make one token per role. Each command prints the token on one line and a JSON entry (the
 hash) on the next. Keep the three tokens; merge the three entries into `ACCESS_TOKENS` in
-`.env` (one JSON object, in single quotes).
+`.env` (`ACCESS_TOKENS` is one JSON object mapping each hash to its user and role).
 
 ```
 make token USER=demo-front ROLE=front_desk
@@ -67,7 +67,7 @@ box; it stays in that tab only.
 ## Scene 3: a correct refusal (manager token, 45 seconds)
 
 - **Type:** `How many days of paid bereavement leave does staff get when a family member dies?` (question g13, `evals/grown.yaml`)
-- **Point at:** the reply "I can't find that in the policies" and the empty Sources list. Say that the corpus does not contain it, so the service says so instead of guessing.
+- **Point at:** the reply "I can't find that in the policies" and (expected, not recorded) an empty Sources list. Say that the corpus does not contain it, so the service says so instead of guessing.
 - **Lead's run 2026-12-21 (commit 2b242e1):** g13 as `manager` returned "I can't find that in the policies."
 - **Measured:** 2026-12-21, commit 061a68d, README run, 3 runs: all 10 unanswerable questions (g11, g12, g13 and the unanswerable ones in `seen` and `fresh`) were refused in every run, 30 of 30. g13 is one of them; its single result is not broken out separately.
 
@@ -92,7 +92,7 @@ box; it stays in that tab only.
 make audit
 ```
 
-- **Point at:** one row per question asked: id, time, user, role, status and cited document ids. The questions from Scenes 1, 3 and 4 appear with their roles. Say that this table is the one place question and answer text is kept, and that the service withholds an answer it cannot record.
+- **Point at:** one row per question asked: id, time, user, role, status and cited document ids. A full take that follows Scenes 1, 3 and 4 as written asks four questions and leaves four rows (g07 as manager, g13 as manager, g07 as front_desk, g07 as manager), each with its role. Say that this table is the one place question and answer text is kept, and that the service withholds an answer it cannot record.
 - **Lead's run 2026-12-21 (commit 2b242e1):** `make audit` showed one row per question asked, with the right user, role, status and cited ids.
 - **Measured earlier:** 2026-12-21, commit 22c4f39, live check: three questions as three roles left exactly three rows with status `answered` and the cited ids shown above; a request with no token got 401 and left no row.
 - **Do not** scroll through the database directly or show the audit text beyond the first 80 characters that `make audit` prints.
