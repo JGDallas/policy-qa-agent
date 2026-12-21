@@ -20,7 +20,7 @@ questions:
   - id: g02
     style: same-words
     question: "What does Medicare pay for the telehealth originating site facility fee, and does the patient owe coinsurance on it?"
-    reference: "Medicare pays 80 percent of whichever is lower, the actual charge or the set fee ($31.85 for 2026 services). It is billed separately to the MAC under HCPCS code Q3014, and the patient owes any unmet deductible plus coinsurance."
+    reference: "Medicare pays 80 percent of the lesser of the actual charge or $31.85 for 2026 services. It is billed separately to the MAC under HCPCS code Q3014, and the patient owes any unmet deductible plus coinsurance."
     expected:
       - document_id: cms-mln-telehealth
         section_path: "Telehealth & Remote Monitoring (MLN901705)"
@@ -47,6 +47,8 @@ questions:
     expected:
       - document_id: cms-bpm-ch06
         section_path: "42 CFR §415.120 and §415.130, respectively of the Code of Federal > 20.5 - Outpatient Therapeutic Services > 20.5.2 - Coverage of Outpatient Therapeutic Services Incident to a"
+      - document_id: cms-bpm-ch06
+        section_path: "42 CFR §415.120 and §415.130, respectively of the Code of Federal > 20.5 - Outpatient Therapeutic Services > 20.5.3 - Coverage of Outpatient Therapeutic Services Incident to a"
   - id: g06
     style: everyday
     question: "A manager hears that a patient may have been seriously harmed by a mistake in their care. What do they have to do right away, and who does it go to next?"
