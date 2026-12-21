@@ -89,6 +89,38 @@ def fetch_step(entries: list[ManifestEntry], data_dir: Path) -> set[str]:
     return {entry.id for entry, _ in failures}
 
 
+def ingest_entries(
+    conn: psycopg.Connection,
+    entries: list[ManifestEntry],
+    data_dir: Path,
+    embedder: Embedder,
+    fetch_failed: set[str],
+) -> int:
+    """Run every entry that was fetched. Return the failure count, fetch failures included.
+
+    A withdrawn entry has no download to refresh, so a missing local copy is a warning, not
+    a failure: nothing we could fix by running again.
+    """
+    statuses = []
+    for entry in entries:
+        if entry.id in fetch_failed:
+            continue
+        path = data_dir / f"{entry.id}.{entry.format}"
+        if entry.withdrawn and not path.exists():
+            log.warning("withdrawn_document_missing", extra={"doc_id": entry.id})
+            continue
+        statuses.append(run_one(conn, entry, data_dir, embedder))
+    log.info(
+        "ingest finished",
+        extra={
+            "loaded": statuses.count("loaded"),
+            "current": statuses.count("current"),
+            "failed": len(fetch_failed) + statuses.count("failed"),
+        },
+    )
+    return len(fetch_failed) + statuses.count("failed")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Fetch, chunk, embed and load the corpus.")
     parser.add_argument("--skip-fetch", action="store_true", help="use files already in data/")
@@ -101,20 +133,8 @@ def main(argv: list[str] | None = None) -> int:
     fetch_failed = set() if args.skip_fetch else fetch_step(entries, settings.data_dir)
 
     embedder = get_embedder()
-    statuses = []
     with connect() as conn:
-        for entry in entries:
-            if entry.id not in fetch_failed:
-                statuses.append(run_one(conn, entry, settings.data_dir, embedder))
-    failed = len(fetch_failed) + statuses.count("failed")
-    log.info(
-        "ingest finished",
-        extra={
-            "loaded": statuses.count("loaded"),
-            "current": statuses.count("current"),
-            "failed": failed,
-        },
-    )
+        failed = ingest_entries(conn, entries, settings.data_dir, embedder, fetch_failed)
     return 1 if failed else 0
 
 

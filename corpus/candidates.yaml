@@ -717,8 +717,8 @@
   url: "https://www.mountsinai.org/files/MSHealth/Assets/HS/About/Coronavirus/MSHS-SocialMediaPolicy.pdf"
   format: pdf
   topic: "social media"
-  verified: ok
-  note: "5 pages, 6447 chars extracted, 9 blocks; URL sits under a Coronavirus assets folder"
+  verified: dropped
+  note: "5 pages, 6447 chars extracted, 9 blocks; URL sits under a Coronavirus assets folder; dropped 2026-12-20: contains a named staff member's contact details"
 - id: umc-lv-hr-manual
   title: "Human Resources Policies & Procedures Manual (March 2019)"
   publisher: "University Medical Center of Southern Nevada"

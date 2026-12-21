@@ -7,6 +7,7 @@
 #     url: "https://..."
 #     format: pdf | html
 #     audience: all                  (who may see it; role-based access uses this in week 4)
+#     withdrawn: "date and reason"   (optional; publisher removed it: never fetched, loaded from data/)
 #
 # Pick the first 30 from corpus/candidates.yaml.
 documents:
@@ -178,6 +179,7 @@ documents:
     url: https://www.ucihealth.org/-/media/files/pdf/human-resources/dress-and-personal-appearance-code.pdf
     format: pdf
     audience: all
+    withdrawn: "2026-12-20: the publisher's URL now redirects to a 404 page; loaded from the copy fetched 2026-12-18"
   - id: sfdph-authorization
     title: Authorization for Use & Disclosure of PHI (Policy C.1.0)
     publisher: San Francisco Department of Public Health
@@ -416,12 +418,6 @@ documents:
     title: "Employee Social Media Policy (ADM 01.0025)"
     publisher: "Northwestern Medicine"
     url: https://www.nm.org/-/media/northwestern/resources/patients-and-visitors/northwestern-medicine-employee-social-media-policy.pdf
-    format: pdf
-    audience: all
-  - id: mshs-social-media
-    title: "Mount Sinai Health System Social Media Policy"
-    publisher: "Mount Sinai Health System"
-    url: https://www.mountsinai.org/files/MSHealth/Assets/HS/About/Coronavirus/MSHS-SocialMediaPolicy.pdf
     format: pdf
     audience: all
   - id: umc-lv-hr-manual
