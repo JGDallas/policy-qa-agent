@@ -91,6 +91,21 @@ def test_answered_returns_only_cited_passages_in_first_cited_order() -> None:
     assert body["passages"][1]["page"] is None
 
 
+def test_partial_returns_its_cited_passages_and_status() -> None:
+    answer = make_answer(
+        "partial",
+        [Segment("Some of it. ", (1,)), Segment("Not the rest.", ())],
+        [make_passage(0), make_passage(1)],
+    )
+    client, _ = client_for(answer)
+
+    body = client.post("/api/ask", json={"question": "may a visitor stay?"}).json()
+
+    assert body["status"] == "partial"
+    assert body["segments"][0] == {"text": "Some of it. ", "passages": [0]}
+    assert [p["document_id"] for p in body["passages"]] == ["doc-1"]
+
+
 @pytest.mark.parametrize("status", ["not_found", "declined"])
 def test_unanswered_status_has_no_passages(status: str) -> None:
     answer = make_answer(status, [Segment("Stock sentence.", ())], [make_passage(0)])

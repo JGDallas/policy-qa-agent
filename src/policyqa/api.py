@@ -54,7 +54,7 @@ def answer_to_response(answer: Answer) -> dict:
     remapped to the shorter list. Anything that is not an answer shows no sources at all.
     """
     cited: list[int] = []
-    if answer.status == "answered":
+    if answer.status in ("answered", "partial"):
         for segment in answer.segments:
             cited.extend(i for i in segment.passages if i not in cited)
     new_index = {old: new for new, old in enumerate(cited)}

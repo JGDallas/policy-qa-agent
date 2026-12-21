@@ -18,6 +18,7 @@ from policyqa.answer import (
     build_content,
     main,
     parse_message,
+    split_coverage,
 )
 from policyqa.config import get_settings
 from policyqa.retrieval.retrieve import RetrievalDeps
@@ -370,3 +371,65 @@ def test_the_model_saying_not_found_is_not_logged_as_a_discard(monkeypatch, capl
     with caplog.at_level(logging.INFO, logger="policyqa.answer"):
         answer_question(object(), DEPS, FakeClient(reply), QUESTION)
     assert "uncited_answer_discarded" not in caplog.text
+
+
+# --- the coverage tag ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("[partial]\nThe policy says", ("partial", "The policy says")),
+        ("[FULL] Yes.", ("full", "Yes.")),
+        ("  [full]\n\nYes.", ("full", "Yes.")),
+        ("Yes [partial] no", (None, "Yes [partial] no")),
+        ("", (None, "")),
+    ],
+)
+def test_split_coverage(text, expected):
+    assert split_coverage(text) == expected
+
+
+def test_a_cited_reply_tagged_partial_is_partial_and_the_tag_is_removed():
+    reply = message([text_block("[partial]\nVisitors may stay until nine.", [citation(1)])])
+    answer = parse_message(reply, PASSAGES)
+    assert answer.status == "partial"
+    assert answer.segments == (Segment("Visitors may stay until nine.", (1,)),)
+    assert "[partial]" not in "".join(s.text for s in answer.segments)
+
+
+def test_a_cited_reply_tagged_full_is_answered():
+    reply = message([text_block("[full]\nVisitors may stay until nine.", [citation(1)])])
+    answer = parse_message(reply, PASSAGES)
+    assert answer.status == "answered"
+    assert "[full]" not in answer.segments[0].text
+
+
+def test_a_cited_reply_with_no_tag_is_answered_and_logs_the_miss_without_text(caplog):
+    reply = message([text_block("Visitors may stay until nine.", [citation(1)])])
+    with caplog.at_level(logging.INFO, logger="policyqa.answer"):
+        answer = parse_message(reply, PASSAGES)
+    assert answer.status == "answered"
+    record = next(r for r in caplog.records if r.getMessage() == "coverage_tag_missing")
+    assert record.levelno == logging.WARNING
+    assert "Visitors" not in caplog.text
+
+
+def test_an_uncited_reply_tagged_partial_is_not_found():
+    reply = message([text_block("[partial]\nSomething ungrounded.", None)])
+    answer = parse_message(reply, PASSAGES)
+    assert answer.status == "not_found"
+    assert answer.segments == (Segment(NOT_FOUND_TEXT, ()),)
+
+
+def test_a_first_block_holding_only_the_tag_is_dropped():
+    reply = message([text_block("[full]\n"), text_block("Visitors may stay.", [citation(0)])])
+    answer = parse_message(reply, PASSAGES)
+    assert answer.status == "answered"
+    assert answer.segments == (Segment("Visitors may stay.", (0,)),)
+
+
+def test_the_prompt_asks_for_the_tag_and_quotes_the_not_found_sentence_once():
+    assert "[full] or [partial]" in SYSTEM_PROMPT
+    assert SYSTEM_PROMPT.count(NOT_FOUND_TEXT) == 1
+    assert "{not_found}" not in SYSTEM_PROMPT

@@ -3,7 +3,14 @@ import json
 import pytest
 
 from policyqa.answer import Answer, AnswerError, Segment
-from policyqa.evals.answers import build_parser, grade, main, run_eval, summarise
+from policyqa.evals.answers import (
+    build_parser,
+    grade,
+    main,
+    partial_status,
+    run_eval,
+    summarise,
+)
 from policyqa.evals.judge import JudgeError, Judgement
 from policyqa.evals.questions import Expected, LabelledQuestion
 from policyqa.retrieval.search import Passage
@@ -20,6 +27,8 @@ def judgement(verdict: str, supported: bool = True) -> Judgement:
         (True, "answered", "answers_correctly", "correct"),
         (True, "answered", "answers_wrongly", "wrong"),
         (True, "answered", "does_not_answer", "partial"),
+        (True, "partial", "answers_correctly", "correct"),
+        (True, "partial", "does_not_answer", "partial"),
         (False, "not_found", None, "refused"),
         (False, "answered", "does_not_answer", "partial"),
         (False, "answered", "answers_correctly", "answered"),
@@ -41,6 +50,7 @@ def row(qid, run, answerable, grade_, cited=False, supported=True, tokens=100):
         "run": run,
         "answerable": answerable,
         "grade": grade_,
+        "status": "not_found" if grade_ == "refused" else "answered",
         "cited": cited,
         "supported": supported,
         "answer_model": "claude-opus-5-5",
@@ -76,6 +86,18 @@ def test_summarise_counts_each_run_and_all_runs_by_hand():
     assert total["cited_expected"] == 1  # of the two correct rows, one cited the label
     assert total["errors"] == 1
     assert run1["errors"] == 0 and run2["errors"] == 1
+
+
+def test_partial_status_counts_flagged_rows_among_judged_partial_and_correct():
+    rows = [
+        {**row("a", 1, True, "partial"), "status": "partial"},
+        {**row("b", 1, True, "partial"), "status": "answered"},
+        {**row("c", 1, True, "correct"), "status": "partial"},
+        {**row("d", 1, True, "correct"), "status": "answered"},
+    ]
+    expected = {"of_judged_partial": [1, 2], "of_correct": [1, 2]}
+    assert partial_status(rows) == expected
+    assert summarise(rows, [])["all"]["partial_status"] == expected
 
 
 def test_summarise_supported_counts_only_judged_rows_and_spread_covers_runs():
