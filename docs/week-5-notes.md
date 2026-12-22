@@ -1,0 +1,61 @@
+# Week 5 notes: why search dropped passages it had found
+
+2026-12-22, commit `7ec3eb5`, 72 documents, 4,103 chunks, role `manager`, `vector+rewrite`.
+
+## Cause
+
+Search runs twice, with the staff member's words and with a rewrite in policy words, and fuses
+the two lists. With the usual constant (60), a passage middling in both lists beat one near the
+top of a single list. For s01 and g06 the staff wording does not place the answering passage in
+its top 50 at all, so only the rewrite could find it.
+
+- **g06** was hidden by the eval: its section has six passages and the label counted any of them.
+  The one with the answer was usually not sent. Labels can now carry `contains`, a phrase from the
+  answering passage. "Found" below means that passage, so these numbers are stricter than the
+  hit@8 numbers in earlier notes and cannot be compared with them.
+- **f11** is mainly a chunking problem (ECS tech debt 321): a sentence was taken for a heading. In
+  a simulation, repairing it moved the passage from rank 130 to 24 for the staff wording.
+
+## Change
+
+Fusion constant 10 instead of 60 when a rewrite is used, and 12 passages sent instead of 8.
+
+## Result, retrieval only
+
+Questions whose answering passage is among those sent, first rewrite of each:
+
+| Set | Before | After | Note |
+| --- | --- | --- | --- |
+| `fresh`, `seen`, `grown` | 31 of 38 | 34 of 38 | f08, f13, g06 gained; used to choose the setting |
+| `holdout` | 10 of 10 | 10 of 10 | rejected the first setting, then used to choose this one |
+| `confirm` | 9 of 10 | 9 of 10 | written after the choice; the only unseen set |
+
+Nothing that was found is lost. The unseen set shows no harm and no gain. Still missed: s01 (all
+four rewrites), f04, f11 (three of four), g08, k10.
+
+**Rejected: double weight on the rewrite, 10 passages.** It fixed s01 (three of four rewrites) but
+lost h09 on all three, where the staff wording ranks the passage 9th and the rewrite 20th to 31st.
+It had been fitted to the failing questions.
+
+## Result, graded answers
+
+One run of the 48 `fresh`, `seen` and `grown` questions, in two sittings (39, then 9 after the
+account's monthly API limit was raised). "Before" is the three runs at commit `845300f`.
+
+| Measure | Before (3 runs) | After (1 run) |
+| --- | --- | --- |
+| Answerable correct | 34, 34, 33 of 38 | 35 of 38 |
+| Wrong | 0, 0, 0 | 0 |
+| Partial | 1, 1, 2 | 0 |
+| Answerable refused | 3, 3, 3 | 3 (s01, f11, g06) |
+| Unanswerable refused | 10, 10, 10 of 10 | 10 of 10 |
+| Judged answers fully supported | 35, 33, 34 of 35 | 32 of 35 (not f12, f16, g03) |
+| Answer-call cost per question | 3.1 cents | 3.9 cents |
+
+Level with before, not a measured gain. Support is one answer below the lowest earlier run; one run
+cannot show whether that is real. `holdout` and `confirm` answers were not graded.
+
+**g06 is better but not reliable.** It was refused in this run (partial in all three before) because
+the passage was not sent. Only the rewrite finds it, and each rewrite differs. Over 12 rewrites (4
+saved, 8 new) the passage is sent for 10, against 2 before the change; it misses when the rewrite
+ranks it 5th. The retrieval table above uses one rewrite per question, so it hides this.

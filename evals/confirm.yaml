@@ -1,0 +1,97 @@
+# Ten more held-out questions, made like evals/holdout.yaml from the next passages on the same fixed
+# list (2026-12-22). They were written after the final fusion setting was chosen and before any
+# search was run on them, so they are the only set that played no part in choosing it.
+# Passages whose question an existing set already asks were skipped.
+questions:
+  - id: k01
+    style: everyday
+    question: "My department head says they are going to suspend one of our classified, non-union employees themselves. Can a department head do that?"
+    reference: "No. Only the appointing authority may suspend, reduce or remove a classified employee; a supervisor or department head may not."
+    expected:
+      - document_id: ut-corrective-action
+        section_path: "(D) Procedure"
+        contains: "Classified employees may only be reduced, suspended, or removed"
+  - id: k02
+    style: everyday
+    question: "Can two people from the same family both work in one department?"
+    reference: "Yes, provided the relative who supervises takes no part in hiring the other and does not directly supervise them, and human resources approves alternative arrangements. Human resource administrators cannot use this exception."
+    expected:
+      - document_id: ut-conflict-interest
+        section_path: "(F) Nepotism"
+        contains: "is not prohibited from working in the same department"
+  - id: k03
+    style: everyday
+    question: "We draw up injections on the counter right next to the sink. Is that okay?"
+    reference: "No. Medications should be prepared in a clean area set aside for the purpose, away from sinks, other water sources and anything else that could contaminate them."
+    expected:
+      - document_id: cdc-core-practices
+        section_path: "CDC's Core Infection Prevention and Control Practices for Safe Healthcare Delivery in All Settings > Core Practices Table"
+        contains: "designated clean medication preparation area"
+      - document_id: cdc-injection-safety-faq
+        section_path: "Preventing Unsafe Injection Practices > Recommendations > Key points for medication preparation"
+        contains: "designated clean medication preparation area"
+  - id: k04
+    style: everyday
+    question: "An employee got hurt on shift and was treated in our emergency department. What forms get filled out?"
+    reference: "An occurrence report is completed for an injury or illness related to the job, and a Work Release Slip if the employee cannot work. A hospital medical record is also put together for the visit."
+    expected:
+      - document_id: utmc-emp-emergency-treatment
+        section_path: "(C) Procedure"
+        contains: "An occurrence report will be completed"
+  - id: k05
+    style: everyday
+    question: "A patient emailed us a complaint. Do we have to handle it as a formal grievance?"
+    reference: "Yes. A complaint made in writing, email included, always counts as a grievance."
+    expected:
+      - document_id: utmc-grievance
+        section_path: "246 N. High Street"
+        contains: "Written Complaints (including notes, faxes and emails)"
+  - id: k06
+    style: everyday
+    question: "How long can a hospital bill go unpaid before it gets sent to a collection agency?"
+    reference: "120 days from the first bill sent after discharge. At UC Davis Health unpaid bills go to a collection agency at that point; at UCI Health they may, with limited exceptions."
+    expected:
+      - document_id: ucd-charity-care
+        section_path: "IX. PATIENT BILLING AND COLLECTION PRACTICES"
+        contains: "Bills that are not paid 120 days"
+      - document_id: uci-charity-care
+        section_path: "PRACTICES"
+        contains: "Bills that are not paid within 120 days"
+  - id: k07
+    style: everyday
+    question: "Someone whose job was cut took another open position with us but did not make it through probation. What happens to them now?"
+    reference: "They are treated as laid off, get fourteen days of notice, and do not go on the recall list."
+    expected:
+      - document_id: ut-separation
+        section_path: "(E) Notice"
+        contains: "Employees failing a probationary period will not be placed on the recall list"
+  - id: k08
+    style: everyday
+    question: "Is it all right to wear flip-flops or open sandals to work in the clinic?"
+    reference: "No. Shoes in clinical areas must cover the toes, and flip flops, thongs and slippers are not allowed."
+    expected:
+      - document_id: utoledo-dress-code
+        section_path: "(C) Procedure"
+        contains: "No flip flops, thongs or slippers"
+      - document_id: uci-dress-code
+        section_path: "III. POLICY"
+        contains: "required to wear closed toe shoes"
+  - id: k09
+    style: everyday
+    question: "Do we have to tell patients about financial help when we send them a bill?"
+    reference: "Yes. Both hospitals' policies call for it: UCI Health sends a written notice about its financial assistance policy with the bill, covering eligibility, how to apply and whom to contact, and UC Davis Health includes how to ask about charity care with the first statement."
+    expected:
+      - document_id: uci-charity-care
+        section_path: "DISCOUNT POLICIES"
+        contains: "provided a written notice with their bill"
+      - document_id: ucd-charity-care
+        section_path: "V. COMMUNICATION OF CHARITY CARE AND DISCOUNT POLICIES"
+        contains: "included with the patient’s initial billing statement"
+  - id: k10
+    style: everyday
+    question: "What does a new hire have to finish before working on their own?"
+    reference: "Their first competency assessment, which means attending hospital orientation, finishing the department's own orientation, completing the learning activities needed to show competence, and doing mandatory training during probation."
+    expected:
+      - document_id: uhnj-competency
+        section_path: "IV. PROCEDURE"
+        contains: "Prior to assuming full responsibilities"

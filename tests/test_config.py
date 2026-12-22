@@ -8,7 +8,7 @@ def test_defaults():
     assert settings.embedding_dim == 384
     assert settings.manifest_path == Path("corpus/manifest.yaml")
     assert settings.retrieval_mode == "vector+rewrite"
-    assert settings.context_passages == 8
+    assert settings.context_passages == 12
 
 
 def test_environment_overrides_defaults(monkeypatch):

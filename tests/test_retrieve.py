@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
@@ -97,6 +98,24 @@ def test_rewrite_searches_with_the_question_and_the_rewrite(conn, corpus):
     results = run(conn, "hybrid+rewrite", "where do cars go", deps, k=1)
     assert seen == ["where do cars go"]
     assert doc_ids(results) == ["r-gamma"]
+
+
+def test_rewrite_fusion_prefers_a_strong_hit_for_one_wording(conn, corpus, monkeypatch):
+    # r-gamma is 8th for the rewrite only; r-beta is 22nd for one wording and 44th for the other.
+    everything = search(conn, EMBEDDER, "anything", k=6, audiences=[LAB])
+    by_doc = {p.document_id: p for p in everything}
+    filler = [replace(everything[0], chunk_id=-n) for n in range(1, 101)]
+    for_question, for_rewrite = filler[:50], filler[50:]
+    for_rewrite[7] = by_doc["r-gamma"]
+    for_question[21] = for_rewrite[43] = by_doc["r-beta"]
+    results = {"staff words": for_question, "policy words": for_rewrite}
+    monkeypatch.setattr(
+        "policyqa.retrieval.retrieve.search", lambda conn, embedder, query, *_: results[query]
+    )
+    deps = RetrievalDeps(EMBEDDER, rewriter=lambda q: "policy words")
+    found = [p.chunk_id for p in run(conn, "vector+rewrite", "staff words", deps, k=50)]
+    gamma, beta = by_doc["r-gamma"].chunk_id, by_doc["r-beta"].chunk_id
+    assert found.index(gamma) < found.index(beta)
 
 
 def test_rerank_orders_by_reranker_scores_using_the_original_question(conn, corpus):

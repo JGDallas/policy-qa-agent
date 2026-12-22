@@ -1,13 +1,15 @@
 import json
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
 from conftest import FakeEmbedder
 
-from policyqa.config import get_settings
+from policyqa.config import Settings, get_settings
 from policyqa.evals.questions import Expected, LabelledQuestion
 from policyqa.evals.retrieval import (
+    K,
     ModeResult,
     build_parser,
     count_matching_chunks,
@@ -60,6 +62,19 @@ def test_hit_rank_matches_a_second_expected_entry():
 def test_hit_rank_needs_document_and_section_to_both_match():
     assert hit_rank(PASSAGES, [Expected("d1", "B")]) is None
     assert hit_rank(PASSAGES, [Expected("d2", "A")]) is None
+
+
+def test_hit_rank_with_a_phrase_skips_other_passages_of_the_same_section():
+    # The eval question g06: six passages share a section and only one holds the answer.
+    other = replace(passage("d1", "A"), text="Keep the patient safe.")
+    answer = replace(passage("d1", "A"), text="The manager tells the\nhouse supervisor.")
+    label = Expected("d1", "A", "tells the house supervisor")
+    assert hit_rank([other, answer], [label]) == 2
+    assert hit_rank([other], [label]) is None
+
+
+def test_the_eval_retrieves_as_many_passages_as_the_model_is_sent():
+    assert Settings.model_fields["context_passages"].default == K
 
 
 def test_hits_at_counts_ranks_within_n_and_ignores_none():
@@ -160,6 +175,8 @@ def test_count_matching_chunks_counts_rows_for_every_label(conn, corpus):
     both = [Expected("ev-alpha", "Alpha"), Expected("ev-gamma", "Gamma")]
     assert count_matching_chunks(conn, both) == 2
     assert count_matching_chunks(conn, [Expected("ev-alpha", "Nope")]) == 0
+    assert count_matching_chunks(conn, [Expected("ev-alpha", "Alpha", "clean hands")]) == 1
+    assert count_matching_chunks(conn, [Expected("ev-alpha", "Alpha", "dirty hands")]) == 0
 
 
 # ---- main with several runs: a fake rewriter, the test database, a questions file ----
@@ -206,13 +223,13 @@ questions:
     return questions
 
 
-def test_main_repeats_the_run_and_summarises_hit_at_8(cli, tmp_path, capsys):
+def test_main_repeats_the_run_and_summarises_hit_at_12(cli, tmp_path, capsys):
     out = tmp_path / "report.json"
     argv = ["--set", str(cli), "--mode", "vector+rewrite", "--runs", "3", "--out", str(out)]
     assert main(argv, rewriter_factory=fake_rewriter_factory, audiences=[LAB]) == 0
     report = json.loads(out.read_text())
     assert len(report["runs"]) == 3
-    assert report["summary"]["vector+rewrite"]["hit_at_8"] == [1, 1, 1]
+    assert report["summary"]["vector+rewrite"]["hit_at_12"] == [1, 1, 1]
     assert {k: report["summary"]["vector+rewrite"][k] for k in ("min", "median", "max")} == {
         "min": 1,
         "median": 1,
@@ -227,7 +244,7 @@ def test_main_repeats_the_run_and_summarises_hit_at_8(cli, tmp_path, capsys):
     assert (rewrite["calls"], rewrite["input_tokens"], rewrite["output_tokens"]) == (6, 60, 12)
     assert rewrite["model"] == get_settings().rewrite_model
     printed = capsys.readouterr().out
-    assert "hit@8 per run" in printed
+    assert "hit@12 per run" in printed
     assert not printed.lstrip().startswith("{")
 
 
@@ -236,7 +253,7 @@ def test_main_with_out_prints_tables_and_no_json(cli, tmp_path, capsys):
     argv = ["--set", str(cli), "--mode", "vector", "--out", str(out)]
     assert main(argv, rewriter_factory=fake_rewriter_factory, audiences=[LAB]) == 0
     printed = capsys.readouterr().out
-    assert "hit@8" in printed
+    assert "hit@12" in printed
     with pytest.raises(json.JSONDecodeError):
         json.loads(printed)
     report = json.loads(out.read_text())

@@ -225,6 +225,17 @@ every table.
   refused (s01, f11, g08); 10 of 10 unanswerable refused. Week 3's three runs gave 32, 35 and
   33 correct, so this one run is inside that range. One run cannot show a small change.
 
+## What was measured (week 5)
+
+From `docs/week-5-notes.md`. Fusing the two searches with a constant of 10 instead of 60, and
+sending 12 passages instead of 8 (2026-12-22, commit `7ec3eb5`): the passage that states the answer
+is among those sent for 53 of 58 answerable questions, up from 50, with none lost. The ten
+questions written after the setting was chosen show no change (9 of 10). One graded
+run of 48 questions: 35 of 38 answerable correct, 0 wrong, 3 refused (s01, f11, g06); 10 of 10
+unanswerable refused; 32 of 35 judged answers fully supported. That is level with the three runs
+before (33 to 34 correct, 33 to 35 supported), not a measured gain. The table in "Scores" is still
+from before this change.
+
 ## Scores
 
 The table below was measured with `claude-opus-5-5` writing the answers. The answer model is now

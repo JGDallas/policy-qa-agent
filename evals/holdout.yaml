@@ -1,0 +1,101 @@
+# Ten questions written on 2026-12-22, before any search was run on them, to check a fusion setting
+# tuned on the other three files. They showed that setting (double weight on the rewrite) was
+# overfitted, and they then helped choose the final one, so they are no longer an unseen set.
+# Passages came from a fixed list: the first chunk of each document (at least 300 characters)
+# by md5(chunk id || 'holdout'), ordered the same way, walked from the top; one was taken only if it
+# states a rule clinic staff could ask about. References were written by a model in its own words
+# and not audited by a person. Other passages that state the same answer were looked for by
+# word match, not by the app's search. `contains` is a phrase from the answering passage.
+questions:
+  - id: h01
+    style: everyday
+    question: "A patient cannot make decisions, and her adult brother holds the legal authority to make medical choices for her. Can he get her health information the way she could?"
+    reference: "Yes. Where the law gives someone power to decide on health care for an adult, the clinic must deal with that person as if they were the patient for the health information relevant to that role."
+    expected:
+      - document_id: ecfr-45cfr164-502
+        section_path: "§ 164.502 Uses and disclosures of protected health information: General rules."
+        contains: "a covered entity must treat such person as a personal representative"
+  - id: h02
+    style: everyday
+    question: "Our nursing facility wants to cut back some of a resident's care because we think Medicare won't pay for it. What do we have to give the resident, and when?"
+    reference: "The facility must give the resident a SNF ABN (the skilled nursing facility advance beneficiary notice), and it must do so before the services are reduced."
+    expected:
+      - document_id: cms-cpm-ch30
+        section_path: "70 - Skilled Nursing Facility Advance Beneficiary Notice of Non- > 70.2 - Situations in Which a SNF ABN Should Be Given"
+        contains: "before it reduces items or services"
+  - id: h03
+    style: everyday
+    question: "A flood hit our town and a relief organization is asking which patients we have so it can reach their families. Are we allowed to tell them?"
+    reference: "Yes. Privacy rules still apply in a disaster, but they allow sharing patient information with a public or private body that the law or its charter authorizes to help with disaster relief, so that relatives can be told where the patient is and how they are doing."
+    expected:
+      - document_id: cms-som-app-z
+        section_path: "§ 482.78 Condition of participation: Emergency preparedness for transplant > §460.84(b)(10) Requirement:"
+        contains: "assist in disaster relief efforts"
+      - document_id: hhs-privacy-summary
+        section_path: "Summary of the HIPAA Privacy Rule > Permitted Uses and Disclosures"
+        contains: "assist in disaster relief efforts"
+  - id: h04
+    style: everyday
+    question: "If I post a picture of a patient's arm and you can't see who it is, does that still count as patient information?"
+    reference: "Yes. The policy's list of identifiers includes photographs, and it says they are not only pictures that show a face."
+    expected:
+      - document_id: nm-social-media
+        section_path: "III. DEFINITIONS:"
+        contains: "not limited to images of the face"
+  - id: h05
+    style: same-words
+    question: "Does an outpatient facility need someone with training in infection prevention?"
+    reference: "Yes. At least one person trained in infection prevention should be on staff or regularly available, for instance under a contract, to run the infection prevention program."
+    expected:
+      - document_id: cdc-outpatient-guide
+        section_path: "OUTPATIENT SETTINGS"
+        contains: "at least one individual with training in infection prevention"
+      - document_id: cdc-outpatient-guide
+        section_path: "OUTPATIENT SETTINGS"
+        contains: "at least one individual with training in infection prevention"
+      - document_id: cdc-core-practices
+        section_path: "CDC's Core Infection Prevention and Control Practices for Safe Healthcare Delivery in All Settings > Core Practices Table"
+        contains: "individuals with training in infection prevention and control"
+  - id: h06
+    style: everyday
+    question: "A patient slipped on the ward and broke a hip. Does that go down as one of the most serious kinds of events?"
+    reference: "Yes. A patient fall that leads to a fracture is on the hospital's list of sentinel events."
+    expected:
+      - document_id: utmc-patient-safety-event
+        section_path: "(C) Definitions"
+        contains: "Fall resulting in any of the following"
+  - id: h07
+    style: everyday
+    question: "We are sending a patient to a rehab hospital. Can the rehab team do its check before admission just by phoning us?"
+    reference: "It can be done by phone, but our hospital's medical records for the patient should generally be sent to the rehabilitation facility and reviewed as well."
+    expected:
+      - document_id: cms-mcm-ch01
+        section_path: "110 - Inpatient Rehabilitation Facility (IRF) Services > 110.1 - Documentation Requirements > 110.1.1 - Required Preadmission Screening"
+        contains: "conducted entirely by telephone"
+  - id: h08
+    style: everyday
+    question: "The vaccine fridge got too warm overnight. Can we still give those shots?"
+    reference: "Not unless public health authorities or the manufacturer confirm that the vaccines are still safe and effective."
+    expected:
+      - document_id: cdc-vaccine-storage-html
+        section_path: "Vaccine Storage and Handling > Key Updates"
+        contains: "Do not use vaccines stored outside"
+  - id: h09
+    style: everyday
+    question: "How could one of our nurses catch hepatitis B at work?"
+    reference: "Through contact with infected blood or other body fluids, by a needle or other break through the skin, on mucous membranes or on damaged skin. Blood carries the most virus."
+    expected:
+      - document_id: cdc-hepb-hcp
+        section_path: "Clinical Overview of Hepatitis B > How it spreads > Primary modes of transmission"
+        contains: "transmitted by percutaneous, mucosal"
+  - id: h10
+    style: everyday
+    question: "A patient told us out loud that it is fine to update his wife, but nothing is signed. Can we talk to her about his care?"
+    reference: "Yes. Spoken or informal permission from the patient is enough to share information with a family member who is involved in the patient's care."
+    expected:
+      - document_id: sfdph-authorization
+        section_path: "E. Compound Authorizations:"
+        contains: "oral approval"
+      - document_id: hhs-privacy-summary
+        section_path: "Summary of the HIPAA Privacy Rule > Permitted Uses and Disclosures"
+        contains: "informal permission to disclose"

@@ -1,4 +1,6 @@
-# Questions on the 42 documents added to the corpus in week 3 (Task 4). Thirteen questions:
+# Questions on the 42 documents added to the corpus in week 3 (Task 4). Thirteen # `contains` (added 2026-12-22) is a phrase from the passage that states the answer, given when
+# the section is split into several passages. Before that any passage of the section counted.
+questions:
 # ten answerable ones and three unanswerable ones, written without running any search.
 # The answerable passages were picked from a fixed md5-ordered list of chunks of those documents
 # (chunks of at least 300 characters, ordered by md5(chunk id || 'week3')). The list was walked from
@@ -15,8 +17,10 @@ questions:
     expected:
       - document_id: cms-som-app-v
         section_path: "42 CFR 489.24, special responsibilities of Medicare hospitals in emergency cases. Under"
+        contains: "A hospital (recipient) that suspects"
       - document_id: cms-som-app-v
         section_path: "42 CFR §489.20(l), (m), (q), and (r) are subject to civil monetary penalties or"
+        contains: "promptly when it suspects it may have received"
   - id: g02
     style: same-words
     question: "What does Medicare pay for the telehealth originating site facility fee, and does the patient owe coinsurance on it?"
@@ -24,6 +28,7 @@ questions:
     expected:
       - document_id: cms-mln-telehealth
         section_path: "Telehealth & Remote Monitoring (MLN901705)"
+        contains: "80% of the lesser of the actual charge"
   - id: g03
     style: everyday
     question: "A patient's urine drug screen came back with something we did not expect. How should the clinician bring it up with them?"
@@ -31,6 +36,7 @@ questions:
     expected:
       - document_id: cdc-opioid-pdf
         section_path: "50 MMWR / November 4, 2022 / Vol. 71 / No. 3"
+        contains: "in a nonjudgmental manner"
   - id: g04
     style: same-words
     question: "How can our billing staff test that our electronic Medicare claims meet HIPAA standards before we send them?"
@@ -38,8 +44,10 @@ questions:
     expected:
       - document_id: mln-cms1500
         section_path: "ASETT"
+        contains: "the Test Transaction Tool checks"
       - document_id: mln-cms1450
         section_path: "ASETT"
+        contains: "the Test Transaction Tool checks"
   - id: g05
     style: same-words
     question: "When a hospital outpatient gets therapeutic services that need direct supervision, does the supervising physician have to be in the room?"
@@ -47,6 +55,7 @@ questions:
     expected:
       - document_id: cms-bpm-ch06
         section_path: "42 CFR §415.120 and §415.130, respectively of the Code of Federal > 20.5 - Outpatient Therapeutic Services > 20.5.2 - Coverage of Outpatient Therapeutic Services Incident to a"
+        contains: "within any other physical boundary as long as"
       - document_id: cms-bpm-ch06
         section_path: "42 CFR §415.120 and §415.130, respectively of the Code of Federal > 20.5 - Outpatient Therapeutic Services > 20.5.3 - Coverage of Outpatient Therapeutic Services Incident to a"
   - id: g06
@@ -56,6 +65,7 @@ questions:
     expected:
       - document_id: utmc-patient-safety-event
         section_path: "(D) Safety Event Procedures"
+        contains: "immediately notifies the House Supervisor"
   - id: g07
     style: everyday
     question: "I got married and changed my name, address and phone number. What do I have to tell HR, and how long do I have to bring in the paperwork?"
@@ -63,6 +73,7 @@ questions:
     expected:
       - document_id: umc-lv-hr-manual
         section_path: "Human Resources Policies & Procedures Manual (March 2019)"
+        contains: "within thirty (30) days of the event"
   - id: g08
     style: everyday
     question: "A coworker asks me about a patient they are not treating. Can I tell them anything without the patient's signed permission?"
@@ -70,6 +81,7 @@ questions:
     expected:
       - document_id: umc-lv-compliance
         section_path: "UMC COMPLIANCE"
+        contains: "without written authorization from the patient"
   - id: g09
     style: everyday
     question: "Can the registration desk ask an emergency patient about their insurance before the doctor has seen them?"
@@ -77,6 +89,10 @@ questions:
     expected:
       - document_id: cms-som-app-v
         section_path: "42 CFR 489.24 continue to apply, even when a hospital is operating under an EMTALA > §489.24(d) Necessary Stabilizing Treatment for Emergency Medical"
+        contains: "including asking whether an individual is insured"
+      - document_id: cms-som-app-v
+        section_path: "42 CFR 489.24 continue to apply, even when a hospital is operating under an EMTALA > §489.24(d) Necessary Stabilizing Treatment for Emergency Medical"
+        contains: "may include asking whether an individual is insured"
   - id: g10
     style: same-words
     question: "Does a patient have the right to ask for a chaperone during an exam, and does the hospital have to say yes?"
@@ -84,6 +100,7 @@ questions:
     expected:
       - document_id: utmc-privacy-encounters
         section_path: "Protecting the Privacy of Patients During Medical Encounters (Policy 3364-100-01-22)"
+        contains: "Patients are free to request a chaperone"
   - id: g11
     style: unanswerable
     question: "Do we have to let a patient bring a service animal into the exam room, and what are we allowed to ask the handler?"

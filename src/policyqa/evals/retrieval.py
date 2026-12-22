@@ -8,7 +8,8 @@ Usage:
     uv run python -m policyqa.evals.retrieval --runs 5 --out evals/runs/bakeoff.json
 
 For every answerable question the mode retrieves k passages; the rank is the position of the
-first one whose (document, section) is a labelled answer, or "-" if none is in the top k.
+first one a label points at (document, section and, if given, a phrase in the text), or "-" if
+none is in the top k.
 Rewrites are made once per question and shared by every mode, so the modes are compared on
 the same words. Mode times leave out the rewrite call, which is timed on its own. With --runs N
 the whole measurement repeats with fresh rewrites, which shows how much the rewrite wording
@@ -29,7 +30,12 @@ from policyqa.access import EVAL_ROLE, ROLE_AUDIENCES
 from policyqa.config import get_settings
 from policyqa.db import connect
 from policyqa.evals.cost import dollars
-from policyqa.evals.questions import Expected, LabelledQuestion, load_questions
+from policyqa.evals.questions import (
+    Expected,
+    LabelledQuestion,
+    load_questions,
+    matching_chunk_ids,
+)
 from policyqa.ingest.embed import get_embedder
 from policyqa.llm import get_client
 from policyqa.logs import configure_logging
@@ -38,7 +44,8 @@ from policyqa.retrieval.retrieve import MODES, RetrievalDeps, Rewriter, retrieve
 from policyqa.retrieval.rewrite import claude_rewriter
 from policyqa.retrieval.search import Passage
 
-K = 8
+# As many passages as the model is sent (CONTEXT_PASSAGES), so a hit means the model saw it.
+K = 12
 # Given a function to report token counts, builds a rewriter. A parameter so tests can fake it.
 RewriterFactory = Callable[[Callable[[int, int], None]], Rewriter]
 
@@ -54,9 +61,8 @@ class ModeResult:
 
 def hit_rank(passages: Sequence[Passage], expected: Sequence[Expected]) -> int | None:
     """1-based position of the first passage that is a labelled answer, else None."""
-    wanted = {(label.document_id, label.section_path) for label in expected}
     for rank, p in enumerate(passages, start=1):
-        if (p.document_id, p.section_path) in wanted:
+        if any(label.matches(p.document_id, p.section_path, p.text) for label in expected):
             return rank
     return None
 
@@ -118,14 +124,7 @@ def count_matching_chunks(conn: psycopg.Connection, expected: Sequence[Expected]
     """How many stored chunks carry any of these labels. A label on a wide section covers
     many chunks, which makes a hit there easier to get; the reader needs that to judge it.
     """
-    total = 0
-    for label in expected:
-        row = conn.execute(
-            "select count(*) from chunks where document_id = %s and section_path = %s",
-            (label.document_id, label.section_path),
-        ).fetchone()
-        total += row[0] if row else 0
-    return total
+    return sum(len(matching_chunk_ids(conn, label)) for label in expected)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -201,12 +200,12 @@ def run_once(
 
 
 def summarise(runs: list[dict]) -> tuple[dict, dict]:
-    """Per mode: hit@8 of every run with min, median and max; per question: runs that found it."""
+    """Per mode: hit@12 of every run with min, median and max; per question: runs that found it."""
     summary: dict[str, dict] = {}
     for mode in runs[0]["modes"]:
-        scores = [run["modes"][mode]["hit_at_8"] for run in runs]
+        scores = [run["modes"][mode]["hit_at_12"] for run in runs]
         summary[mode] = {
-            "hit_at_8": scores,
+            "hit_at_12": scores,
             "min": min(scores),
             "median": statistics.median(scores),
             "max": max(scores),
@@ -235,7 +234,7 @@ def build_report(
         "modes": {
             r.mode: {
                 "hit_at_3": hits_at(r, 3),
-                "hit_at_8": hits_at(r, 8),
+                "hit_at_12": hits_at(r, 12),
                 "out_of": len(r.ranks),
                 "median_seconds": statistics.median(r.seconds.values()) if r.seconds else 0.0,
             }
@@ -259,10 +258,10 @@ def print_report(report: dict) -> None:
     modes = list(report["modes"])
     role = f"   role: {report['role']}" if "role" in report else ""
     print(f"set: {report['set']}   k: {report['k']}{role}")
-    print(f"{'mode':<24}{'hit@3':>7}{'hit@8':>7}{'of':>5}{'median s':>10}")
+    print(f"{'mode':<24}{'hit@3':>7}{'hit@12':>7}{'of':>5}{'median s':>10}")
     for mode, row in report["modes"].items():
         print(
-            f"{mode:<24}{row['hit_at_3']:>7}{row['hit_at_8']:>7}{row['out_of']:>5}"
+            f"{mode:<24}{row['hit_at_3']:>7}{row['hit_at_12']:>7}{row['out_of']:>5}"
             f"{row['median_seconds']:>10.3f}"
         )
     print()
@@ -279,10 +278,10 @@ def print_report(report: dict) -> None:
 
 def print_summary(summary: dict, found: dict, runs: int) -> None:
     """The repeat-run tables: the spread of each mode, then which questions are unstable."""
-    print(f"\nhit@8 per run, {runs} runs")
-    print(f"{'mode':<24}{'hit@8 per run':<26}{'min':>5}{'median':>8}{'max':>5}")
+    print(f"\nhit@12 per run, {runs} runs")
+    print(f"{'mode':<24}{'hit@12 per run':<26}{'min':>5}{'median':>8}{'max':>5}")
     for mode, row in summary.items():
-        per_run = " ".join(str(n) for n in row["hit_at_8"])
+        per_run = " ".join(str(n) for n in row["hit_at_12"])
         print(f"{mode:<24}{per_run:<26}{row['min']:>5}{row['median']:>8}{row['max']:>5}")
     print(f"\nruns (of {runs}) that found each question")
     print(f"{'question':<10}" + "  ".join(f"{m:<22}" for m in summary))

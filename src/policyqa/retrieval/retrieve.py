@@ -30,6 +30,10 @@ MODES = (
 )
 # How many results each search contributes before fusion and re-ranking narrow them down.
 CANDIDATES = 50
+# The fusion constant when a rewrite is searched too. The right passage is often near the top for
+# only one wording (staff words or policy words); with the usual 60 it lost to passages that were
+# middling for both. Numbers, and why the rewrite is not weighted: docs/week-5-notes.md.
+REWRITE_FUSION_C = 10
 
 Rewriter = Callable[[str], str]
 
@@ -79,7 +83,12 @@ def retrieve(
         lists.append(search(conn, deps.embedder, query, candidates, audiences))
         if "hybrid" in stages:
             lists.append(keyword_search(conn, query, candidates, audiences))
-    ordered = lists[0] if len(lists) == 1 else rrf(lists, candidates)
+    if len(lists) == 1:
+        ordered = lists[0]
+    elif "rewrite" in stages:
+        ordered = rrf(lists, candidates, REWRITE_FUSION_C)
+    else:
+        ordered = rrf(lists, candidates)
 
     if deps.reranker is not None and "rerank" in stages:
         ordered = _rerank(deps.reranker, question, ordered)

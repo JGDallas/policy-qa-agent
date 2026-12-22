@@ -23,8 +23,18 @@ STYLES = ("everyday", "same-words", "unanswerable")
 
 @dataclass(frozen=True)
 class Expected:
+    """The passage that answers a question: its document, its section and, when the section is
+    split into several passages, a phrase only the answering one contains.
+    """
+
     document_id: str
     section_path: str
+    contains: str = ""
+
+    def matches(self, document_id: str, section_path: str, text: str) -> bool:
+        """Line breaks and repeated spaces in the passage do not matter to the phrase."""
+        same_section = (document_id, section_path) == (self.document_id, self.section_path)
+        return same_section and self.contains in " ".join(text.split())
 
 
 @dataclass(frozen=True)
@@ -43,11 +53,11 @@ class LabelledQuestion:
 
 
 def parse_label(qid: str, entry: dict) -> Expected:
-    """One expected label. Both fields are required, so a typo fails here, not as a KeyError."""
+    """One expected label. A missing document or section fails here, not as a KeyError."""
     for field in ("document_id", "section_path"):
         if not entry.get(field):
             raise ValueError(f"question {qid}: an expected label needs '{field}'")
-    return Expected(entry["document_id"], entry["section_path"])
+    return Expected(entry["document_id"], entry["section_path"], entry.get("contains") or "")
 
 
 def parse_question(item: dict) -> LabelledQuestion:
@@ -86,6 +96,19 @@ def load_questions(path: Path) -> list[LabelledQuestion]:
     return questions
 
 
+def matching_chunk_ids(conn: psycopg.Connection, label: Expected) -> list[int]:
+    """The stored chunks this label points at."""
+    rows = conn.execute(
+        "select id, text from chunks where document_id = %s and section_path = %s order by id",
+        (label.document_id, label.section_path),
+    ).fetchall()
+    return [
+        chunk_id
+        for chunk_id, text in rows
+        if label.matches(label.document_id, label.section_path, text)
+    ]
+
+
 def check_labels(conn: psycopg.Connection, questions: list[LabelledQuestion]) -> list[str]:
     """One message per label that no stored chunk matches. A mistyped label would
     otherwise count as a retrieval miss and quietly skew the measurement.
@@ -93,13 +116,10 @@ def check_labels(conn: psycopg.Connection, questions: list[LabelledQuestion]) ->
     problems = []
     for q in questions:
         for label in q.expected:
-            found = conn.execute(
-                "select 1 from chunks where document_id = %s and section_path = %s limit 1",
-                (label.document_id, label.section_path),
-            ).fetchone()
-            if found is None:
+            if not matching_chunk_ids(conn, label):
+                phrase = f" containing {label.contains!r}" if label.contains else ""
                 problems.append(
-                    f"{q.id}: no chunk for {label.document_id} / {label.section_path!r}"
+                    f"{q.id}: no chunk for {label.document_id} / {label.section_path!r}{phrase}"
                 )
     return problems
 
