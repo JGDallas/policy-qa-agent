@@ -195,4 +195,6 @@ emergency room physician services)", and section VI.I says the policy applies to
 Physicians". The reference uses only VI.I, the answer only III.D ("usually not"), so the judge
 marked it wrong. Both are incomplete; a good answer reports the conflict. The new step did not
 send III.D: it is the first passage of its section, and the step only adds later ones. The rule set
-before the run was to merge only with no wrong answer, so this needs the owner's decision.
+before the run was to merge only with no wrong answer; the owner decided on 2026-12-22 to merge and to
+correct the reference, which now expects both statements. The table keeps the grade as given. Open:
+the app can report one side of a contradiction inside a single policy.
