@@ -60,3 +60,12 @@ def test_chunks_the_audience_may_not_see_are_not_counted(conn, corpus):
     assert rank(conn, "m-first") == 1
     assert rank(conn, "m-hidden") is None
     assert rank(conn, "m-third", audiences=(LAB, HIDDEN)) == 4
+
+
+def test_a_phrase_picks_the_one_passage_that_holds_it(conn, corpus):
+    def ranked(phrase: str) -> int | None:
+        label = Expected("m-second", "m-second", phrase)
+        return deep_rank(conn, EMBEDDER, TEXT, [label], (LAB,))
+
+    assert ranked("gamma zulu") == 2
+    assert ranked("yankee zulu") is None

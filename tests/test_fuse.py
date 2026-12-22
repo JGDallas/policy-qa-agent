@@ -43,3 +43,16 @@ def test_k_truncates():
 def test_empty_input_gives_nothing():
     assert rrf([], k=3) == []
     assert rrf([[], []], k=3) == []
+
+
+def test_a_smaller_c_lifts_a_strong_hit_in_one_list_over_a_middling_hit_in_both():
+    # Passage 1 is 8th in the second list only; passage 2 is 22nd in one list and 44th in the
+    # other. This is the shape of the eval question s01, which c=60 dropped.
+    first = [passage(100 + i) for i in range(50)]
+    second = [passage(200 + i) for i in range(50)]
+    second[7] = passage(1)
+    first[21] = second[43] = passage(2)
+    usual = ids(rrf([first, second], k=100))
+    assert usual.index(2) < usual.index(1)
+    smaller = ids(rrf([first, second], k=100, c=10))
+    assert smaller.index(1) < smaller.index(2)

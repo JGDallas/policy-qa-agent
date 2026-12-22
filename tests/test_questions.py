@@ -128,3 +128,35 @@ def test_check_labels_names_the_question_whose_label_is_missing(conn):
     problems = check_labels(conn, [present, absent])
     assert len(problems) == 1
     assert "q02" in problems[0]
+
+
+def test_a_label_can_name_the_passage_by_a_phrase_it_contains(tmp_path):
+    text = TWO_QUESTIONS.replace(
+        'section_path: "Rules > Overnight"',
+        'section_path: "Rules > Overnight"\n        contains: "may not stay"',
+    )
+    loaded = load_questions(write(tmp_path, text))
+    assert loaded[0].expected == (Expected("t-visitors", "Rules > Overnight", "may not stay"),)
+
+
+def test_check_labels_reports_a_phrase_no_passage_in_the_section_contains(conn):
+    entry = ManifestEntry("t-visitors", "Visitors", "Test Org", "https://example.org/v", "html")
+    embedder = FakeEmbedder()
+    text = "Visitors may not\nstay overnight."
+    load_document(
+        conn,
+        entry,
+        "sha",
+        datetime(2026, 1, 1, tzinfo=UTC),
+        [Chunk(0, "Overnight", "Overnight", None, text)],
+        embedder.embed_passages([text]),
+    )
+
+    def ask(qid: str, phrase: str) -> LabelledQuestion:
+        return LabelledQuestion(
+            qid, "Q?", (Expected("t-visitors", "Overnight", phrase),), "everyday"
+        )
+
+    assert check_labels(conn, [ask("q01", "may not stay")]) == []  # line breaks do not matter
+    problems = check_labels(conn, [ask("q02", "may always stay")])
+    assert len(problems) == 1 and "q02" in problems[0] and "may always stay" in problems[0]

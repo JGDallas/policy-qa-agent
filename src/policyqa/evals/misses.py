@@ -7,7 +7,7 @@ Usage:
 For each answerable question this prints how many chunks carry the label, the labelled
 chunk's position when EVERY visible chunk is ordered by vector distance (the "deep rank",
 which shows how far outside the candidate lists it sits), and with --rewrite the same for a
-fresh rewrite plus the rank in the top 8 of the configured retrieval mode. --rewrite makes one
+fresh rewrite plus the rank in the top 12 of the configured retrieval mode. --rewrite makes one
 API call per question.
 """
 
@@ -22,7 +22,12 @@ from policyqa.access import EVAL_ROLE, ROLE_AUDIENCES
 from policyqa.config import get_settings
 from policyqa.db import connect
 from policyqa.evals.cost import dollars
-from policyqa.evals.questions import Expected, LabelledQuestion, load_questions
+from policyqa.evals.questions import (
+    Expected,
+    LabelledQuestion,
+    load_questions,
+    matching_chunk_ids,
+)
 from policyqa.evals.retrieval import K, count_matching_chunks, hit_rank, memoised
 from policyqa.ingest.embed import Embedder, get_embedder
 from policyqa.llm import get_client
@@ -37,14 +42,12 @@ DEEP_RANK_SQL = """
     select min(ranked.position)
     from (
         select row_number() over (order by c.embedding <=> %s, c.id) as position,
-               c.document_id, c.section_path
+               c.id
         from chunks c
         join documents d on d.id = c.document_id
         where d.audience = any(%s)
     ) ranked
-    where (ranked.document_id, ranked.section_path) in (
-        select * from unnest(%s::text[], %s::text[])
-    )
+    where ranked.id = any(%s)
 """
 
 
@@ -61,9 +64,8 @@ def deep_rank(
     near miss (rank 9) or a far one (rank 400). None when no chunk carries a label.
     """
     vector = Vector(embedder.embed_query(text))
-    documents = [label.document_id for label in expected]
-    sections = [label.section_path for label in expected]
-    row = conn.execute(DEEP_RANK_SQL, (vector, list(audiences), documents, sections)).fetchone()
+    wanted = [chunk_id for label in expected for chunk_id in matching_chunk_ids(conn, label)]
+    row = conn.execute(DEEP_RANK_SQL, (vector, list(audiences), wanted)).fetchone()
     return row[0] if row else None
 
 
@@ -148,7 +150,7 @@ def main(argv: list[str] | None = None) -> int:
     reranker = get_reranker() if "rerank" in settings.retrieval_mode.split("+") else None
     deps = RetrievalDeps(get_embedder(), reranker, rewriter)
     print(f"role: {args.role}")
-    print_row(["id", "chunks", "deep(q)", "deep(rw)", f"top8 {settings.retrieval_mode}"])
+    print_row(["id", "chunks", "deep(q)", "deep(rw)", f"top{K} {settings.retrieval_mode}"])
     with connect() as conn:
         for q in chosen:
             print_row(explain(conn, deps, q, rewriter, ROLE_AUDIENCES[args.role]))

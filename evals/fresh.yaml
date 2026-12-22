@@ -3,6 +3,8 @@
 # Twenty answerable questions and five unanswerable ones, written without running any search.
 # Passages were picked from a fixed md5-ordered list (see the week 2 plan, Task 1), so the
 # questions do not favour what retrieval already finds. Labels are (document, section) pairs.
+# `contains` (added 2026-12-22) is a phrase from the passage that states the answer, given when
+# the section is split into several passages. Before that any passage of the section counted.
 questions:
   - id: f01
     style: everyday
@@ -11,6 +13,7 @@ questions:
     expected:
       - document_id: natividad-communication
         section_path: "A. DETERMINATION OF LEP STATUS"
+        contains: "How well do you speak English?"
   - id: f02
     style: everyday
     question: "Can our rural clinic enrol a patient in the monthly program where a nurse manages their long-term conditions by phone if we have not seen them in the office recently?"
@@ -25,8 +28,13 @@ questions:
     expected:
       - document_id: ucd-charity-care
         section_path: "IX. PATIENT BILLING AND COLLECTION PRACTICES"
+        contains: "will impose wage garnishments or liens"
       - document_id: uci-charity-care
         section_path: "PRACTICES"
+        contains: "imposing wage garnishments or liens on primary"
+      - document_id: uci-charity-care
+        section_path: "PRACTICES"
+        contains: "Not place liens on primary residences"
   - id: f04
     style: same-words
     question: "Does the clinician have to wear a facemask when giving an epidural or spinal injection?"
@@ -34,6 +42,7 @@ questions:
     expected:
       - document_id: cdc-outpatient-guide
         section_path: "OUTPATIENT SETTINGS"
+        contains: "Wear a facemask (e.g., surgical mask) when placing"
   - id: f05
     style: everyday
     question: "Our rural clinic sends patients who need to be admitted to the nearby hospital. Do we need a formal contract with that hospital, or is an informal understanding enough?"
@@ -41,6 +50,7 @@ questions:
     expected:
       - document_id: cms-som-app-g
         section_path: "§ 491.9 Provision of services. > § 491.9(d) Services provided through agreements or arrangements."
+        contains: "If the agreements are not in writing"
   - id: f06
     style: same-words
     question: "When our health center gives a flu shot, can we bill the vaccine on its own without a full visit, and does the patient owe coinsurance?"
@@ -48,6 +58,7 @@ questions:
     expected:
       - document_id: cms-cpm-ch09
         section_path: "60 - Billing Requirements for RHCs and FQHCs > 60.2 - Billing for FQHC Claims Paid under the PPS"
+        contains: "Coinsurance does not apply to these vaccines"
   - id: f07
     style: everyday
     question: "We are sending a patient's alcohol treatment records to another provider. Do we have to attach any warning about passing the information on?"
@@ -55,6 +66,10 @@ questions:
     expected:
       - document_id: utoledo-release-info
         section_path: "(C) Procedure"
+        contains: "The federal rules prohibit you from making any further disclosure"
+      - document_id: utoledo-release-info
+        section_path: "(C) Procedure"
+        contains: "disclosure statement must accompany the released information. An authorization"
   - id: f08
     style: everyday
     question: "Our doctor had a Medicare patient sign a notice agreeing to pay before a service Medicare might not cover, and Medicare then denied it. Do we still have to refund the patient?"
@@ -93,6 +108,7 @@ questions:
     expected:
       - document_id: cms-cpm-ch26
         section_path: "99 Other Place of Service > 10.6 - A/B Medicare Administrative Contractor (MAC) (B) Instructions"
+        contains: "for a lab service furnished by an independent lab"
   - id: f13
     style: everyday
     question: "A patient asks for a list of everyone we have shared their records with. Do we have to include what we sent to their insurance company for payment?"
@@ -100,6 +116,7 @@ questions:
     expected:
       - document_id: hhs-privacy-summary
         section_path: "Summary of the HIPAA Privacy Rule > Notice and Other Individual Rights"
+        contains: "does not require accounting for disclosures"
   - id: f14
     style: same-words
     question: "How often should clinic staff be trained on hand hygiene and on choosing protective equipment?"
@@ -107,6 +124,7 @@ questions:
     expected:
       - document_id: cdc-outpatient-guide
         section_path: "IV. Surveillance and Disease Reporting"
+        contains: "HCP who use PPE receive training"
   - id: f15
     style: everyday
     question: "A patient turns down the care we recommended and will not change their mind. Do we have to keep treating them?"
@@ -121,6 +139,7 @@ questions:
     expected:
       - document_id: cms-pim-ch04
         section_path: "42 CFR §§ 422.504(i)(2)(i) stipulates the requirement for plan sponsors and their > 4.9 - Referrals > 4.9.1 – Immediate Advisements to the OIG/OI"
+        contains: "return the overpayments within 60 days"
   - id: f17
     style: everyday
     question: "What protective gear should I put on when caring for a patient if blood or body fluids might get on my clothes or skin?"
@@ -128,6 +147,7 @@ questions:
     expected:
       - document_id: cdc-standard-precautions-table
         section_path: "Appendix A: Table 4. Recommendations for Application of Standard Precautions for the Care of All Patients in All Healthcare Settings > Table 4"
+        contains: "Mask, eye protection (goggles), face shield"
   - id: f18
     style: everyday
     question: "Our outside billing service had a laptop with patient files stolen. Who has to tell the patients and the government?"
@@ -144,6 +164,7 @@ questions:
     expected:
       - document_id: ucd-charity-care
         section_path: "VI. ELIGIBILITY PROCEDURES"
+        contains: "departments and UC Davis Health Physicians"
       # Added in week 3 (judge check): UCI Health's policy states the same for its own physicians.
       - document_id: uci-charity-care
         section_path: "II. SETTING"
@@ -158,6 +179,7 @@ questions:
       # answer reports both.
       - document_id: utmc-hand-hygiene
         section_path: "(D) Procedure"
+        contains: "Always use this method after caring"
   - id: f21
     style: unanswerable
     question: "How often do clinical staff have to renew their CPR certification?"
