@@ -203,3 +203,12 @@ def test_keyword_search_for_an_audience_with_no_documents_is_empty(conn, lab_doc
 def test_an_empty_keyword_query_raises(conn, query):
     with pytest.raises(ValueError):
         keyword_search(conn, query)
+
+
+def test_no_approximate_vector_index_so_the_best_match_is_never_lost(conn):
+    # An approximate (hnsw, ivfflat) index lost the top passage for 6 of 68 eval questions.
+    rows = conn.execute(
+        "select indexname from pg_indexes where tablename = 'chunks'"
+        " and indexdef ~* 'using (hnsw|ivfflat)'"
+    ).fetchall()
+    assert rows == []

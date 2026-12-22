@@ -23,6 +23,3 @@ create table if not exists chunks (
     embedding     vector(384),               -- width must match EMBEDDING_DIM
     unique (document_id, ordinal)
 );
-
-create index if not exists chunks_embedding_idx
-    on chunks using hnsw (embedding vector_cosine_ops);

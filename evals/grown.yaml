@@ -16,10 +16,10 @@ questions:
     reference: "Yes. A hospital that suspects it received an improperly transferred patient must report it promptly, to CMS or to the survey agency of the state, within 72 hours of the event. Failing to report can put the hospital's provider agreement at risk of termination."
     expected:
       - document_id: cms-som-app-v
-        section_path: "42 CFR 489.24, special responsibilities of Medicare hospitals in emergency cases. Under"
+        section_path: "§489.20(m)"
         contains: "A hospital (recipient) that suspects"
       - document_id: cms-som-app-v
-        section_path: "42 CFR §489.20(l), (m), (q), and (r) are subject to civil monetary penalties or"
+        section_path: "State Operations Manual Appendix V - Interpretive Guidelines - Responsibilities of Medicare Participating Hospitals in Emergency Cases"
         contains: "promptly when it suspects it may have received"
   - id: g02
     style: same-words
@@ -54,10 +54,10 @@ questions:
     reference: "No. The supervising physician or non-physician practitioner has to be on hand right away to give assistance and direction for the whole procedure, but need not be in the room or inside some other kind of boundary. If that person is tied up in a different procedure that cannot be interrupted, they are not immediately available."
     expected:
       - document_id: cms-bpm-ch06
-        section_path: "42 CFR §415.120 and §415.130, respectively of the Code of Federal > 20.5 - Outpatient Therapeutic Services > 20.5.2 - Coverage of Outpatient Therapeutic Services Incident to a"
+        section_path: "20 - Outpatient Hospital Services > 20.5 - Outpatient Therapeutic Services > 20.5.2 - Coverage of Outpatient Therapeutic Services Incident to a"
         contains: "within any other physical boundary as long as"
       - document_id: cms-bpm-ch06
-        section_path: "42 CFR §415.120 and §415.130, respectively of the Code of Federal > 20.5 - Outpatient Therapeutic Services > 20.5.3 - Coverage of Outpatient Therapeutic Services Incident to a"
+        section_path: "20 - Outpatient Hospital Services > 20.5 - Outpatient Therapeutic Services > 20.5.3 - Coverage of Outpatient Therapeutic Services Incident to a"
   - id: g06
     style: everyday
     question: "A manager hears that a patient may have been seriously harmed by a mistake in their care. What do they have to do right away, and who does it go to next?"
@@ -88,10 +88,10 @@ questions:
     reference: "Yes, reasonable registration questions, including whether the person is insured and with whom, are allowed as long as they do not delay screening or treatment. Staff should not hold up care by asking about ability to pay, or while verifying the answers."
     expected:
       - document_id: cms-som-app-v
-        section_path: "42 CFR 489.24 continue to apply, even when a hospital is operating under an EMTALA > §489.24(d) Necessary Stabilizing Treatment for Emergency Medical"
+        section_path: "§489.24(d) Necessary Stabilizing Treatment for Emergency Medical"
         contains: "including asking whether an individual is insured"
       - document_id: cms-som-app-v
-        section_path: "42 CFR 489.24 continue to apply, even when a hospital is operating under an EMTALA > §489.24(d) Necessary Stabilizing Treatment for Emergency Medical"
+        section_path: "§489.24(d) Necessary Stabilizing Treatment for Emergency Medical"
         contains: "may include asking whether an individual is insured"
   - id: g10
     style: same-words

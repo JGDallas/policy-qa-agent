@@ -59,3 +59,60 @@ cannot show whether that is real. `holdout` and `confirm` answers were not grade
 the passage was not sent. Only the rewrite finds it, and each rewrite differs. Over 12 rewrites (4
 saved, 8 new) the passage is sent for 10, against 2 before the change; it misses when the rewrite
 ranks it 5th. The retrieval table above uses one rewrite per question, so it hides this.
+
+# Heading repair and exact search
+
+2026-12-22, branch `fix-heading-detection`. No API calls; the saved rewrites were reused.
+
+## Cause and change
+
+PDF lines break anywhere, so a wrapped sentence can start with a number: "42 CFR §§ 422.504(i)(2)(i)
+stipulates...", "411.404. Under these regulations...". These were read as headings, which cut the
+passage in two and filed everything after it under a sentence. Now text:
+
+- a line that starts with a legal citation (CFR, FR, U.S.C.);
+- a dotted section number followed by a full stop, when the line is over 60 characters;
+- a numbered line with one sentence ending and another starting inside it.
+
+That exposed a second fault in `cms-som-app-v`: its contents list was kept, so 100 passages would
+have been filed under the last entry, "Recipient Hospital Responsibilities". A run of five or more
+section lines at the front is now dropped as contents, and "§489.20(l)" and "§489.24(a) - Title" are
+read as headings. 13 of 72 documents changed; 4,103 passages became 4,100. Labels for f11, f16, g01,
+g05 and g09 were moved to the new section names; the labelled text is the same.
+
+## The approximate index lost results after the reload
+
+After reloading, search through the hnsw index differed from an exact search on 57 of 68 questions
+and lost f05's best match. Rebuilding the index did not fix it: the best match was still lost for 6
+of 68 (role `manager`, 50 results). Before the reload the labelled passages had the same ranks either
+way. Why it changed is not established. Exact search takes about 9 ms on 4,100 passages, so
+migration `004` drops the index (ECS tech debt 322).
+
+## Result, retrieval only
+
+Exact search on both sides, passage among the 12 sent:
+
+| Set | Before | After |
+| --- | --- | --- |
+| `fresh`, `seen`, `grown`, first rewrite | 34 of 38 | 35 of 38 |
+| `holdout`, first rewrite | 10 of 10 | 10 of 10 |
+| `confirm`, first rewrite | 9 of 10 | 9 of 10 |
+| All saved rewrites | 94 of 107 | 97 of 107 |
+
+f11 is the only question that changed: rank 1 on all four rewrites, from 42, missing, 12 and 34. The
+rules were written with f11 in view, so this shows no harm, not a general gain. Still missed: s01,
+f04, g08, k10.
+
+The five questions with moved labels were then graded once (2026-12-22, commit `4015440`, $0.30):
+f16, g01, g05 and g09 are correct and supported, and f11 is still refused. Before the fix the same
+four were correct, with f16 judged unsupported; one run cannot say whether that is a gain. The
+other 43 questions were not graded again.
+
+f11 is now refused with its labelled passage in front of the model, and the refusal looks right. The
+question asks about "a Medicare Advantage plan's fraud investigator"; the passage covers only the
+I-MEDIC, a CMS contractor, and says nothing on the plan's own investigators. The question should be
+reworded or dropped. It is left as it was here, so the scores before and after compare.
+
+Not fixed: page headers in `cdc-opioid-pdf` ("50 MMWR / November 4, 2022") and table rows in
+`cms-cpm-ch26` still read as headings. Ingest compares document text only, so a change that affects
+heading levels but not text would not reload a document.
