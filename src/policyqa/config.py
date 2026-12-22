@@ -32,6 +32,8 @@ class Settings(BaseSettings):
     retrieval_mode: str = "vector+rewrite"
     # How many passages are handed to the model as context for an answer.
     context_passages: int = 12
+    # Also hand over the next passage of the section each of those comes from.
+    follow_passages: bool = True
     # Unset is fine: the Anthropic SDK then looks for credentials itself.
     anthropic_api_key: SecretStr | None = None
     answer_model: str = "claude-opus-5-6"

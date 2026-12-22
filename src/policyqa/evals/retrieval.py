@@ -9,7 +9,8 @@ Usage:
 
 For every answerable question the mode retrieves k passages; the rank is the position of the
 first one a label points at (document, section and, if given, a phrase in the text), or "-" if
-none is in the top k.
+none is sent. The model also gets the next passage of each section found (FOLLOW_PASSAGES); those
+come after the top k, so a rank above k means only that step found it. "sent" counts both.
 Rewrites are made once per question and shared by every mode, so the modes are compared on
 the same words. Mode times leave out the rewrite call, which is timed on its own. With --runs N
 the whole measurement repeats with fresh rewrites, which shows how much the rewrite wording
@@ -44,7 +45,7 @@ from policyqa.retrieval.retrieve import MODES, RetrievalDeps, Rewriter, retrieve
 from policyqa.retrieval.rewrite import claude_rewriter
 from policyqa.retrieval.search import Passage
 
-# As many passages as the model is sent (CONTEXT_PASSAGES), so a hit means the model saw it.
+# As many ranked passages as the model is sent (CONTEXT_PASSAGES).
 K = 12
 # Given a function to report token counts, builds a rewriter. A parameter so tests can fake it.
 RewriterFactory = Callable[[Callable[[int, int], None]], Rewriter]
@@ -52,7 +53,7 @@ RewriterFactory = Callable[[Callable[[int, int], None]], Rewriter]
 
 @dataclass(frozen=True)
 class ModeResult:
-    """One mode's outcome, keyed by question id. A rank of None means not found in the top k."""
+    """One mode's outcome, keyed by question id. A rank of None means not sent."""
 
     mode: str
     ranks: dict[str, int | None]
@@ -99,6 +100,7 @@ def evaluate(
             k=k,
             audiences=audiences,
             candidates=candidates or get_settings().retrieval_candidates,
+            follow=get_settings().follow_passages,
         )
         seconds[q.id] = time.perf_counter() - start
         ranks[q.id] = hit_rank(passages, q.expected)
@@ -235,6 +237,7 @@ def build_report(
             r.mode: {
                 "hit_at_3": hits_at(r, 3),
                 "hit_at_12": hits_at(r, 12),
+                "sent": sum(rank is not None for rank in r.ranks.values()),
                 "out_of": len(r.ranks),
                 "median_seconds": statistics.median(r.seconds.values()) if r.seconds else 0.0,
             }
@@ -258,10 +261,10 @@ def print_report(report: dict) -> None:
     modes = list(report["modes"])
     role = f"   role: {report['role']}" if "role" in report else ""
     print(f"set: {report['set']}   k: {report['k']}{role}")
-    print(f"{'mode':<24}{'hit@3':>7}{'hit@12':>7}{'of':>5}{'median s':>10}")
+    print(f"{'mode':<24}{'hit@3':>7}{'hit@12':>7}{'sent':>6}{'of':>5}{'median s':>10}")
     for mode, row in report["modes"].items():
         print(
-            f"{mode:<24}{row['hit_at_3']:>7}{row['hit_at_12']:>7}{row['out_of']:>5}"
+            f"{mode:<24}{row['hit_at_3']:>7}{row['hit_at_12']:>7}{row['sent']:>6}{row['out_of']:>5}"
             f"{row['median_seconds']:>10.3f}"
         )
     print()

@@ -246,6 +246,9 @@ f11 was then reworded (graded once: correct), and f04 and g08 got labels for oth
 the answer. That makes 56 of 58, a label correction rather than better search. Still missed: s01, k10.
 After pulling, run `make migrate` and `make ingest`.
 
+Then the next passage of the same section was sent along with each of the 12 (`FOLLOW_PASSAGES`):
+58 of 58 on the same questions, for about 42% more text. Answers have not been graded with it.
+
 ## Scores
 
 The table below was measured with `claude-opus-5-5` writing the answers. The answer model is now

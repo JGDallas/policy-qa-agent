@@ -75,7 +75,7 @@ class FakeClient:
 def fake_retrieve(passages):
     calls: list[dict] = []
 
-    def retrieve(conn, deps, question, mode, k, audiences, candidates):
+    def retrieve(conn, deps, question, mode, k, audiences, candidates, follow):
         calls.append(
             {
                 "question": question,
@@ -83,6 +83,7 @@ def fake_retrieve(passages):
                 "k": k,
                 "audiences": audiences,
                 "candidates": candidates,
+                "follow": follow,
             }
         )
         return list(passages)
@@ -203,6 +204,7 @@ def test_answer_question_sends_one_request_with_the_configured_settings(monkeypa
             "k": settings.context_passages,
             "audiences": ("all", "staff"),
             "candidates": settings.retrieval_candidates,
+            "follow": True,
         }
     ]
     assert len(client.calls) == 1

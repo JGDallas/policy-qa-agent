@@ -156,6 +156,21 @@ def test_evaluate_ranks_answerable_questions_and_skips_unanswerable(conn, corpus
     assert all(s >= 0 for s in result.seconds.values())
 
 
+def test_evaluate_finds_an_answer_in_the_next_passage_of_the_section(conn, corpus):
+    entry = ManifestEntry(
+        "ev-split", "Title", "Test Org", "https://example.org/s", "html", audience=LAB
+    )
+    texts = ["Breach letters go to every patient.", "They are due within sixty days."]
+    chunks = [Chunk(i, "Notice", "Notice", 1, text) for i, text in enumerate(texts)]
+    load_document(conn, entry, "sha", NOW, chunks, EMBEDDER.embed_passages(texts))
+    asked = LabelledQuestion(
+        "q5", "breach letters", (Expected("ev-split", "Notice", "sixty days"),), "everyday"
+    )
+    result = evaluate(conn, RetrievalDeps(EMBEDDER), [asked], "vector", k=1, audiences=[LAB])
+    assert result.ranks == {"q5": 2}  # past k, so it was sent only as the next passage
+    assert hits_at(result, 1) == 0
+
+
 def test_evaluate_calls_a_memoised_rewriter_once_per_question_across_modes(conn, corpus):
     calls: list[str] = []
 
@@ -259,6 +274,7 @@ def test_main_with_out_prints_tables_and_no_json(cli, tmp_path, capsys):
     report = json.loads(out.read_text())
     assert len(report["runs"]) == 1
     assert report["runs"][0]["modes"]["vector"]["out_of"] == 2
+    assert report["runs"][0]["modes"]["vector"]["sent"] == 1
     assert report["rewrite"]["calls"] == 0
 
 

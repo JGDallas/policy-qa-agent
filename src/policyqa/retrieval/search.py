@@ -57,6 +57,19 @@ KEYWORD_SQL = """
     limit %s
 """
 
+# The passage right after each given one, if it is in the same document and section. Results keep
+# the order of the given ids; a passage already in the list is not returned again.
+FOLLOWING_SQL = """
+    select c.id, d.id, d.title, d.publisher, d.source_url, c.section_path, c.page, c.text
+    from chunks before
+    join chunks c on c.document_id = before.document_id
+                 and c.ordinal = before.ordinal + 1
+                 and c.section_path = before.section_path
+    join documents d on d.id = c.document_id
+    where before.id = any(%s) and c.id <> all(%s) and d.audience = any(%s)
+    order by array_position(%s::bigint[], before.id)
+"""
+
 
 @dataclass(frozen=True)
 class Passage:
@@ -108,6 +121,20 @@ def keyword_search(
         raise ValueError("the question is empty")
     rows = conn.execute(KEYWORD_SQL, (query, list(audiences), k)).fetchall()
     return [_passage(row[:-1], score=row[-1]) for row in rows]
+
+
+def following(
+    conn: psycopg.Connection, passages: Sequence[Passage], audiences: Sequence[str] = ("all",)
+) -> list[Passage]:
+    """The next passage of the same section for each given one, leaving out those already given.
+
+    A long section is stored as several passages, and a rule is often stated in the first and
+    finished in the second ("notify the patient", then "within 60 days"). Score is 0: these are
+    here for their position, not for matching the question.
+    """
+    ids = [p.chunk_id for p in passages]
+    rows = conn.execute(FOLLOWING_SQL, (ids, ids, list(audiences), ids)).fetchall()
+    return [_passage(row, score=0.0) for row in rows]
 
 
 def _passage(row: Sequence, score: float) -> Passage:

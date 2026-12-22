@@ -1,0 +1,91 @@
+# Ten questions for the "next passage of the same section" step (FOLLOW_PASSAGES), written
+# 2026-12-22 before any search was run on them. Every answering passage has another passage of the
+# same section before it, so this set shows whether the step helps where it can; it says nothing
+# about how often staff questions are like that.
+# Passages come from a fixed list: chunks of at least 300 characters that follow another chunk of
+# their section, ordered by md5(chunk id || 'week5-follow'). The list was walked from the top and a
+# passage was taken only if it states a rule clinic staff could ask about, at most 2 per document,
+# skipping one that an existing set already asks (f20). Chunk ids change when a document is
+# reloaded, so the order cannot be rebuilt after that.
+# References were written by a model from the passage; no person audited them.
+questions:
+  - id: n01
+    style: everyday
+    question: "We're a rural health clinic. How many emergency drills do we have to run each year?"
+    reference: "One testing exercise a year. In one year it is a full-scale community exercise if available, or an individual facility-based functional exercise; in the opposite years the clinic chooses the type, such as another full-scale or facility exercise or a mock disaster drill."
+    expected:
+      - document_id: cms-som-app-z
+        section_path: "§ 482.78 Condition of participation: Emergency preparedness for transplant > §460.84(b)(10) Requirement:"
+        contains: "only conduct one testing exercise on an annual basis"
+  - id: n02
+    style: everyday
+    question: "What should we tell an older patient who is going home with pain pills?"
+    reference: "Teach them to avoid habits that raise the risk, such as saving unused medication. A caregiver can help manage the medicine if the patient has memory or thinking problems, and older adults need extra caution and closer monitoring, including for falls and constipation."
+    expected:
+      - document_id: cdc-opioid-pdf
+        section_path: "46 MMWR / November 4, 2022 / Vol. 71 / No. 3"
+        contains: "saving unused medications"
+  - id: n03
+    style: everyday
+    question: "An employee brought in a doctor's note after an injury. What does the note have to say?"
+    reference: "It must clearly show the work status as full duty or modified duty and list the specific physical restrictions or limitations. A copy goes to Human Resources right away."
+    expected:
+      - document_id: umc-lv-hr-manual
+        section_path: "11 Payroll and Salary Reduction Policy for Non-Union Exempt Employees"
+        contains: "work status as full duty or modified duty"
+  - id: n04
+    style: same-words
+    question: "In March 2025 a patient came to our rural health clinic only for a hepatitis B vaccine. Do we bill a visit?"
+    reference: "No. From January 1 through June 30, 2025, the hepatitis B vaccine and its administration were paid through the cost report, and no visit is billed for them."
+    expected:
+      - document_id: cms-cpm-ch09
+        section_path: "70 - General Billing Requirements for Preventive Services > 70.3 - Preventive Vaccines"
+        contains: "Effective January 1, 2025 through June 30, 2025, payment for the hepatitis B vaccine"
+  - id: n05
+    style: everyday
+    question: "A patient is in our hospital's own ambulance but still miles from the building. Do the emergency screening rules already apply?"
+    reference: "Yes. An ambulance the hospital owns and operates counts as hospital property even when it is not on the campus, so the patient is treated as having come to the emergency department."
+    expected:
+      - document_id: cms-som-app-v
+        section_path: "§489.24(a) - Applicability of Provisions of this Section"
+        contains: "even if the ambulance is not on the hospital campus"
+  - id: n06
+    style: everyday
+    question: "An inpatient has to go to another building for a procedure. Can they go over by themselves?"
+    reference: "No. A Medical Center employee must go with them both ways, and they must be walking or in a wheelchair and suitably covered for warmth and dignity, unless an exception is approved."
+    expected:
+      - document_id: ucsf-medstaff-rules
+        section_path: "C. Transfers:"
+        contains: "accompanied both ways by a Medical Center employee"
+  - id: n07
+    style: same-words
+    question: "Which screening tools can a clinician use to check a patient on opioids for drug or alcohol problems?"
+    reference: "Validated tools such as the Drug Abuse Screening Test (DAST), the Tobacco, Alcohol, Prescription medication, and other Substance use Tool (TAPS), and the three-question version of the Alcohol Use Disorders Identification Test."
+    expected:
+      - document_id: cdc-opioid-pdf
+        section_path: "42 MMWR / November 4, 2022 / Vol. 71 / No. 3"
+        contains: "Drug Abuse Screening Test"
+  - id: n08
+    style: everyday
+    question: "A hospice patient wants to be admitted to a hospital the hospice has no contract with. Who has to give them the notice that they may have to pay?"
+    reference: "The hospice is responsible for the Advance Beneficiary Notice, but it may have the hospital deliver it."
+    expected:
+      - document_id: cms-cpm-ch30
+        section_path: "50 - Advance Beneficiary Notice of Non-coverage (ABN) > 50.17 – ABN Special Considerations"
+        contains: "a hospital that is not under contract with the hospice"
+  - id: n09
+    style: everyday
+    question: "We phoned a patient's representative to say their Medicare coverage is ending. Which date counts as the day they got the notice?"
+    reference: "The day the provider gives the representative the information, whether by telephone or in writing. The notice must be annotated the day of the call."
+    expected:
+      - document_id: cms-cpm-ch30
+        section_path: "260 - Expedited Determinations of Provider Service Terminations > 260.3 - Notice of Medicare Non-Coverage > 260.3.8 – NOMNC Delivery to Representatives"
+        contains: "is considered the receipt date of the NOMNC"
+  - id: n10
+    style: everyday
+    question: "Our health system has one shared emergency plan. Does each location still need its own risk assessment?"
+    reference: "Yes. The shared program must include a documented community-based risk assessment and an individual facility-based risk assessment for each separately certified facility, using an all-hazards approach."
+    expected:
+      - document_id: cms-som-app-z
+        section_path: "§ 482.78 Condition of participation: Emergency preparedness for transplant > §482.15(e) Condition for Participation:"
+        contains: "risk assessment for each separately certified facility"

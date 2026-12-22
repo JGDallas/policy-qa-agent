@@ -147,3 +147,26 @@ rewrites, before the label changes:
 It gains s01 (three of four rewrites) and k10 (all three) and loses none, for about 42% more text per
 question. Ten variants were tried and the gain rests on two questions, so it needs new questions and
 a graded run before it ships.
+
+# Sending the next passage of the section
+
+2026-12-22, branch `send-following-passage`. Retrieval only; no answers graded yet.
+
+For each of the 12 passages sent, the next passage of the same section is now sent too
+(`FOLLOW_PASSAGES`, on by default). Extras go after the 12, skip any already there, stay inside the
+document and section, and pass the same role check. `eval-retrieval` has a new `sent` column;
+`hit@12` still counts the ranked passages only.
+
+| Saved rewrites, corrected labels | Off | On |
+| --- | --- | --- |
+| First rewrite of each question | 56 of 58 | 58 of 58 |
+| All rewrites | 99 of 107 | 105 of 107 (s01 and h10 once each) |
+| Characters sent per question | 13,210 | 18,779 |
+| Passages sent per question | 12 | 17.1 |
+
+Nothing found before is lost. The step was built because of s01 and k10, so those two are no
+surprise. `evals/follow.yaml` has ten questions written before any search was run on them, all of
+the kind this step can help. With the staff wording alone, 7 are found without the step and 8 with
+it (n01). They have not been run with a rewrite, which is how the app searches.
+
+To settle before merging: whether answers stay as accurate and as well supported with 42% more text.

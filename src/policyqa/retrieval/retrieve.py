@@ -18,7 +18,7 @@ import psycopg
 
 from policyqa.ingest.embed import Embedder
 from policyqa.retrieval.fuse import rrf
-from policyqa.retrieval.search import Passage, keyword_search, search
+from policyqa.retrieval.search import Passage, following, keyword_search, search
 
 MODES = (
     "vector",
@@ -61,10 +61,13 @@ def retrieve(
     k: int = 8,
     audiences: Sequence[str] = ("all",),
     candidates: int = CANDIDATES,
+    follow: bool = False,
 ) -> list[Passage]:
     """Return the k best passages for the question using the stages the mode names.
 
     `candidates` is how many results each search contributes before fusion narrows them.
+    `follow` adds, after the k best, the next passage of the section each of them comes from, so
+    up to 2k come back.
     """
     if mode not in MODES:
         raise ValueError(f"unknown retrieval mode {mode!r}; choose one of {', '.join(MODES)}")
@@ -92,7 +95,8 @@ def retrieve(
 
     if deps.reranker is not None and "rerank" in stages:
         ordered = _rerank(deps.reranker, question, ordered)
-    return ordered[:k]
+    best = ordered[:k]
+    return best + following(conn, best, audiences) if follow else best
 
 
 def _rerank(reranker: Reranker, question: str, candidates: list[Passage]) -> list[Passage]:
