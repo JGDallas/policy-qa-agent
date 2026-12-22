@@ -29,7 +29,7 @@ To ask questions you also need an Anthropic API key in `.env` (`ANTHROPIC_API_KE
 
 ```
 make serve                      # chat page and API on http://127.0.0.1:8000
-make ask q="Can a family member stay after visiting hours?"   # add ARGS=--json for one JSON line
+make ask q="Can a family member stay after visiting hours?"   # question, rewrite, answer; ARGS=--json for one JSON line
 make eval                       # graded eval of the answers on every evals/*.yaml, one run
 make eval RUNS=3                # three runs; ARGS="--set evals/seen.yaml --limit 5" for a trial
 make eval-misses SET=evals/seen.yaml ARGS="--id s01 --rewrite"   # where a labelled chunk ranks

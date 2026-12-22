@@ -32,8 +32,8 @@ test-repeat:  ## run the whole suite N times and stop at the first failure (make
 		uv run pytest -q -x > .test-repeat.log 2>&1 || { cat .test-repeat.log; echo "failed on run $$i of $(N)"; rm -f .test-repeat.log; exit 1; }; \
 	done; rm -f .test-repeat.log; echo "$(N) runs, all passed"
 
-ask:       ## make ask q="..." (add ARGS=--json for one JSON line)
-	uv run python -m policyqa.answer "$(q)" $(ARGS)
+ask:       ## make ask q="..." prints the question, its rewrite, then the answer (add ARGS=--json for one JSON line)
+	uv run python -m policyqa.answer "$(q)" --show-queries $(ARGS)
 
 serve:     ## chat page and API on http://127.0.0.1:8000, reloading on code changes
 	uv run uvicorn policyqa.api:create_app --factory --reload --port 8000
