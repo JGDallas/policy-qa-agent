@@ -116,3 +116,34 @@ reworded or dropped. It is left as it was here, so the scores before and after c
 Not fixed: page headers in `cdc-opioid-pdf` ("50 MMWR / November 4, 2022") and table rows in
 `cms-cpm-ch26` still read as headings. Ingest compares document text only, so a change that affects
 heading levels but not text would not reload a document.
+
+# The remaining misses
+
+2026-12-22, branch `eval-misses`, 4,100 chunks, exact search. Saved rewrites reused; one paid check
+($0.07). No change to the app.
+
+| Question | Finding |
+| --- | --- |
+| f04 | Label too narrow. The first passage sent, from CDC's injection safety page, states the rule. The answer was already graded correct. Two labels added. |
+| g08 | Label too narrow. UCSF's policy covers the point, and the answer that cited it was graded correct. Label added. |
+| f11 | Faulty question, see above. Reworded to ask about the contractor; graded once, correct and supported. |
+| s01 | Real miss. The section is split in two; the first half is sent, the second holds the 60 days. |
+| k10 | Real miss, same cause: the passage just before the answer is sent first. |
+
+With the new labels the passage is sent for 56 of 58 questions on the first rewrite (99 of 107 over
+all saved rewrites). The rise from 54 is a correction to the labels, not better search. The two labels
+were added after seeing what was sent, so they lean towards what search already finds.
+
+**Possible fix, not built:** also send the next passage of the same section. Simulated on all saved
+rewrites, before the label changes:
+
+| Sent | First rewrite | All rewrites | Characters sent |
+| --- | --- | --- | --- |
+| 12 passages (now) | 54 of 58 | 97 of 107 | 13,208 |
+| 18 passages | 55 of 58 | 101 of 107 | 19,840 |
+| 12, plus the next of each | 56 of 58 | 103 of 107 | 18,788 |
+| 8, plus the next of each | 54 of 58 | 97 of 107 | 13,065 |
+
+It gains s01 (three of four rewrites) and k10 (all three) and loses none, for about 42% more text per
+question. Ten variants were tried and the gain rests on two questions, so it needs new questions and
+a graded run before it ships.

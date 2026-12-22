@@ -43,6 +43,13 @@ questions:
       - document_id: cdc-outpatient-guide
         section_path: "OUTPATIENT SETTINGS"
         contains: "Wear a facemask (e.g., surgical mask) when placing"
+      # Added in week 5: CDC's injection safety page states the same rule in two sections.
+      - document_id: cdc-injection-safety-faq
+        section_path: "Preventing Unsafe Injection Practices > Special considerations"
+        contains: "Always use facemasks when injecting material"
+      - document_id: cdc-injection-safety-faq
+        section_path: "Preventing Unsafe Injection Practices > Recommendations > Basic safe injection practices"
+        contains: "Always use facemasks when injecting material"
   - id: f05
     style: everyday
     question: "Our rural clinic sends patients who need to be admitted to the nearby hospital. Do we need a formal contract with that hospital, or is an informal understanding enough?"
@@ -96,8 +103,10 @@ questions:
         section_path: "120 - Services and Supplies Furnished “Incident to” Physician’s > 120.2 - Incident to Services and Supplies Furnished in the Patient’s"
   - id: f11
     style: everyday
-    question: "A Medicare Advantage plan's fraud investigator asks our practice for a patient's chart. Are we required to hand it over?"
-    reference: "Yes. Providers under a Medicare Advantage plan must give medical records to the fraud contractor on request, and the only case where handing them over is voluntary is an out-of-network provider."
+    # Reworded in week 5. It asked about the plan's own investigator, but the passage covers only the
+    # contractor that investigates for CMS (the I-MEDIC). Earlier f11 results are not comparable.
+    question: "The contractor that investigates Medicare Advantage fraud for Medicare asks our practice for a patient's chart. Are we required to hand it over?"
+    reference: "Yes, if the practice is in the plan's network. Providers under a Medicare Advantage plan must give medical records to the fraud contractor (the I-MEDIC) on request, and it may ask the provider directly once the plan has been told. The only case where handing them over is voluntary is an out-of-network provider."
     expected:
       - document_id: cms-pim-ch04
         section_path: "4.7 – Investigations > 4.7.1 – Conducting Investigations > 4.7.1.3 – Collection of Records from Medicare Advantage Plans"
