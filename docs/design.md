@@ -79,7 +79,7 @@ week has an implementation plan in `docs/superpowers/plans/`.
 
 `documents` holds one row per manifest entry (id, title, publisher, source URL, format,
 audience, sha256, fetched_at). `chunks` holds passages (document, ordinal, section path,
-section title, page, text, embedding). See `migrations/001_init.sql`.
+section title, page, text, embedding). See `migrations/001_init.sql`. No vector index: search is exact (`migrations/004_exact_vector_search.sql`).
 
 ## Plan
 

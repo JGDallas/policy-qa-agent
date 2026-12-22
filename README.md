@@ -236,6 +236,12 @@ unanswerable refused; 32 of 35 judged answers fully supported. That is level wit
 before (33 to 34 correct, 33 to 35 supported), not a measured gain. The table in "Scores" is still
 from before this change.
 
+Two later fixes the same day, checked on retrieval only. Wrapped sentences such as "42 CFR 482 and
+below..." are no longer read as section headings, and search compares every passage exactly instead
+of using an approximate index, which lost the best match for 6 of 68 questions after documents were
+reloaded. The passage is now sent for 54 of 58 questions; f11 is the one gained. After pulling, run
+`make migrate` and `make ingest`.
+
 ## Scores
 
 The table below was measured with `claude-opus-5-5` writing the answers. The answer model is now
