@@ -7,6 +7,7 @@ A block is one paragraph, list item, table row or heading. Headings are marked w
 import re
 from collections import Counter
 from dataclasses import dataclass
+from itertools import groupby
 from pathlib import Path
 from typing import Literal
 
@@ -16,6 +17,8 @@ from pypdf import PdfReader
 MAX_HEADING_CHARS = 120
 MAX_LABEL_CHARS = 40
 MAX_LETTERED_HEADING_CHARS = 60
+# "3.2. Scope" is a heading; "411.404. Under these regulations, there is a presumption..." is not.
+MAX_DOTTED_HEADING_CHARS = 60
 MAX_SECTION_SIGN_CHARS = 100
 # Wrapped table-of-contents lines are short; a longer block is real text, so we keep it.
 MAX_TOC_CONTINUATION_CHARS = 150
@@ -25,18 +28,33 @@ MAX_TOC_PAGE = 8
 MIN_NUMBERED_HEADINGS_FOR_STRUCTURE = 5
 MAX_HEADING_LEVEL = 4
 MIN_PAGES_FOR_FURNITURE_CHECK = 4
+# This many section lines in a row, with no text between them, is a table of contents.
+MIN_SECTION_LINES_FOR_TOC = 5
 
 # "60.1 - Incident To", "3.2 Scope", "3 Scope": number parts of up to three digits (so a year
 # such as "2023 Annual" is not a heading), then a space or a dash, then a capital letter (so a
 # code such as "71X 052X" is not a heading). A lone
 # number followed by a dot ("1. Wash hands") is a list item, so group 2 catches that dot.
 NUMBERED_HEADING = re.compile(r"^(\d{1,3}(?:\.\d{1,3})*)(\.?)(?:\s+|\s*[-\u2013\u2014]\s*)[A-Z]")
+# "42 CFR 482 and below for...", "86 FR 30048)": a legal citation that a PDF line break left at
+# the start of a line. It is the middle of a sentence, never a section number.
+LEGAL_CITATION = re.compile(
+    r"^\d+\s+(?:CFR|C\.\s?F\.\s?R\.|FR|Fed\.|U\.?\s?S\.?\s?C\.?)(?![A-Za-z])"
+)
+# "...December 31, 2026. Specifically, RHCs...": one sentence ends and another starts. Four
+# characters before the stop, so "vs. Diagnostic" and "St. John" in a title do not count.
+SENTENCE_BREAK = re.compile(r"[a-z0-9)]{4}\.\s+[A-Z]")
 # "(A) Policy statement": hospital policies often outline with a capital letter in parentheses.
 # "(a)" and "(1)" are list items, so only capitals count.
 LETTERED_HEADING = re.compile(r"^\([A-Z]\)\s+[A-Z]")
-# "§ 491.5 Location of clinic." or "§ 491.5(a) Basic requirements.": a regulation section line.
-# Group 1 holds any "(a)(3)" suffix; its presence makes the heading one level deeper.
-SECTION_SIGN_HEADING = re.compile(r"^§\s*\d+\.\d+((?:\([a-z0-9]+\))*)\s+[A-Z][^.]*\.?$")
+# "§ 491.5 Location of clinic.", "§ 491.5(a) Basic requirements." or "§489.24(a) - Applicability":
+# a regulation section line. Group 1 holds any "(a)(3)" suffix; its presence makes the heading one
+# level deeper.
+SECTION_SIGN_HEADING = re.compile(
+    r"^§\s*\d+\.\d+((?:\([a-z0-9]+\))*)(?:\s+|\s*[-\u2013\u2014]\s*)[A-Z][^.]*\.?$"
+)
+# "§489.20(l)" alone on a line: a section with no title.
+BARE_SECTION_HEADING = re.compile(r"^§\s*\d+\.\d+(?:\([a-z0-9]+\))+$")
 # A bullet character at the start of a line begins a new paragraph.
 BULLET_START = re.compile(r"^[\u2022\u25cf\u25aa\u25e6\u25a0]")
 # "(Rev. 12832; Issued: 09-12-24; ...)": CMS revision note at the start of a line; not policy text.
@@ -87,6 +105,8 @@ def heading_level(line: str) -> int | None:
     section = SECTION_SIGN_HEADING.match(line)
     if section and len(line) <= MAX_SECTION_SIGN_CHARS:
         return 2 if section.group(1) else 1
+    if BARE_SECTION_HEADING.match(line):
+        return 2
     if line.endswith((".", ";", ",")):
         return None
     return _outline_level(line)
@@ -102,6 +122,8 @@ def _outline_level(line: str) -> int | None:
         first_word = line[numbered.end(1) :].lstrip(". -\u2013\u2014").split(maxsplit=1)[0]
         if any(character.isdigit() for character in first_word):
             return None  # "771 G0010 - PS" is a billing-code row, not a section
+        if _is_wrapped_sentence(line, numbered):
+            return None
         return min(parts, MAX_HEADING_LEVEL)
     if ROMAN_HEADING.match(line) and _mostly_capitalised(line.split(maxsplit=1)[1]):
         return 1
@@ -110,6 +132,22 @@ def _outline_level(line: str) -> int | None:
     if _is_all_caps_title(line) or _is_label(line):
         return 1
     return None
+
+
+def _is_wrapped_sentence(line: str, numbered: re.Match[str]) -> bool:
+    """True if a line that starts with a number is the middle of a sentence, not a heading.
+
+    PDF lines break anywhere, so "...found at 42 CFR" / "411.404. Under these regulations, there
+    is..." leaves a line that looks numbered. Taking it for a heading cuts the passage in two and
+    files everything after it under a sentence.
+    """
+    title = line[numbered.end(1) :].lstrip(". -\u2013\u2014")
+    dotted_reference = "." in numbered.group(1) and bool(numbered.group(2))
+    return bool(
+        LEGAL_CITATION.match(line)
+        or SENTENCE_BREAK.search(title)
+        or (dotted_reference and len(line) > MAX_DOTTED_HEADING_CHARS)
+    )
 
 
 def _is_all_caps_title(line: str) -> bool:
@@ -196,7 +234,7 @@ def blocks_from_pdf_pages(pages: list[str]) -> list[Block]:
                 close_paragraph()
             elif _is_dropped_line(line, furniture):
                 continue
-            elif (level := heading_level(line)) is not None:
+            elif (level := heading_level(line)) is not None and not _ends_a_list(line, paragraph):
                 close_paragraph()
                 blocks.append(Block(line, page_number, level))
             else:
@@ -204,7 +242,12 @@ def blocks_from_pdf_pages(pages: list[str]) -> list[Block]:
                     close_paragraph()
                 paragraph.append(line)
         close_paragraph()
-    return _drop_table_of_contents(_demote_loose_headings(blocks))
+    return _drop_table_of_contents(_drop_section_contents(_demote_loose_headings(blocks)))
+
+
+def _ends_a_list(line: str, paragraph: list[str]) -> bool:
+    """True for a bare "§494.62(a)(4)" that ends a list of citations begun on the line above."""
+    return bool(paragraph and paragraph[-1].endswith(",") and BARE_SECTION_HEADING.match(line))
 
 
 def _demote_loose_headings(blocks: list[Block]) -> list[Block]:
@@ -226,7 +269,27 @@ def _is_strong_heading(block: Block) -> bool:
     """A heading that starts with a section number or a section sign."""
     if block.heading_level is None:
         return False
-    return bool(NUMBERED_HEADING.match(block.text) or SECTION_SIGN_HEADING.match(block.text))
+    return bool(NUMBERED_HEADING.match(block.text)) or _is_section_line(block)
+
+
+def _is_section_line(block: Block) -> bool:
+    """A heading that starts with a section sign, with or without a title."""
+    return block.heading_level is not None and block.text.startswith("§")
+
+
+def _drop_section_contents(blocks: list[Block]) -> list[Block]:
+    """Remove a run of section lines with no text between them near the front of the document.
+
+    It is the table of contents. Kept, its last entry would become the section of everything up
+    to the first real heading, and answers would cite the wrong section.
+    """
+    kept: list[Block] = []
+    for is_section, group in groupby(blocks, key=_is_section_line):
+        run = list(group)
+        at_front = (run[0].page or 0) <= MAX_TOC_PAGE
+        if not (is_section and at_front and len(run) >= MIN_SECTION_LINES_FOR_TOC):
+            kept.extend(run)
+    return kept
 
 
 def _drop_table_of_contents(blocks: list[Block]) -> list[Block]:

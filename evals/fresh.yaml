@@ -100,7 +100,8 @@ questions:
     reference: "Yes. Providers under a Medicare Advantage plan must give medical records to the fraud contractor on request, and the only case where handing them over is voluntary is an out-of-network provider."
     expected:
       - document_id: cms-pim-ch04
-        section_path: "42 CFR §§ 422.504(i)(2)(i) stipulates the requirement for plan sponsors and their"
+        section_path: "4.7 – Investigations > 4.7.1 – Conducting Investigations > 4.7.1.3 – Collection of Records from Medicare Advantage Plans"
+        contains: "is voluntary is when the provider is out-of-network"
   - id: f12
     style: same-words
     question: "When our doctor bills for a lab test that an independent laboratory performed, which place of service goes on the claim?"
@@ -138,7 +139,7 @@ questions:
     reference: "A provider that finds it received payments in error is required by law to return the overpayment within 60 days of discovering it."
     expected:
       - document_id: cms-pim-ch04
-        section_path: "42 CFR §§ 422.504(i)(2)(i) stipulates the requirement for plan sponsors and their > 4.9 - Referrals > 4.9.1 – Immediate Advisements to the OIG/OI"
+        section_path: "4.9 - Referrals > 4.9.1 – Immediate Advisements to the OIG/OI"
         contains: "return the overpayments within 60 days"
   - id: f17
     style: everyday

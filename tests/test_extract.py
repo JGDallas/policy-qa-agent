@@ -157,3 +157,85 @@ def test_pdf_running_header_with_irregular_spacing_is_dropped():
         for n, word in enumerate(["a", "b", "c", "d"], start=1)
     ]
     assert all("Title Here" not in text for text in texts(blocks_from_pdf_pages(pages)))
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "42 CFR §§ 422.504(i)(2)(i) stipulates the requirement for plan sponsors and their",
+        "42 CFR 482 and below for a description of independent lab approval requirements when",
+        "45 C.F.R. §§ 164.502(a), 164.508",
+        "86 FR 30048). After hearing additional CDC presentations on",
+        "65 Fed. Reg. 80865",
+        "411.404. Under these regulations, there is a presumption that the beneficiary knew, or",
+        "491.2. The RHC’s NP and/or PA must meet the Medicare definition of an NP or PA and",
+        "10.5. Identify the setting, using a place of service code, for each item used or service",
+        "19 PHE through December 31, 2026. Specifically, RHCs and FQHCs can bill for RHC",
+    ],
+)
+def test_a_wrapped_sentence_that_starts_with_a_number_is_not_a_heading(line):
+    assert heading_level(line) is None
+
+
+@pytest.mark.parametrize(
+    ("line", "expected"),
+    [
+        ("3.2. Scope of Services", 2),
+        ("5 Free Clinics", 1),
+        ("120.2 - Incident to Services vs. Diagnostic Services", 2),
+        ("99 Other Place of Service", 1),
+    ],
+)
+def test_real_numbered_headings_that_look_like_sentences_are_kept(line, expected):
+    assert heading_level(line) == expected
+
+
+def test_pdf_wrapped_citation_stays_in_its_paragraph_and_section():
+    page = (
+        "4.9 - Referrals\n"
+        "Providers must hand over records, because\n"
+        "42 CFR §§ 422.504(i)(2)(i) stipulates the requirement for plan sponsors and their\n"
+        "associated providers."
+    )
+    assert [(b.text, b.heading_level) for b in blocks_from_pdf_pages([page])] == [
+        ("4.9 - Referrals", 2),
+        (
+            "Providers must hand over records, because 42 CFR §§ 422.504(i)(2)(i) stipulates the "
+            "requirement for plan sponsors and their associated providers.",
+            None,
+        ),
+    ]
+
+
+def test_pdf_bare_and_dashed_section_lines_are_headings():
+    page = (
+        "§489.20(l)\n\nPost a sign.\n\n§489.24(a) - Applicability of Provisions\n\nScreen everyone."
+    )
+    blocks = blocks_from_pdf_pages([page])
+    assert [(b.text, b.heading_level) for b in blocks] == [
+        ("§489.20(l)", 2),
+        ("Post a sign.", None),
+        ("§489.24(a) - Applicability of Provisions", 2),
+        ("Screen everyone.", None),
+    ]
+
+
+def test_pdf_bare_section_number_ending_a_list_of_citations_is_text():
+    page = "This applies to §485.920(a)(4), §491.12(a)(4),\n§494.62(a)(4)\n\nHave a plan."
+    assert [b.heading_level for b in blocks_from_pdf_pages([page])] == [None, None]
+
+
+def test_pdf_run_of_section_lines_at_the_front_is_a_table_of_contents():
+    contents = "\n".join(f"§489.24({letter}) Rule {letter.upper()}" for letter in "abcdef")
+    body = "Surveyors visit the hospital.\n\n§489.24(b) Rule B\nKeep a list."
+    blocks = blocks_from_pdf_pages([contents, body])
+    assert [(b.text, b.heading_level) for b in blocks] == [
+        ("Surveyors visit the hospital.", None),
+        ("§489.24(b) Rule B", 2),
+        ("Keep a list.", None),
+    ]
+
+
+def test_pdf_a_few_adjacent_section_lines_are_kept():
+    page = "§489.24 Special Duties\n§489.24(a) Screening\n§489.24(a)(1) Who\nScreen everyone."
+    assert [b.heading_level for b in blocks_from_pdf_pages([page])] == [1, 2, 2, None]
