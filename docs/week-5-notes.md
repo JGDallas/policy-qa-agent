@@ -37,11 +37,25 @@ four rewrites), f04, f11 (three of four), g08, k10.
 lost h09 on all three, where the staff wording ranks the passage 9th and the rewrite 20th to 31st.
 It had been fitted to the failing questions.
 
-## Result, graded answers: incomplete
+## Result, graded answers
 
-One run, stopped by a $2.70 spending stop; the account's monthly API limit was reached in the same
-run. 39 of 48 questions graded: 30 of 32 answerable correct, 0 wrong, s01 and f11 refused; 7 of 7
-unanswerable refused; 28 of 30 judged answers fully supported (f12 and f16 were not).
-Not graded: g01, g03, g05, **g06**, g08, g09, g11, g12, g13. So it is not yet shown that the g06
-answer improved, only that the right passage now reaches the model. Answer-call cost on the graded
-questions averaged 4.0 cents.
+One run of the 48 `fresh`, `seen` and `grown` questions, in two sittings (39, then 9 after the
+account's monthly API limit was raised). "Before" is the three runs at commit `845300f`.
+
+| Measure | Before (3 runs) | After (1 run) |
+| --- | --- | --- |
+| Answerable correct | 34, 34, 33 of 38 | 35 of 38 |
+| Wrong | 0, 0, 0 | 0 |
+| Partial | 1, 1, 2 | 0 |
+| Answerable refused | 3, 3, 3 | 3 (s01, f11, g06) |
+| Unanswerable refused | 10, 10, 10 of 10 | 10 of 10 |
+| Judged answers fully supported | 35, 33, 34 of 35 | 32 of 35 (not f12, f16, g03) |
+| Answer-call cost per question | 3.1 cents | 3.9 cents |
+
+Level with before, not a measured gain. Support is one answer below the lowest earlier run; one run
+cannot show whether that is real. `holdout` and `confirm` answers were not graded.
+
+**g06 is better but not reliable.** It was refused in this run (partial in all three before) because
+the passage was not sent. Only the rewrite finds it, and each rewrite differs. Over 12 rewrites (4
+saved, 8 new) the passage is sent for 10, against 2 before the change; it misses when the rewrite
+ranks it 5th. The retrieval table above uses one rewrite per question, so it hides this.
