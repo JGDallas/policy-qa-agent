@@ -3,6 +3,7 @@
 Usage:
     make ask q="Can a family member stay after visiting hours?"
     uv run python -m policyqa.answer "Can a family member stay after hours?" --json
+    uv run python -m policyqa.answer "Can a family member stay after hours?" --show-queries
 
     from policyqa.answer import answer_question
     answer = answer_question(conn, deps, get_client(), "Can a family member stay after hours?")
@@ -17,7 +18,7 @@ import argparse
 import json
 import time
 from collections.abc import Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from typing import Any, Literal
 
 import anthropic
@@ -29,7 +30,7 @@ from policyqa.ingest.embed import get_embedder
 from policyqa.llm import get_client
 from policyqa.logs import configure_logging, get_logger
 from policyqa.retrieval.rerank import get_reranker
-from policyqa.retrieval.retrieve import RetrievalDeps, retrieve
+from policyqa.retrieval.retrieve import RetrievalDeps, Rewriter, retrieve
 from policyqa.retrieval.rewrite import claude_rewriter
 from policyqa.retrieval.search import Passage
 
@@ -313,14 +314,44 @@ def build_deps() -> RetrievalDeps:
     return RetrievalDeps(get_embedder(), reranker, rewriter)
 
 
+def _recording(rewriter: Rewriter, seen: list[str]) -> Rewriter:
+    """Wrap a rewriter so every rewrite it returns is also appended to `seen`."""
+
+    def rewrite(question: str) -> str:
+        text = rewriter(question)
+        seen.append(text)
+        return text
+
+    return rewrite
+
+
+def _rewrite_shown(question: str, rewrites: list[str], rewriting: bool) -> str:
+    """The rewrite as text for the operator, or why there is none to show."""
+    if not rewriting:
+        return f"(off: mode {get_settings().retrieval_mode!r} has no rewrite stage)"
+    if not rewrites or rewrites[-1] == question:
+        return "(unchanged: the rewrite failed or returned the question as it was)"
+    return rewrites[-1]
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Answer a question from the policy library.")
     parser.add_argument("question")
     parser.add_argument("--json", action="store_true", help="print the answer as one JSON line")
+    parser.add_argument(
+        "--show-queries",
+        action="store_true",
+        help="also print the question and the rewrite it was searched with",
+    )
     args = parser.parse_args(argv)
     configure_logging(get_settings().log_level)
+    # Printed for the operator who typed the question, never logged: both are staff text.
+    rewrites: list[str] = []
     try:
         deps = build_deps()
+        rewriting = deps.rewriter is not None
+        if deps.rewriter is not None:
+            deps = replace(deps, rewriter=_recording(deps.rewriter, rewrites))
         with connect() as conn:
             answer = answer_question(conn, deps, get_client(), args.question)
     except anthropic.APIError as error:
@@ -329,9 +360,15 @@ def main(argv: list[str] | None = None) -> int:
     except (AnswerError, ValueError) as error:
         print(f"The answer could not be used: {error}")
         return 1
+    rewrite = _rewrite_shown(args.question, rewrites, rewriting)
     if args.json:
-        print(json.dumps(answer_to_dict(answer)))
+        data = answer_to_dict(answer)
+        if args.show_queries:
+            data["queries"] = {"question": args.question, "rewrite": rewrite}
+        print(json.dumps(data))
     else:
+        if args.show_queries:
+            print(f"question: {args.question}\nrewrite:  {rewrite}")
         print_answer(answer)
     return 0
 

@@ -350,6 +350,58 @@ def test_cli_text_shows_status_answer_and_only_the_cited_passages(cli, monkeypat
     assert "Visitor Policy 0" not in out
 
 
+def stub_answer_that_rewrites(monkeypatch):
+    """Like the real pipeline, call the rewriter once so the CLI has a rewrite to show."""
+
+    def fake(conn, deps, client, question, audiences=("all",)):
+        if deps.rewriter is not None:
+            deps.rewriter(question)
+        return ANSWERED
+
+    monkeypatch.setattr(answer_module, "answer_question", fake)
+
+
+def test_cli_show_queries_prints_the_question_and_its_rewrite_first(cli, monkeypatch, capsys):
+    monkeypatch.setattr(answer_module, "claude_rewriter", lambda client, model: lambda q: "formal")
+    stub_answer_that_rewrites(monkeypatch)
+    assert main([QUESTION, "--show-queries"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[:3] == [f"question: {QUESTION}", "rewrite:  formal", "status: answered"]
+
+
+def test_cli_show_queries_says_when_the_rewrite_came_back_unchanged(cli, monkeypatch, capsys):
+    stub_answer_that_rewrites(monkeypatch)  # the fixture's rewriter returns the question
+    assert main([QUESTION, "--show-queries"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[1].startswith("rewrite:  (unchanged")
+    assert lines[1].count(QUESTION) == 0
+
+
+def test_cli_show_queries_says_when_the_mode_has_no_rewrite(cli, monkeypatch, capsys):
+    settings = get_settings().model_copy(update={"retrieval_mode": "vector"})
+    monkeypatch.setattr(answer_module, "get_settings", lambda: settings)
+    stub_answer_that_rewrites(monkeypatch)
+    assert main([QUESTION, "--show-queries"]) == 0
+    assert "rewrite:  (off: mode 'vector' has no rewrite stage)" in capsys.readouterr().out
+
+
+def test_cli_show_queries_adds_them_to_the_json_line(cli, monkeypatch, capsys):
+    monkeypatch.setattr(answer_module, "claude_rewriter", lambda client, model: lambda q: "formal")
+    stub_answer_that_rewrites(monkeypatch)
+    assert main([QUESTION, "--json", "--show-queries"]) == 0
+    out = capsys.readouterr().out.strip().splitlines()
+    assert len(out) == 1
+    assert json.loads(out[0])["queries"] == {"question": QUESTION, "rewrite": "formal"}
+
+
+def test_cli_without_show_queries_prints_neither(cli, monkeypatch, capsys):
+    stub_answer_that_rewrites(monkeypatch)
+    assert main([QUESTION]) == 0
+    out = capsys.readouterr().out
+    assert "question:" not in out
+    assert "rewrite:" not in out
+
+
 @pytest.mark.parametrize(
     "error",
     [
