@@ -101,7 +101,17 @@ Exact search on both sides, passage among the 12 sent:
 
 f11 is the only question that changed: rank 1 on all four rewrites, from 42, missing, 12 and 34. The
 rules were written with f11 in view, so this shows no harm, not a general gain. Still missed: s01,
-f04, g08, k10. Answers were not graded.
+f04, g08, k10.
+
+The five questions with moved labels were then graded once (2026-12-22, commit `4015440`, $0.30):
+f16, g01, g05 and g09 are correct and supported, and f11 is still refused. Before the fix the same
+four were correct, with f16 judged unsupported; one run cannot say whether that is a gain. The
+other 43 questions were not graded again.
+
+f11 is now refused with its labelled passage in front of the model, and the refusal looks right. The
+question asks about "a Medicare Advantage plan's fraud investigator"; the passage covers only the
+I-MEDIC, a CMS contractor, and says nothing on the plan's own investigators. The question should be
+reworded or dropped. It is left as it was here, so the scores before and after compare.
 
 Not fixed: page headers in `cdc-opioid-pdf` ("50 MMWR / November 4, 2022") and table rows in
 `cms-cpm-ch26` still read as headings. Ingest compares document text only, so a change that affects
