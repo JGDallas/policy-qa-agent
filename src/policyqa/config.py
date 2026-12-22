@@ -34,7 +34,7 @@ class Settings(BaseSettings):
     context_passages: int = 8
     # Unset is fine: the Anthropic SDK then looks for credentials itself.
     anthropic_api_key: SecretStr | None = None
-    answer_model: str = "claude-opus-5-5"
+    answer_model: str = "claude-opus-5-6"
     rewrite_model: str = "claude-opus-5-5"
     answer_effort: str = "medium"
     # Cross-encoder that re-reads question and passage together to re-order candidates.
@@ -44,8 +44,9 @@ class Settings(BaseSettings):
     # How many results each search contributes before fusion and re-ranking narrow them down.
     retrieval_candidates: int = 50
     # Dollars per million (input, output) tokens. Anthropic's published prices as read on
-    # 2026-12-20; re-check them before quoting a bill.
+    # 2026-12-20 (claude-opus-5-6: 2026-12-22); re-check them before quoting a bill.
     model_prices: dict[str, tuple[float, float]] = {
+        "claude-opus-5-6": (4.0, 20.0),
         "claude-opus-5-5": (4.0, 20.0),
         "claude-sonnet-5-5": (2.0, 10.0),
         "claude-haiku-5-5": (0.10, 0.50),

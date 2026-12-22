@@ -227,6 +227,9 @@ every table.
 
 ## Scores
 
+The table below was measured with `claude-opus-5-5` writing the answers. The answer model is now
+`claude-opus-5-6`; see "Answer model change" at the end of this section.
+
 ```
 date: 2026-12-21  commit: 061a68d  corpus: 72 documents, 4103 chunks  runs: 3  models: answer claude-opus-5-5, rewrite claude-opus-5-5, judge claude-opus-5-5
 ```
@@ -258,7 +261,7 @@ make eval RUNS=3
 How to read it:
 
 - **The judge is a model.** Each answer is graded by `claude-opus-5-5`, the same model that
-  writes the answers, against a reference we wrote. On 28 answers saved from week 2 it agreed
+  wrote the answers in this table, against a reference we wrote. On 28 answers saved from week 2 it agreed
   with the hand check on 26 of 28, twice; one of the 28 verdicts changed between two runs on
   identical input. That hand check was made by the agent that built the system, not the owner.
   So these are model-graded scores. They are not an audit by a person.
@@ -275,6 +278,17 @@ How to read it:
 - **Two questions are always refused** (s01 and f11): their labelled passage is not among the
   8 sent. Some grown questions have labels on wide sections, so the "cites the labelled
   section" figure is lenient on those.
+
+**Answer model change** (2026-12-22, commit `845300f`, 72 documents, 3 runs, role `manager`,
+rewrite and judge still `claude-opus-5-5`, $6.88). With `claude-opus-5-6` writing the answers: 101
+of 114 answerable correct (88.6%; runs 34, 34 and 33 of 38), 0 wrong, 4 partial, 9 refused; 30 of
+30 unanswerable refused; 102 of 105 judged answers fully supported. That is level with the table
+above, not a measured gain. Median answer length fell from 1,244 to 864 characters. In all 9
+refusals the labelled passage was not among the 8 sent. g06 was partial in every run. Between
+the two measurements some references were reworded and code outside the answer prompt changed.
+Questions ran in parallel, so times are not comparable. Opus 5.6 needs 30-day data retention at
+Anthropic unless the organisation is exempt; settle that before a clinic uses it, or set
+`ANSWER_MODEL=claude-opus-5-5`.
 
 ## Layout
 

@@ -21,11 +21,14 @@ def test_environment_overrides_defaults(monkeypatch):
 
 def test_week_3_defaults():
     settings = Settings(_env_file=None)
+    assert settings.answer_model == "claude-opus-5-6"
     assert settings.judge_model == "claude-opus-5-5"
     assert settings.retrieval_candidates == 50
     assert settings.model_prices["claude-opus-5-5"] == (4.0, 20.0)
+    assert settings.model_prices["claude-opus-5-6"] == (4.0, 20.0)
     assert set(settings.model_prices) == {
         "claude-opus-5-5",
+        "claude-opus-5-6",
         "claude-sonnet-5-5",
         "claude-haiku-5-5",
     }
