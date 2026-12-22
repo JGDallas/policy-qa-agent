@@ -170,3 +170,29 @@ the kind this step can help. With the staff wording alone, 7 are found without t
 it (n01). They have not been run with a rewrite, which is how the app searches.
 
 To settle before merging: whether answers stay as accurate and as well supported with 42% more text.
+
+## Graded answers
+
+One run at commit `3b2cadf`: the usual 48 questions and the ten in `follow.yaml`, $4.19. "Before" is the
+one run at `7ec3eb5`; since then headings, exact search and the f11 wording changed too, so the
+difference is not from this step alone.
+
+| Measure | Before | With the step | `follow.yaml` |
+| --- | --- | --- | --- |
+| Answerable correct | 35 of 38 | 37 of 38 | 10 of 10 |
+| Refused though answerable | 3 | 0 | 0 |
+| Wrong | 0 | 1 (f19) | 0 |
+| Unanswerable refused | 10 of 10 | 10 of 10 | none in the set |
+| Fully supported | 32 of 35 | 37 of 38 (not g03) | 10 of 10 |
+| Input tokens per answer | 7,628 | 10,597 | 11,556 |
+| Answer-call cost per question | 3.9 cents | 5.3 cents | 5.7 cents |
+
+s01 is answered for the first time; f11 (reworded) and g06 are answered too.
+
+**f19** asks whether free care on the hospital bill also covers the physician's bill. The UC Davis
+policy contradicts itself: section III.D excludes "separately billed physician services (other than
+emergency room physician services)", and section VI.I says the policy applies to "UC Davis Health
+Physicians". The reference uses only VI.I, the answer only III.D ("usually not"), so the judge
+marked it wrong. Both are incomplete; a good answer reports the conflict. The new step did not
+send III.D: it is the first passage of its section, and the step only adds later ones. The rule set
+before the run was to merge only with no wrong answer, so this needs the owner's decision.
