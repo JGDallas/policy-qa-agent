@@ -242,6 +242,8 @@ of using an approximate index, which lost the best match for 6 of 68 questions a
 reloaded. The passage is now sent for 54 of 58 questions; f11 is the one gained. Of the five questions
 whose labels moved, graded once, four are correct and supported. f11 is still refused, which looks
 right: its passage covers a CMS contractor, not the plan's investigator the question asks about.
+f11 was then reworded (graded once: correct), and f04 and g08 got labels for other passages that state
+the answer. That makes 56 of 58, a label correction rather than better search. Still missed: s01, k10.
 After pulling, run `make migrate` and `make ingest`.
 
 ## Scores

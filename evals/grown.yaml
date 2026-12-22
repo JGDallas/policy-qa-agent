@@ -82,6 +82,10 @@ questions:
       - document_id: umc-lv-compliance
         section_path: "UMC COMPLIANCE"
         contains: "without written authorization from the patient"
+      # Added in week 5: UCSF's policy also limits access to treatment, payment and operations.
+      - document_id: ucsf-medstaff-rules
+        section_path: "XII. PATIENT INFORMATION: PRIVACY AND SECURITY"
+        contains: "Providers should not access the medical record for personal reasons"
   - id: g09
     style: everyday
     question: "Can the registration desk ask an emergency patient about their insurance before the doctor has seen them?"
