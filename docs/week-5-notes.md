@@ -147,3 +147,54 @@ rewrites, before the label changes:
 It gains s01 (three of four rewrites) and k10 (all three) and loses none, for about 42% more text per
 question. Ten variants were tried and the gain rests on two questions, so it needs new questions and
 a graded run before it ships.
+
+# Sending the next passage of the section
+
+2026-12-22, branch `send-following-passage`. Retrieval only; no answers graded yet.
+
+For each of the 12 passages sent, the next passage of the same section is now sent too
+(`FOLLOW_PASSAGES`, on by default). Extras go after the 12, skip any already there, stay inside the
+document and section, and pass the same role check. `eval-retrieval` has a new `sent` column;
+`hit@12` still counts the ranked passages only.
+
+| Saved rewrites, corrected labels | Off | On |
+| --- | --- | --- |
+| First rewrite of each question | 56 of 58 | 58 of 58 |
+| All rewrites | 99 of 107 | 105 of 107 (s01 and h10 once each) |
+| Characters sent per question | 13,210 | 18,779 |
+| Passages sent per question | 12 | 17.1 |
+
+Nothing found before is lost. The step was built because of s01 and k10, so those two are no
+surprise. `evals/follow.yaml` has ten questions written before any search was run on them, all of
+the kind this step can help. With the staff wording alone, 7 are found without the step and 8 with
+it (n01). They have not been run with a rewrite, which is how the app searches.
+
+To settle before merging: whether answers stay as accurate and as well supported with 42% more text.
+
+## Graded answers
+
+One run at commit `3b2cadf`: the usual 48 questions and the ten in `follow.yaml`, $4.19. "Before" is the
+one run at `7ec3eb5`; since then headings, exact search and the f11 wording changed too, so the
+difference is not from this step alone.
+
+| Measure | Before | With the step | `follow.yaml` |
+| --- | --- | --- | --- |
+| Answerable correct | 35 of 38 | 37 of 38 | 10 of 10 |
+| Refused though answerable | 3 | 0 | 0 |
+| Wrong | 0 | 1 (f19) | 0 |
+| Unanswerable refused | 10 of 10 | 10 of 10 | none in the set |
+| Fully supported | 32 of 35 | 37 of 38 (not g03) | 10 of 10 |
+| Input tokens per answer | 7,628 | 10,597 | 11,556 |
+| Answer-call cost per question | 3.9 cents | 5.3 cents | 5.7 cents |
+
+s01 is answered for the first time; f11 (reworded) and g06 are answered too.
+
+**f19** asks whether free care on the hospital bill also covers the physician's bill. The UC Davis
+policy contradicts itself: section III.D excludes "separately billed physician services (other than
+emergency room physician services)", and section VI.I says the policy applies to "UC Davis Health
+Physicians". The reference uses only VI.I, the answer only III.D ("usually not"), so the judge
+marked it wrong. Both are incomplete; a good answer reports the conflict. The new step did not
+send III.D: it is the first passage of its section, and the step only adds later ones. The rule set
+before the run was to merge only with no wrong answer; the owner decided on 2026-12-22 to merge and to
+correct the reference, which now expects both statements. The table keeps the grade as given. Open:
+the app can report one side of a contradiction inside a single policy.

@@ -226,6 +226,7 @@ def answer_question(
         settings.context_passages,
         audiences,
         settings.retrieval_candidates,
+        follow=settings.follow_passages,
     )
     if passages:
         message = client.beta.messages.create(

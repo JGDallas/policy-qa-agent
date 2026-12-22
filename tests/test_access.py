@@ -167,6 +167,7 @@ def test_front_desk_never_gets_a_clinical_or_management_passage(conn, three_audi
         k=1000,
         audiences=ROLE_AUDIENCES["front_desk"],
         candidates=1000,
+        follow=True,
     )
 
     ids = {p.document_id for p in found}

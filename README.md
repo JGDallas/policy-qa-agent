@@ -246,6 +246,11 @@ f11 was then reworded (graded once: correct), and f04 and g08 got labels for oth
 the answer. That makes 56 of 58, a label correction rather than better search. Still missed: s01, k10.
 After pulling, run `make migrate` and `make ingest`.
 
+Then the next passage of the same section was sent along with each of the 12 (`FOLLOW_PASSAGES`):
+58 of 58 on the same questions, for about 42% more text. One graded run (commit `3b2cadf`, $4.19): 37 of
+38 answerable correct, 1 wrong (f19), 0 refused; 10 of 10 unanswerable refused; 37 of 38 fully supported;
+and 10 of 10 on ten new questions. In f19 one policy contradicts itself and the answer gave one side.
+
 ## Scores
 
 The table below was measured with `claude-opus-5-5` writing the answers. The answer model is now

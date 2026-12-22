@@ -155,3 +155,79 @@ def test_every_documented_mode_is_accepted(conn, corpus):
     deps = RetrievalDeps(EMBEDDER, reranker=FakeReranker("Alpha"), rewriter=lambda q: q)
     for mode in MODES:
         assert run(conn, mode, "clean hands", deps)
+
+
+# ---- follow: the next passage of the same section ----
+
+
+@pytest.fixture
+def split_section(conn):
+    """One document: a section in three passages, then another section."""
+    entry = ManifestEntry(
+        "r-split", "Title", "Test Org", "https://example.org/r-split", "html", audience=LAB
+    )
+    texts = [
+        ("Notice", "Breach letters go to every patient."),
+        ("Notice", "They are due within sixty days."),
+        ("Notice", "Keep a copy for six years."),
+        ("Penalties", "Fines depend on the harm."),
+    ]
+    chunks = [Chunk(i, path, path, 1, text) for i, (path, text) in enumerate(texts)]
+    load_document(conn, entry, "sha", NOW, chunks, EMBEDDER.embed_passages([t for _, t in texts]))
+
+
+def texts_of(passages) -> list[str]:
+    return [p.text for p in passages]
+
+
+def test_follow_adds_the_next_passage_of_the_section(conn, split_section):
+    found = run(conn, "vector", "breach letters", k=1, follow=True)
+    assert texts_of(found) == [
+        "Breach letters go to every patient.",
+        "They are due within sixty days.",
+    ]
+
+
+def test_without_follow_only_the_ranked_passages_come_back(conn, split_section):
+    assert len(run(conn, "vector", "breach letters", k=1)) == 1
+
+
+def test_follow_stops_at_the_end_of_the_section(conn, split_section):
+    found = run(conn, "vector", "keep copy six years", k=1, follow=True)
+    assert texts_of(found) == ["Keep a copy for six years."]
+
+
+def test_follow_never_crosses_into_another_document(conn, corpus):
+    load(conn, "r-other", "Alpha", "Unrelated words entirely.")
+    found = run(conn, "vector", "alcohol rub clean hands", k=1, follow=True)
+    assert doc_ids(found) == ["r-alpha"]
+
+
+def test_follow_keeps_the_ranked_order_and_repeats_nothing(conn, split_section):
+    ranked = run(conn, "vector", "breach letters sixty days", k=2)
+    assert set(texts_of(ranked)) == {
+        "Breach letters go to every patient.",
+        "They are due within sixty days.",
+    }
+    found = run(conn, "vector", "breach letters sixty days", k=2, follow=True)
+    assert found[:2] == ranked
+    assert texts_of(found[2:]) == ["Keep a copy for six years."]
+
+
+def test_follow_adds_in_the_order_of_the_passages_they_follow(conn, split_section):
+    load_two = [("Hours", "Zebra clinic opens early."), ("Hours", "It shuts at noon.")]
+    entry = ManifestEntry(
+        "r-hours", "Title", "Test Org", "https://example.org/r-hours", "html", audience=LAB
+    )
+    chunks = [Chunk(i, path, path, 1, text) for i, (path, text) in enumerate(load_two)]
+    load_document(
+        conn, entry, "sha", NOW, chunks, EMBEDDER.embed_passages([t for _, t in load_two])
+    )
+    # The later-loaded document ranks first, so chunk ids and rank order disagree.
+    found = run(conn, "vector", "zebra clinic opens early breach", k=2, follow=True)
+    assert texts_of(found) == [
+        "Zebra clinic opens early.",
+        "Breach letters go to every patient.",
+        "It shuts at noon.",
+        "They are due within sixty days.",
+    ]

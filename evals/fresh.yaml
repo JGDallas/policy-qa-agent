@@ -170,11 +170,17 @@ questions:
   - id: f19
     style: everyday
     question: "A patient was approved for free care on the hospital bill. Does that also cover the bill from the physician who treated them there?"
-    reference: "Yes, under both hospitals' policies in the library. UC Davis Health's policy applies to its hospital departments and to UC Davis Health Physicians, and doctors who give necessary or emergency care at the hospital come under it. UCI Health's policy covers hospital-based professional fees."
+    # Corrected in week 5: the reference used only section VI of the UC Davis policy, which section
+    # III contradicts. Earlier f19 grades were made against the old reference.
+    reference: "It depends on the hospital. UCI Health's policy covers hospital-based professional fees and its own providers' services. UC Davis Health's policy contradicts itself: one section says it does not apply to separately billed physician services other than emergency room physicians, another says it applies to UC Davis Health Physicians and to doctors who give necessary or emergency care at the hospital. A complete answer reports both UC Davis statements; giving only one of them as that hospital's rule is partial."
     expected:
       - document_id: ucd-charity-care
         section_path: "VI. ELIGIBILITY PROCEDURES"
         contains: "departments and UC Davis Health Physicians"
+      # Added in week 5: the opposite statement in the same policy.
+      - document_id: ucd-charity-care
+        section_path: "III. POLICY"
+        contains: "separately billed physician services"
       # Added in week 3 (judge check): UCI Health's policy states the same for its own physicians.
       - document_id: uci-charity-care
         section_path: "II. SETTING"

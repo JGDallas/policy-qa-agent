@@ -7,7 +7,8 @@ Usage:
 For each answerable question this prints how many chunks carry the label, the labelled
 chunk's position when EVERY visible chunk is ordered by vector distance (the "deep rank",
 which shows how far outside the candidate lists it sits), and with --rewrite the same for a
-fresh rewrite plus the rank in the top 12 of the configured retrieval mode. --rewrite makes one
+fresh rewrite plus the rank among the passages sent (above 12: sent only as the next passage of a
+section that was found). --rewrite makes one
 API call per question.
 """
 
@@ -111,6 +112,7 @@ def explain(
         K,
         audiences,
         settings.retrieval_candidates,
+        follow=settings.follow_passages,
     )
     return [*row, show(hit_rank(top, q.expected))]
 
@@ -150,7 +152,7 @@ def main(argv: list[str] | None = None) -> int:
     reranker = get_reranker() if "rerank" in settings.retrieval_mode.split("+") else None
     deps = RetrievalDeps(get_embedder(), reranker, rewriter)
     print(f"role: {args.role}")
-    print_row(["id", "chunks", "deep(q)", "deep(rw)", f"top{K} {settings.retrieval_mode}"])
+    print_row(["id", "chunks", "deep(q)", "deep(rw)", f"sent {settings.retrieval_mode}"])
     with connect() as conn:
         for q in chosen:
             print_row(explain(conn, deps, q, rewriter, ROLE_AUDIENCES[args.role]))
