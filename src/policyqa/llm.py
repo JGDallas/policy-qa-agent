@@ -11,6 +11,9 @@ import anthropic
 
 from policyqa.config import get_settings
 
+# The SDK waits ten minutes for a reply. Most take ten seconds, the longest of 872 took 19.
+CALL_SECONDS = 60
+
 # What the SDK raises, as a TypeError, when a call is made with no API key or other credentials.
 # Matching the sentence keeps unrelated TypeErrors (real bugs) from being reported as a key problem.
 MISSING_CREDENTIALS_TEXT = "Could not resolve authentication method"
@@ -21,7 +24,9 @@ def _class_names(error: type[Exception]) -> set[str]:
 
 
 # What the audit log calls a question the model service did not answer (it keeps class names).
-MODEL_SERVICE_ERRORS = sorted(_class_names(anthropic.APIError))
+MODEL_SERVICE_ERRORS = sorted(
+    _class_names(anthropic.APIError) | _class_names(anthropic.CredentialsError)
+)
 
 
 @lru_cache
@@ -31,5 +36,5 @@ def get_client() -> anthropic.Anthropic:
     """
     key = get_settings().anthropic_api_key
     if key is not None and key.get_secret_value().strip():
-        return anthropic.Anthropic(api_key=key.get_secret_value().strip())
-    return anthropic.Anthropic()
+        return anthropic.Anthropic(api_key=key.get_secret_value().strip(), timeout=CALL_SECONDS)
+    return anthropic.Anthropic(timeout=CALL_SECONDS)

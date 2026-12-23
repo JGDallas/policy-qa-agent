@@ -1,12 +1,17 @@
 import asyncio
 import json
+import threading
+import time
 from collections.abc import AsyncIterator, Iterator
 from contextlib import contextmanager, nullcontext
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 from uuid import uuid4
 
 import anthropic
+import anyio
+import httpx
 import psycopg
 import pytest
 import yaml
@@ -19,6 +24,7 @@ from policyqa.api import (
     AUDIT_FAILED,
     MAX_BODY_BYTES,
     MAX_QUESTION_CHARS,
+    QUESTION_THREADS,
     DatabaseJournal,
     _real_answerer,
     create_app,
@@ -26,8 +32,9 @@ from policyqa.api import (
 )
 from policyqa.audit import AuditEntry, entry_for_answer
 from policyqa.config import Settings, get_settings
-from policyqa.db import connect
-from policyqa.limits import Limits, TooManyQuestions
+from policyqa.db import SERVICE_STATEMENT_SECONDS, connect
+from policyqa.limits import STUCK_SECONDS, Limits, TooManyQuestions
+from policyqa.llm import MODEL_SERVICE_ERRORS
 from policyqa.retrieval.search import Passage
 
 ANSWER_SERVICE_DOWN = {"detail": "The answer service is unavailable. Try again shortly."}
@@ -392,7 +399,7 @@ def test_the_real_answerer_searches_only_the_users_audiences(
 
     monkeypatch.setattr("policyqa.api.build_deps", lambda: None)
     monkeypatch.setattr("policyqa.api.get_client", lambda: None)
-    monkeypatch.setattr("policyqa.api.connect", lambda seconds: nullcontext(None))
+    monkeypatch.setattr("policyqa.api.connect", lambda *_, **__: nullcontext(None))
     monkeypatch.setattr("policyqa.api.answer_question", fake_answer)
 
     _real_answerer()("may a visitor stay?", User("amira", "clinical"))
@@ -415,14 +422,17 @@ def test_the_real_answerer_searches_only_the_users_audiences(
     ],
     ids=lambda e: type(e).__name__,
 )
-def test_model_service_failure_is_503_without_traceback(error: Exception) -> None:
-    client, _ = client_for(error)
+def test_model_service_failure_is_503_and_recorded_as_one_that_does_not_count(error) -> None:
+    journal = FakeJournal()
 
-    response = client.post("/api/ask", json={"question": "may a visitor stay?"})
+    response = audited_client(error, journal).post(
+        "/api/ask", json={"question": "may a visitor stay?"}
+    )
 
     assert response.status_code == 503
     assert response.json() == ANSWER_SERVICE_DOWN
     assert "Traceback" not in response.text
+    assert [entry.error in MODEL_SERVICE_ERRORS for entry in journal.entries] == [True]
 
 
 def test_database_failure_is_503_without_traceback() -> None:
@@ -850,7 +860,78 @@ def test_the_real_journal_commits_the_row_and_then_its_outcome(conn: psycopg.Con
             cleanup.execute("delete from audit_log where user_id = %s", (user.id,))
 
 
-def test_the_process_check_does_not_wait_for_questions_being_answered() -> None:
-    """Questions fill the thread pool; a check that needs a thread would wait behind them."""
-    endpoint = next(r.endpoint for r in create_app().routes if getattr(r, "path", "") == "/healthz")
-    assert asyncio.iscoroutinefunction(endpoint)
+def test_the_page_and_the_checks_answer_while_questions_wait_for_the_model(monkeypatch) -> None:
+    """Every question holds a thread until the model has answered, and the page needs one too."""
+    give_up, finished, waiting = time.monotonic() + 5, threading.Event(), []
+
+    def answerer(question: str, user: User) -> Answer:
+        waiting.append(question)
+        finished.wait(max(0, give_up - time.monotonic()))
+        return make_answer()
+
+    database = SimpleNamespace(execute=lambda sql: None)
+    monkeypatch.setattr("policyqa.api.connect", lambda seconds: nullcontext(database))
+    app = create_app(answerer, FakeJournal())
+
+    async def scenario() -> None:
+        async with (
+            httpx.AsyncClient(
+                transport=httpx.ASGITransport(app),
+                base_url="http://test",
+                headers=bearer("manager"),
+            ) as client,
+            anyio.create_task_group() as questions,
+        ):
+            for _ in range(QUESTION_THREADS + 5):
+                questions.start_soon(partial(client.post, "/api/ask", json={"question": "q?"}))
+            try:
+                with anyio.fail_after(3):
+                    while len(waiting) < QUESTION_THREADS:
+                        await anyio.sleep(0.01)
+                    for path in ("/", "/healthz", "/readyz"):
+                        assert (await client.get(path)).status_code == 200
+            finally:
+                finished.set()
+
+    anyio.run(scenario)
+
+
+def test_the_library_is_not_locked_while_the_model_writes(conn, monkeypatch) -> None:
+    """A schema update would wait for the answer, and every other question for the update."""
+
+    def fake_answer(searching, *_) -> Answer:
+        searching.execute("select 1 from chunks limit 1")
+        conn.execute("lock table chunks in access exclusive mode nowait")
+        return make_answer()
+
+    monkeypatch.setattr("policyqa.api.build_deps", lambda: None)
+    monkeypatch.setattr("policyqa.api.get_client", lambda: None)
+    monkeypatch.setattr("policyqa.api.answer_question", fake_answer)
+
+    assert _real_answerer()("q?", User("amira", "clinical")).status == "answered"
+
+
+def test_every_step_in_the_database_has_a_time_limit(monkeypatch) -> None:
+    """One without it could hold a thread for as long as the database is silent."""
+    given = []
+
+    def refuse(seconds: float = 0, **_) -> None:
+        given.append(seconds)
+        raise psycopg.OperationalError("connection refused")
+
+    monkeypatch.setattr("policyqa.api.connect", refuse)
+    monkeypatch.setattr("policyqa.api.build_deps", lambda: None)
+    user, journal = User("amira", "clinical"), DatabaseJournal(Limits(0, 0))
+    steps = [
+        lambda: journal.take(user, "q?"),
+        lambda: journal.finish(1, entry_for_answer(user, "q?", make_answer(), 1)),
+        lambda: _real_answerer()("q?", user),
+    ]
+    for step in steps:
+        with pytest.raises(psycopg.OperationalError):
+            step()
+    client_for(make_answer())[0].get("/readyz")
+
+    assert given == [SERVICE_STATEMENT_SECONDS] * 4
+    # A turn that is stuck has to end before the ones waiting for it give up.
+    assert STUCK_SECONDS < SERVICE_STATEMENT_SECONDS <= 30

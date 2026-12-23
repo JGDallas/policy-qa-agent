@@ -25,8 +25,12 @@ TURN_LOCK = 7_401_001
 # If the one whose turn it is falls silent, the database ends its connection after this long.
 STUCK_SECONDS = 5
 
-# A question the model service did not answer cost nothing. Counting those would let people
-# retrying during an outage use up the day. Any other failure may have come after a paid reply.
+# A question the model service did not answer is free, or people retrying during an outage would use
+# up the day. Any other failure counts, because it may have come after a paid answer. A free one may
+# still have cost half a cent, for its rewrite, so with these included a person or a day gets this
+# many times the limit and no more.
+TRIES_PER_QUESTION = 2
+
 WAIT_SQL = """
     select extract(epoch from asked_at + interval '1 day' - now())
     from audit_log
@@ -61,28 +65,31 @@ def take_place(conn: psycopg.Connection, user: User, question: str, limits: Limi
     """
     conn.execute(f"set local idle_in_transaction_session_timeout = {int(STUCK_SECONDS * 1000)}")
     conn.execute("select pg_advisory_xact_lock(%s)", (TURN_LOCK,))
+    waits: list[tuple[float, str]] = []
     for limit, user_id, text in (
         (limits.per_person, user.id, "You have reached the limit of {} questions a day."),
         (limits.per_day, None, "The service has reached its limit of {} questions a day."),
     ):
-        if limit == 0:
-            continue
-        # There is room again once the question `limit` places back has left the day.
-        seconds = seconds_until_free(conn, limit - 1, user_id)
-        if seconds is not None:
-            message = f"{text.format(limit)} Try again {in_words(seconds)}."
-            raise TooManyQuestions(message, math.ceil(seconds))
+        for places, free in ((limit, MODEL_SERVICE_ERRORS), (limit * TRIES_PER_QUESTION, [])):
+            # There is room again once the question that many places back has left the day.
+            seconds = seconds_until_free(conn, places - 1, user_id, free) if limit else None
+            if seconds is not None:
+                waits.append((seconds, text.format(limit)))
+    if waits:
+        seconds, text = max(waits)
+        raise TooManyQuestions(f"{text} Try again {in_words(seconds)}.", math.ceil(seconds))
     return record(conn, unfinished_entry(user, question))
 
 
-def seconds_until_free(conn: psycopg.Connection, place: int, user_id: str | None) -> float | None:
+def seconds_until_free(
+    conn: psycopg.Connection, place: int, user_id: str | None, free: list[str]
+) -> float | None:
     """How long until the question `place` places back (0 is the newest) is a day old.
 
-    None when that many questions were not asked, so nothing has to be waited for.
+    None when that many questions were not asked, so nothing has to be waited for. Those that failed
+    with one of the errors in `free` are left out.
     """
-    row = conn.execute(
-        WAIT_SQL, {"place": place, "user": user_id, "free": MODEL_SERVICE_ERRORS}
-    ).fetchone()
+    row = conn.execute(WAIT_SQL, {"place": place, "user": user_id, "free": free}).fetchone()
     return None if row is None else float(row[0])
 
 

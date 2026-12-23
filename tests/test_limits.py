@@ -14,6 +14,7 @@ from policyqa.access import User
 from policyqa.audit import UNFINISHED
 from policyqa.db import connect
 from policyqa.limits import Limits, TooManyQuestions, in_words, seconds_until_free, take_place
+from policyqa.llm import MODEL_SERVICE_ERRORS
 
 AMIRA, BEN = User("amira", "clinical"), User("ben", "front_desk")
 HOUR = 3600
@@ -44,7 +45,7 @@ def rows(conn: psycopg.Connection) -> list[tuple]:
 
 
 def wait(conn, place: int, user: str | None = None) -> int | None:
-    seconds = seconds_until_free(conn, place, user)
+    seconds = seconds_until_free(conn, place, user, MODEL_SERVICE_ERRORS)
     return None if seconds is None else round(seconds)
 
 
@@ -69,7 +70,7 @@ def test_a_user_id_counts_only_that_persons_questions(conn, log):
     assert wait(conn, 1) == 22 * HOUR
 
 
-@pytest.mark.parametrize("error", ["APIConnectionError", "RateLimitError", "InternalServerError"])
+@pytest.mark.parametrize("error", ["APIConnectionError", "RateLimitError", "CredentialsError"])
 def test_a_question_the_model_service_did_not_answer_does_not_count(conn, log, error):
     """Otherwise people retrying during an outage would use up the day's questions."""
     log("amira", 1, "error", error)
@@ -112,6 +113,26 @@ def test_the_limit_for_everyone_counts_all_questions_together(conn, log):
     assert str(caught.value) == (
         "The service has reached its limit of 2 questions a day. Try again in about 20 hours."
     )
+
+
+def test_failed_questions_are_free_only_as_many_times_as_the_limit_again(conn, log):
+    """The rewrite of a question may have been paid for before its answer failed."""
+    limit = Limits(per_person=2, per_day=0)
+    for _ in range(3):
+        log("amira", 4, "error", "InternalServerError")
+    take_place(conn, AMIRA, "q?", limit)
+    with pytest.raises(TooManyQuestions, match="in about 20 hours"):
+        take_place(conn, AMIRA, "q?", limit)
+    take_place(conn, BEN, "q?", limit)
+    with pytest.raises(TooManyQuestions):
+        take_place(conn, BEN, "q?", Limits(per_person=0, per_day=2))
+
+
+def test_a_person_told_to_wait_is_not_turned_away_again_for_the_other_limit(conn, log):
+    log("amira", 23.9)
+    log("ben", 2)
+    with pytest.raises(TooManyQuestions, match="The service has .* in about 22 hours"):
+        take_place(conn, AMIRA, "q?", Limits(per_person=1, per_day=1))
 
 
 def test_a_question_that_is_turned_away_leaves_no_row(conn, log):

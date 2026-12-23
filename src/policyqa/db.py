@@ -23,10 +23,14 @@ SERVICE_STATEMENT_SECONDS = 10
 
 
 @contextmanager
-def connect(statement_seconds: float = 0) -> Iterator[psycopg.Connection]:
-    """A connection on which a statement may take `statement_seconds`; 0 is as long as it needs."""
+def connect(statement_seconds: float = 0, autocommit: bool = False) -> Iterator[psycopg.Connection]:
+    """A connection on which a statement may take `statement_seconds`; 0 is as long as it needs.
+
+    With `autocommit` each statement is a transaction of its own, so no table stays locked between
+    two of them.
+    """
     url = get_settings().database_url
-    with psycopg.connect(url, connect_timeout=CONNECT_SECONDS) as conn:
+    with psycopg.connect(url, connect_timeout=CONNECT_SECONDS, autocommit=autocommit) as conn:
         conn.execute(f"set statement_timeout = {int(statement_seconds * 1000)}")
         register_vector(conn)
         yield conn

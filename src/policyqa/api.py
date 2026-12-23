@@ -21,9 +21,9 @@ from pathlib import Path
 from typing import Annotated, Protocol
 
 import anthropic
+import anyio
 import psycopg
 from fastapi import FastAPI, HTTPException, Request, Response
-from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, StringConstraints, ValidationError
 
@@ -41,6 +41,9 @@ log = get_logger(__name__)
 MAX_QUESTION_CHARS = 500
 # Room for the longest question with every character escaped (12 bytes each), and little more.
 MAX_BODY_BYTES = 16_384
+# How many questions are worked on at once. Their threads are counted on their own, so the page and
+# the checks, which need one too, never wait for the model.
+QUESTION_THREADS = 40
 INDEX_PAGE = Path(__file__).parent / "static" / "index.html"
 
 MODEL_UNAVAILABLE = "The answer service is unavailable. Try again shortly."
@@ -122,11 +125,11 @@ def answer_to_response(answer: Answer) -> dict:
     }
 
 
-def _model_is_unavailable(error: Exception) -> bool:
-    """True for failures of the model service, including a missing API key."""
-    if isinstance(error, anthropic.APIError | anthropic.CredentialsError):
-        return True
-    return isinstance(error, TypeError) and MISSING_CREDENTIALS_TEXT in str(error)
+def _recognised(error: Exception) -> Exception:
+    """The error itself, or a CredentialsError for the TypeError the SDK raises without a key."""
+    if isinstance(error, TypeError) and MISSING_CREDENTIALS_TEXT in str(error):
+        return anthropic.CredentialsError("no API key")
+    return error
 
 
 def _real_answerer() -> Answerer:
@@ -134,7 +137,9 @@ def _real_answerer() -> Answerer:
     deps = build_deps()
 
     def answerer(question: str, user: User) -> Answer:
-        with connect(SERVICE_STATEMENT_SECONDS) as conn:
+        # The connection stays open while the model writes. In a transaction it would keep the
+        # tables locked, and a schema update waiting for them would hold up every other question.
+        with connect(SERVICE_STATEMENT_SECONDS, autocommit=True) as conn:
             return answer_question(conn, deps, get_client(), question, user.audiences)
 
     return answerer
@@ -207,7 +212,8 @@ def answer_or_http_error(
     start = time.perf_counter()
     try:
         answer = answer_for(question, user)
-    except Exception as error:
+    except Exception as raised:
+        error = _recognised(raised)
         _record(finish_row, entry_for_error(user, question, error, elapsed_ms(start)))
         if isinstance(error, psycopg.OperationalError):
             log.warning("database unavailable", extra={"error": type(error).__name__})
@@ -215,7 +221,7 @@ def answer_or_http_error(
         if isinstance(error, AnswerError):
             log.warning("answer not usable", extra={"error": type(error).__name__})
             raise HTTPException(502, ANSWER_INCOMPLETE) from error
-        if not _model_is_unavailable(error):
+        if not isinstance(error, anthropic.APIError | anthropic.CredentialsError):
             raise
         log.warning("model unavailable", extra={"error": type(error).__name__})
         raise HTTPException(503, MODEL_UNAVAILABLE) from error
@@ -261,6 +267,7 @@ def create_app(answerer: Answerer | None = None, journal: Journal | None = None)
     if journal is None:
         limits = Limits(settings.questions_per_person_day, settings.questions_per_day)
         journal = DatabaseJournal(limits)
+    question_threads = anyio.CapacityLimiter(QUESTION_THREADS)
     app = FastAPI(title="Policy Q&A", docs_url=None, redoc_url=None)
     app.middleware("http")(log_request)
 
@@ -280,12 +287,11 @@ def create_app(answerer: Answerer | None = None, journal: Journal | None = None)
             finish_row = partial(journal.finish, row_id)
             return answer_or_http_error(answer_for, body.question, user, finish_row)
 
-        return await run_in_threadpool(take_and_answer)
+        return await anyio.to_thread.run_sync(take_and_answer, limiter=question_threads)
 
     @app.get("/healthz")
     async def healthz() -> dict:
-        """Is the process up. Never touches the database, so a database outage cannot restart it,
-        and never waits for a thread, which many questions at once can use up."""
+        """Is the process up. Never touches the database, so an outage there cannot restart it."""
         return {"status": "ok"}
 
     @app.get("/readyz")
