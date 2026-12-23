@@ -1,12 +1,22 @@
 import json
 from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
 import psycopg
 import pytest
 
 from policyqa.access import User
 from policyqa.answer import Answer, Segment
-from policyqa.audit import AuditEntry, entry_for_answer, entry_for_error, prune, record, show
+from policyqa.audit import (
+    AuditEntry,
+    entry_for_answer,
+    entry_for_error,
+    prune,
+    record,
+    record_in_own_connection,
+    show,
+)
+from policyqa.db import connect
 from policyqa.retrieval.search import Passage
 
 USER = User("amira", "clinical")
@@ -76,6 +86,19 @@ def test_record_round_trips_every_column(conn: psycopg.Connection) -> None:
         250,
     )
     assert abs(datetime.now(UTC) - row[12]) < timedelta(minutes=1)
+
+
+def test_a_row_recorded_in_its_own_connection_is_committed(conn: psycopg.Connection) -> None:
+    """The service's real recorder. It commits, so this test deletes the one row it made."""
+    user = User(f"test-{uuid4().hex}", "clinical")
+    row_id = record_in_own_connection(entry_for_error(user, "q?", ValueError(), 1))
+    try:
+        # `conn` is a different connection, so it sees the row only once it is committed.
+        row = conn.execute("select user_id from audit_log where id = %s", (row_id,)).fetchone()
+        assert row == (user.id,)
+    finally:
+        with connect() as cleanup:
+            cleanup.execute("delete from audit_log where user_id = %s", (user.id,))
 
 
 def test_an_error_row_round_trips_with_nulls(conn: psycopg.Connection) -> None:

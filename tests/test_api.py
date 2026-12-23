@@ -1,17 +1,26 @@
+import asyncio
 import json
-from collections.abc import Iterator
-from contextlib import contextmanager
+from collections.abc import AsyncIterator, Iterator
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 
 import anthropic
 import psycopg
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from policyqa.access import ROLE_AUDIENCES, User, hash_token, new_token
 from policyqa.answer import Answer, AnswerError, Segment
-from policyqa.api import AUDIT_FAILED, MAX_QUESTION_CHARS, create_app
+from policyqa.api import (
+    AUDIT_FAILED,
+    MAX_BODY_BYTES,
+    MAX_QUESTION_CHARS,
+    _real_answerer,
+    create_app,
+    read_body,
+)
 from policyqa.audit import AuditEntry
 from policyqa.config import get_settings
 from policyqa.retrieval.search import Passage
@@ -308,6 +317,71 @@ def test_question_of_exactly_the_limit_is_accepted() -> None:
     assert len(answerer.questions) == 1
 
 
+def test_the_longest_question_fits_the_body_cap_even_when_every_character_is_escaped() -> None:
+    client, answerer = client_for(make_answer("not_found", [Segment("x", ())]))
+    question = "\U0001f489" * MAX_QUESTION_CHARS  # each becomes two \\uXXXX escapes, 12 bytes
+
+    response = client.post("/api/ask", content=json.dumps({"question": question}))
+
+    assert response.status_code == 200
+    assert answerer.questions == [question]
+
+
+def test_a_body_over_the_cap_is_413_and_nothing_is_asked_or_recorded() -> None:
+    audit, answerer = AuditRecorder(), Recorder(make_answer())
+    client = TestClient(create_app(answerer, audit), headers=bearer("manager"))
+
+    response = client.post("/api/ask", content=b" " * (MAX_BODY_BYTES + 1))
+
+    assert response.status_code == 413
+    assert response.json() == {"detail": "That request is too large."}
+    assert answerer.questions == []
+    assert audit.entries == []
+
+
+def test_reading_a_body_stops_at_the_first_part_past_the_cap() -> None:
+    """Tested on its own because the test client always reads a request to the end first."""
+    taken = []
+
+    async def endless() -> AsyncIterator[bytes]:
+        while True:
+            taken.append(1024)
+            yield b" " * 1024
+
+    with pytest.raises(HTTPException) as caught:
+        asyncio.run(read_body(SimpleNamespace(stream=endless)))
+
+    assert caught.value.status_code == 413
+    assert sum(taken) == MAX_BODY_BYTES + 1024
+
+
+def test_a_body_over_the_cap_without_a_token_is_still_401() -> None:
+    client = TestClient(create_app(Recorder(make_answer())))
+
+    response = client.post("/api/ask", content=b" " * (MAX_BODY_BYTES + 1))
+
+    assert response.status_code == 401
+
+
+def test_the_real_answerer_searches_only_the_users_audiences(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen = []
+
+    def fake_answer(conn, deps, client, question, audiences=("all",)) -> Answer:
+        seen.append((question, audiences))
+        return make_answer()
+
+    monkeypatch.setattr("policyqa.api.build_deps", lambda: None)
+    monkeypatch.setattr("policyqa.api.get_client", lambda: None)
+    monkeypatch.setattr("policyqa.api.connect", lambda: nullcontext(None))
+    monkeypatch.setattr("policyqa.api.answer_question", fake_answer)
+
+    _real_answerer()("may a visitor stay?", User("amira", "clinical"))
+
+    assert seen == [("may a visitor stay?", ("all", "clinical"))]
+
+
 @pytest.mark.parametrize(
     "error",
     [
@@ -363,6 +437,28 @@ def test_unrelated_type_error_is_not_reported_as_missing_key() -> None:
 
     assert response.status_code == 500
     assert "Traceback" not in response.text
+
+
+def test_an_unknown_error_is_a_plain_500_and_its_text_is_never_logged(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """An exception's own text can quote the question, and a server prints any that reach it."""
+    answerer = Recorder(RuntimeError("could not handle: may a visitor stay?"))
+    # This client re-raises any error that escapes the app, which is what a server would print.
+    client = TestClient(create_app(answerer), headers=bearer("manager"))
+
+    response = client.post("/api/ask", json={"question": "may a visitor stay?"})
+
+    assert response.status_code == 500
+    assert response.json() == {"detail": "Something went wrong. Try again."}
+    out, err = capsys.readouterr()
+    (logged,) = [json.loads(line) for line in out.splitlines() if "unhandled_error" in line]
+    assert logged["error"] == "RuntimeError"
+    assert logged["where"][-1].startswith("test_api.py:")  # the line that raised it
+    assert logged["where"][-1].endswith(" in __call__")
+    (request_line,) = [json.loads(line) for line in out.splitlines() if '"/api/ask"' in line]
+    assert request_line["status_code"] == 500
+    assert "may a visitor stay?" not in out + err
 
 
 def test_healthz_is_ok() -> None:

@@ -13,6 +13,7 @@ service also listens on this machine only (see compose.yaml).
 """
 
 import time
+import traceback
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Annotated
@@ -21,7 +22,7 @@ import anthropic
 import psycopg
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, StringConstraints, ValidationError
 
 from policyqa.access import User, parse_access_tokens, user_for_header
@@ -41,6 +42,8 @@ from policyqa.logs import configure_logging, get_logger
 log = get_logger(__name__)
 
 MAX_QUESTION_CHARS = 500
+# Room for the longest question with every character escaped (12 bytes each), and little more.
+MAX_BODY_BYTES = 16_384
 INDEX_PAGE = Path(__file__).parent / "static" / "index.html"
 
 MODEL_UNAVAILABLE = "The answer service is unavailable. Try again shortly."
@@ -49,6 +52,8 @@ AUDIT_FAILED = "The answer could not be recorded, so it is not shown. Try again 
 ANSWER_INCOMPLETE = "The answer could not be completed. Try again."
 SIGN_IN = "Sign in with your access token."
 BAD_QUESTION = f"Ask a question of 1 to {MAX_QUESTION_CHARS} characters."
+TOO_LARGE = "That request is too large."
+UNEXPECTED = "Something went wrong. Try again."
 
 Answerer = Callable[[str, User], Answer]
 Recorder = Callable[[AuditEntry], int]
@@ -108,26 +113,49 @@ def _real_answerer() -> Answerer:
     return answerer
 
 
+async def read_body(request: Request) -> bytes:
+    """The request body, given up on with a 413 as soon as it passes the cap."""
+    body = b""
+    async for part in request.stream():
+        body += part
+        if len(body) > MAX_BODY_BYTES:
+            raise HTTPException(413, TOO_LARGE)
+    return body
+
+
+def raised_at(error: Exception) -> list[str]:
+    """The call path to where an error was raised, outermost first, as "file.py:12 in name"."""
+    frames = traceback.extract_tb(error.__traceback__)
+    return [f"{Path(f.filename).name}:{f.lineno} in {f.name}" for f in frames]
+
+
 async def log_request(
     request: Request, call_next: Callable[[Request], Awaitable[Response]]
 ) -> Response:
-    """One log line per request. The path only, never the body, so no question is logged."""
+    """One log line per request. The path only, never the body, so no question is logged.
+
+    An error nothing else handled stops here with its class and the lines it came through. Left
+    to the server, its full traceback would be printed, and an error's own text can quote the
+    question.
+    """
     start = time.perf_counter()
-    status_code = 500  # what the client sees if the handler crashes
     try:
         response = await call_next(request)
-        status_code = response.status_code
-        return response
-    finally:
-        log.info(
-            "request",
-            extra={
-                "method": request.method,
-                "path": request.url.path,
-                "status_code": status_code,
-                "ms": round((time.perf_counter() - start) * 1000),
-            },
+    except Exception as error:
+        log.error(
+            "unhandled_error", extra={"error": type(error).__name__, "where": raised_at(error)}
         )
+        response = JSONResponse({"detail": UNEXPECTED}, status_code=500)
+    log.info(
+        "request",
+        extra={
+            "method": request.method,
+            "path": request.url.path,
+            "status_code": response.status_code,
+            "ms": round((time.perf_counter() - start) * 1000),
+        },
+    )
+    return response
 
 
 def _record(record_entry: Recorder, entry: AuditEntry) -> None:
@@ -146,8 +174,8 @@ def answer_or_http_error(
     person should see.
 
     Every outcome leaves an audit row, a failed answer included. If the row cannot be written
-    the answer is dropped. Unknown errors are recorded, then re-raised so a real bug shows up
-    as a 500 and in the logs.
+    the answer is dropped. Unknown errors are recorded, then re-raised so `log_request` turns a
+    real bug into a 500 and a log line.
     """
     start = time.perf_counter()
     try:
@@ -198,7 +226,7 @@ def create_app(answerer: Answerer | None = None, recorder: Recorder | None = Non
         if user is None:
             raise HTTPException(401, SIGN_IN, headers={"WWW-Authenticate": "Bearer"})
         try:
-            body = AskRequest.model_validate_json(await request.body())
+            body = AskRequest.model_validate_json(await read_body(request))
         except ValidationError as error:
             raise HTTPException(422, BAD_QUESTION) from error
         return await run_in_threadpool(
