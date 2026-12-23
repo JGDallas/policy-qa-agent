@@ -35,8 +35,8 @@ questions:
     reference: "Talk about the unexpected result with the patient in a nonjudgmental way, avoiding stigmatizing words such as calling a specimen clean or dirty. Asking first can explain the result and make confirmatory testing unnecessary; if it stays unexplained, a more selective confirmatory test may be warranted."
     expected:
       - document_id: cdc-opioid-pdf
-        section_path: "50 MMWR / November 4, 2022 / Vol. 71 / No. 3"
-        contains: "in a nonjudgmental manner"
+        section_path: "CDC Clinical Practice Guideline for Prescribing Opioids for Pain, United States, 2022 (MMWR RR 71(3))"
+        contains: "discuss unexpected results with patients in a nonjudgmental manner"
   - id: g04
     style: same-words
     question: "How can our billing staff test that our electronic Medicare claims meet HIPAA standards before we send them?"
@@ -54,10 +54,11 @@ questions:
     reference: "No. The supervising physician or non-physician practitioner has to be on hand right away to give assistance and direction for the whole procedure, but need not be in the room or inside some other kind of boundary. If that person is tied up in a different procedure that cannot be interrupted, they are not immediately available."
     expected:
       - document_id: cms-bpm-ch06
-        section_path: "20 - Outpatient Hospital Services > 20.5 - Outpatient Therapeutic Services > 20.5.2 - Coverage of Outpatient Therapeutic Services Incident to a"
+        section_path: "20 - Outpatient Hospital Services > 20.5 - Outpatient Therapeutic Services > 20.5.2 - Coverage of Outpatient Therapeutic Services Incident to a Physician’s Service Furnished on January 1, 2010 through December 31, 2019"
         contains: "within any other physical boundary as long as"
       - document_id: cms-bpm-ch06
-        section_path: "20 - Outpatient Hospital Services > 20.5 - Outpatient Therapeutic Services > 20.5.3 - Coverage of Outpatient Therapeutic Services Incident to a"
+        section_path: "20 - Outpatient Hospital Services > 20.5 - Outpatient Therapeutic Services > 20.5.3 - Coverage of Outpatient Therapeutic Services Incident to a Physician’s Service Furnished on or After January 1, 2020 – Changes to Supervision Requirements"
+        contains: "must be present in the room when the procedure is performed"
   - id: g06
     style: everyday
     question: "A manager hears that a patient may have been seriously harmed by a mistake in their care. What do they have to do right away, and who does it go to next?"
@@ -72,7 +73,7 @@ questions:
     reference: "Report the changes to Human Resources immediately. For a change of name or marital status, or of dependents or beneficiaries, the legal documents authorizing it must reach Human Resources within thirty days of the event, or the employee's benefits may be affected."
     expected:
       - document_id: umc-lv-hr-manual
-        section_path: "Human Resources Policies & Procedures Manual (March 2019)"
+        section_path: "POLICY NO. 15 EMPLOYEE RECORDS PROGRAM"
         contains: "within thirty (30) days of the event"
   - id: g08
     style: everyday

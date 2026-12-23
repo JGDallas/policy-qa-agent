@@ -22,14 +22,22 @@ MAX_DOTTED_HEADING_CHARS = 60
 MAX_SECTION_SIGN_CHARS = 100
 # Wrapped table-of-contents lines are short; a longer block is real text, so we keep it.
 MAX_TOC_CONTINUATION_CHARS = 150
-MAX_TOC_PAGE = 8
+MAX_TOC_PAGE = 12  # the longest contents list in the corpus ends on page 11
 # A document with this many numbered headings is "structured": its loose all-caps and label
 # lines are table headers and list lead-ins, not sections.
 MIN_NUMBERED_HEADINGS_FOR_STRUCTURE = 5
 MAX_HEADING_LEVEL = 4
 MIN_PAGES_FOR_FURNITURE_CHECK = 4
-# This many section lines in a row, with no text between them, is a table of contents.
-MIN_SECTION_LINES_FOR_TOC = 5
+# A line on half of all pages is a running header or footer. A line on only the left or only the
+# right pages has half as many pages to prove it, so it must be on nearly all of them.
+FURNITURE_SHARE = 0.5
+ONE_SIDE_FURNITURE_SHARE = 0.8
+# A title wraps onto three more lines at most ("20.5.4 - Coverage of ..." in the CMS manuals).
+MAX_TITLE_EXTRA_LINES = 3
+# Enough of a title to tell it from any other, and short enough to end before the first line does.
+CONTENTS_KEY_CHARS = 40
+# This many headings in a row, with no text between them, is a list (of contents, or of codes).
+MIN_HEADINGS_IN_A_ROW_FOR_LIST = 5
 
 # "60.1 - Incident To", "3.2 Scope", "3 Scope": number parts of up to three digits (so a year
 # such as "2023 Annual" is not a heading), then a space or a dash, then a capital letter (so a
@@ -58,7 +66,21 @@ BARE_SECTION_HEADING = re.compile(r"^§\s*\d+\.\d+(?:\([a-z0-9]+\))+$")
 # A bullet character at the start of a line begins a new paragraph.
 BULLET_START = re.compile(r"^[\u2022\u25cf\u25aa\u25e6\u25a0]")
 # "(Rev. 12832; Issued: 09-12-24; ...)": CMS revision note at the start of a line; not policy text.
-REVISION_NOTE = re.compile(r"^\(Rev\.[^)]*\)\s*")
+# One note is misprinted "(Rev .4001", hence the optional space.
+REVISION_NOTE = re.compile(r"^\(Rev\s?\.[^)]*\)\s*")
+# "246 N. High Street": an address in a list of contacts, not section 246.
+STREET_ADDRESS = re.compile(r"^\d+\s.*\b(?:Street|Avenue|Road|Boulevard|Drive|Lane|Parkway)$")
+# The title over a table of contents. Its entries are dropped, so it is not a section.
+CONTENTS_TITLE = re.compile(r"^(?:table of )?contents(?: \(continued\))?:?$", re.IGNORECASE)
+# "20.5.1 - ... Services Incident to a", "Beneficiary Notice of Non-": a title that stops here goes
+# on to the next line. Lower case only, because "Covered Under Part A" is a finished title.
+UNFINISHED_TITLE = re.compile(
+    r"(?:\b(?:a|an|and|as|at|by|for|from|in|into|of|on|or|the|to|with)|[a-z]-)$"
+)
+# "(B) A mock disaster drill; or": an item in a list, not a title.
+LIST_ITEM_END = re.compile(r"[;,]\s+(?:and|or)$")
+# "B. SECOND PART", "IV. PROCEDURE", "2. SCOPE": the marker shows that a new title starts here.
+OUTLINE_MARKER = re.compile(r"^(?:[A-Z]|[IVX]+|\d+)\.\s")
 # Words allowed to stay lower case in a label such as "Scope of Policy:".
 LABEL_SMALL_WORDS = {"of", "and", "the", "for", "to", "in", "on", "or", "a", "an"}
 # "IV. PROCEDURE": a roman numeral, a dot, then a word.
@@ -107,7 +129,7 @@ def heading_level(line: str) -> int | None:
         return 2 if section.group(1) else 1
     if BARE_SECTION_HEADING.match(line):
         return 2
-    if line.endswith((".", ";", ",")):
+    if line.endswith((".", ";", ",")) or LIST_ITEM_END.search(line):
         return None
     return _outline_level(line)
 
@@ -122,7 +144,7 @@ def _outline_level(line: str) -> int | None:
         first_word = line[numbered.end(1) :].lstrip(". -\u2013\u2014").split(maxsplit=1)[0]
         if any(character.isdigit() for character in first_word):
             return None  # "771 G0010 - PS" is a billing-code row, not a section
-        if _is_wrapped_sentence(line, numbered):
+        if _is_wrapped_sentence(line, numbered) or STREET_ADDRESS.match(line):
             return None
         return min(parts, MAX_HEADING_LEVEL)
     if ROMAN_HEADING.match(line) and _mostly_capitalised(line.split(maxsplit=1)[1]):
@@ -143,9 +165,11 @@ def _is_wrapped_sentence(line: str, numbered: re.Match[str]) -> bool:
     """
     title = line[numbered.end(1) :].lstrip(". -\u2013\u2014")
     dotted_reference = "." in numbered.group(1) and bool(numbered.group(2))
+    closes_a_bracket_opened_earlier = title.count(")") > title.count("(")
     return bool(
         LEGAL_CITATION.match(line)
         or SENTENCE_BREAK.search(title)
+        or closes_a_bracket_opened_earlier
         or (dotted_reference and len(line) > MAX_DOTTED_HEADING_CHARS)
     )
 
@@ -188,18 +212,26 @@ def _is_label(line: str) -> bool:
 
 
 def _furniture_keys(pages: list[str]) -> set[str]:
-    """Normalised lines that repeat on at least half the pages: running headers and footers.
+    """Normalised lines that repeat across the pages: running headers and footers.
 
     Digits are collapsed so "Chapter 13 - 5" and "Chapter 13 - 6" count as the same line.
-    Documents under four pages are skipped; too few pages to tell furniture from content.
+    A journal prints one header on its left pages and another on its right pages, so each side is
+    checked on its own as well. Fewer than four pages are too few to tell furniture from content.
     """
+    furniture = _keys_on_share(pages, FURNITURE_SHARE)
+    for side in (pages[::2], pages[1::2]):
+        furniture |= _keys_on_share(side, ONE_SIDE_FURNITURE_SHARE)
+    return furniture
+
+
+def _keys_on_share(pages: list[str], share: float) -> set[str]:
+    """Keys of the lines that are on at least this share of the pages."""
     if len(pages) < MIN_PAGES_FOR_FURNITURE_CHECK:
         return set()
     page_counts: Counter[str] = Counter()
     for page in pages:
-        keys = {_line_key(line) for line in page.splitlines() if line.strip()}
-        page_counts.update(keys)
-    return {key for key, count in page_counts.items() if count * 2 >= len(pages)}
+        page_counts.update({_line_key(line) for line in page.splitlines() if line.strip()})
+    return {key for key, count in page_counts.items() if count >= share * len(pages)}
 
 
 def _line_key(line: str) -> str:
@@ -209,45 +241,135 @@ def _line_key(line: str) -> str:
 
 def _is_dropped_line(line: str, furniture: set[str]) -> bool:
     return bool(
-        DOT_LEADER.search(line) or PAGE_NUMBER_LINE.match(line) or _line_key(line) in furniture
+        DOT_LEADER.search(line)
+        or PAGE_NUMBER_LINE.match(line)
+        or CONTENTS_TITLE.match(line)
+        or _line_key(line) in furniture
     )
 
 
 def blocks_from_pdf_pages(pages: list[str]) -> list[Block]:
-    """Build blocks from the text of each PDF page (page 1 is pages[0]).
-
-    Lines are joined into paragraphs; a blank line, a heading, or a page end closes one.
-    """
+    """Build blocks from the text of each PDF page (page 1 is pages[0])."""
     furniture = _furniture_keys(pages)
     blocks: list[Block] = []
     for page_number, page_text in enumerate(pages, start=1):
-        paragraph: list[str] = []
+        lines = [" ".join(raw_line.split()) for raw_line in page_text.splitlines()]
+        # Revision notes stay for now, even when they repeat: they mark where a title ends.
+        kept = [
+            line
+            for line in lines
+            if REVISION_NOTE.match(line) or not _is_dropped_line(line, furniture)
+        ]
+        blocks.extend(_page_blocks(kept, page_number))
+    blocks = _demote_loose_headings(_numbered_lists_to_text(blocks))
+    return _drop_table_of_contents(_drop_section_contents(blocks))
 
-        def close_paragraph(page_number: int = page_number, paragraph: list[str] = paragraph):
-            if paragraph:
-                blocks.append(Block(" ".join(paragraph), page_number, None))
-                paragraph.clear()
 
-        for raw_line in page_text.splitlines():
-            line = REVISION_NOTE.sub("", " ".join(raw_line.split()))
-            if not line:
+def _page_blocks(lines: list[str], page_number: int) -> list[Block]:
+    """The blocks of one page.
+
+    Lines are joined into paragraphs; a blank line, a heading, a bullet or the page end closes one.
+    """
+    blocks: list[Block] = []
+    paragraph: list[str] = []
+
+    def close_paragraph() -> None:
+        if paragraph:
+            blocks.append(Block(" ".join(paragraph), page_number, None))
+            paragraph.clear()
+
+    for line, level in _with_heading_levels(lines):
+        if not line:
+            close_paragraph()
+        elif level is not None and not _ends_a_list(line, paragraph):
+            close_paragraph()
+            blocks.append(Block(line, page_number, level))
+        else:
+            if BULLET_START.match(line):
                 close_paragraph()
-            elif _is_dropped_line(line, furniture):
-                continue
-            elif (level := heading_level(line)) is not None and not _ends_a_list(line, paragraph):
-                close_paragraph()
-                blocks.append(Block(line, page_number, level))
-            else:
-                if BULLET_START.match(line):
-                    close_paragraph()
-                paragraph.append(line)
-        close_paragraph()
-    return _drop_table_of_contents(_drop_section_contents(_demote_loose_headings(blocks)))
+            paragraph.append(line)
+    close_paragraph()
+    return blocks
+
+
+def _with_heading_levels(lines: list[str]) -> list[tuple[str, int | None]]:
+    """Each line with its heading level, revision notes removed and wrapped titles made whole.
+
+    The level comes from the title's first line, because a whole title may be longer than one
+    line is allowed to be and still count as a heading.
+    """
+    result: list[tuple[str, int | None]] = []
+    position = 0
+    while position < len(lines):
+        line = REVISION_NOTE.sub("", lines[position])
+        level = heading_level(line)
+        position += 1
+        if level is not None:
+            for extra in _rest_of_title(
+                line, lines[position : position + MAX_TITLE_EXTRA_LINES + 1]
+            ):
+                line = f"{line}{extra}" if line.endswith("-") else f"{line} {extra}"
+                position += 1
+        result.append((line, level))
+    return result
+
+
+def _rest_of_title(first_line: str, following: list[str]) -> list[str]:
+    """The lines after a title's first line that still belong to the title.
+
+    A CMS manual prints a revision note straight under each title, so all lines above the note are
+    title. Anywhere else a title goes on for as long as `_title_goes_on` says so.
+    """
+    candidates: list[str] = []
+    for line in following:
+        if REVISION_NOTE.match(line):
+            return candidates
+        if not line or line.endswith(".") or _starts_a_section(line):
+            break
+        candidates.append(line)
+    rest: list[str] = []
+    for line in candidates[:MAX_TITLE_EXTRA_LINES]:
+        if not _title_goes_on(rest[-1] if rest else first_line, line):
+            break
+        rest.append(line)
+    return rest
+
+
+def _title_goes_on(line: str, next_line: str) -> bool:
+    """True if a title line stops at a word such as "of", or both lines are in capitals."""
+    both_in_capitals = _is_all_caps_title(line) and _is_all_caps_title(next_line)
+    return both_in_capitals or bool(UNFINISHED_TITLE.search(line))
+
+
+def _starts_a_section(line: str) -> bool:
+    """True for a heading, except plain capitals: "MAC" may be the last word of a wrapped title."""
+    if heading_level(line) is None:
+        return False
+    return bool(OUTLINE_MARKER.match(line)) or not _is_all_caps_title(line)
 
 
 def _ends_a_list(line: str, paragraph: list[str]) -> bool:
     """True for a bare "§494.62(a)(4)" that ends a list of citations begun on the line above."""
     return bool(paragraph and paragraph[-1].endswith(",") and BARE_SECTION_HEADING.match(line))
+
+
+def _numbered_lists_to_text(blocks: list[Block]) -> list[Block]:
+    """Turn a list of numbered lines, such as the specialty codes in a billing manual, into text.
+
+    Read as headings, each line would be a section with no text, and no passage would hold it.
+    A table of contents looks the same, but its titles come again later: it is left for
+    `_drop_table_of_contents`.
+    """
+    seen: Counter[str] = Counter(_contents_key(b.text) for b in blocks if _is_numbered_heading(b))
+    kept: list[Block] = []
+    for is_numbered, group in groupby(blocks, key=_is_numbered_heading):
+        run = list(group)
+        come_again = sum(seen[_contents_key(b.text)] > 1 for b in run)
+        is_list = is_numbered and len(run) >= MIN_HEADINGS_IN_A_ROW_FOR_LIST
+        if is_list and come_again * 2 < len(run):
+            run = [Block(b.text, b.page, None) for b in run]
+        kept.extend(run)
+    return kept
 
 
 def _demote_loose_headings(blocks: list[Block]) -> list[Block]:
@@ -287,7 +409,7 @@ def _drop_section_contents(blocks: list[Block]) -> list[Block]:
     for is_section, group in groupby(blocks, key=_is_section_line):
         run = list(group)
         at_front = (run[0].page or 0) <= MAX_TOC_PAGE
-        if not (is_section and at_front and len(run) >= MIN_SECTION_LINES_FOR_TOC):
+        if not (is_section and at_front and len(run) >= MIN_HEADINGS_IN_A_ROW_FOR_LIST):
             kept.extend(run)
     return kept
 
@@ -298,15 +420,13 @@ def _drop_table_of_contents(blocks: list[Block]) -> list[Block]:
     A numbered heading near the front of the document that appears again later is a contents
     entry, not a section. We drop it and the short lines after it (its wrapped title).
     """
-    seen: Counter[str] = Counter(
-        " ".join(b.text.split()) for b in blocks if _is_numbered_heading(b)
-    )
+    seen: Counter[str] = Counter(_contents_key(b.text) for b in blocks if _is_numbered_heading(b))
     kept: list[Block] = []
     in_toc_entry = False
     for block in blocks:
-        text = " ".join(block.text.split())
-        if _is_numbered_heading(block) and seen[text] > 1 and (block.page or 0) <= MAX_TOC_PAGE:
-            seen[text] -= 1
+        key = _contents_key(block.text)
+        if _is_numbered_heading(block) and seen[key] > 1 and (block.page or 0) <= MAX_TOC_PAGE:
+            seen[key] -= 1
             in_toc_entry = True
         elif in_toc_entry and block.heading_level is None:
             in_toc_entry = len(block.text) <= MAX_TOC_CONTINUATION_CHARS
@@ -316,6 +436,14 @@ def _drop_table_of_contents(blocks: list[Block]) -> list[Block]:
             in_toc_entry = False
             kept.append(block)
     return kept
+
+
+def _contents_key(title: str) -> str:
+    """The start of a title, letters and digits only.
+
+    A contents entry and its section can wrap at different words or use a different dash.
+    """
+    return "".join(c for c in title.lower() if c.isalnum())[:CONTENTS_KEY_CHARS]
 
 
 def _is_numbered_heading(block: Block) -> bool:

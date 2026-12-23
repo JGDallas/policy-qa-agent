@@ -28,6 +28,11 @@ from policyqa.ingest.extract import (
         ("§ 491.5 Location of clinic.", 1),
         ("§ 491.5(a) Basic requirements.", 2),
         ("An FQHC must:", None),
+        ("25 MME) among patients not experiencing fatal overdose", None),
+        ("3.4 Services (Part B) and Supplies", 2),
+        ("246 N. High Street", None),
+        ("27 Outreach Site/Street (October 1, 2023)", 1),
+        ("(B) A mock disaster drill; or", None),
         ("Scope of Policy:", 1),
         ("I. All sharps are disposed of in a puncture-resistant container", None),
         ("II. Training and Competency", 1),
@@ -239,3 +244,184 @@ def test_pdf_run_of_section_lines_at_the_front_is_a_table_of_contents():
 def test_pdf_a_few_adjacent_section_lines_are_kept():
     page = "§489.24 Special Duties\n§489.24(a) Screening\n§489.24(a)(1) Who\nScreen everyone."
     assert [b.heading_level for b in blocks_from_pdf_pages([page])] == [1, 2, 2, None]
+
+
+def test_pdf_drops_a_header_that_differs_on_left_and_right_pages():
+    """Each side's header is on just under half of all pages, because the cover has none."""
+    pages = ["Cover page text."]
+    for n in range(2, 10):
+        header = f"{n} Weekly Report / Vol. 71" if n % 2 == 0 else f"Weekly Report / Vol. 71 {n}"
+        pages.append(f"{header}\nBody of page {'abcdefghij'[n]}.")
+    blocks = blocks_from_pdf_pages(pages)
+    assert not [b for b in blocks if "Weekly Report" in b.text]
+    assert [b for b in blocks if b.heading_level] == []
+
+
+def test_pdf_keeps_a_line_that_repeats_on_only_some_left_pages():
+    pages = [f"Body of page {word}." for word in "abcdefgh"]
+    pages[1] += "\nSee the consent form"
+    pages[3] += "\nSee the consent form"
+    assert sum("See the consent form" in text for text in texts(blocks_from_pdf_pages(pages))) == 2
+
+
+@pytest.mark.parametrize(
+    ("lines", "title"),
+    [
+        (
+            ["20.5.1 - Coverage of Outpatient Services Incident to a", "Physician’s Service"],
+            "20.5.1 - Coverage of Outpatient Services Incident to a Physician’s Service",
+        ),
+        (
+            ["V. Consequences Related to the Misuse of", "Social Media"],
+            "V. Consequences Related to the Misuse of Social Media",
+        ),
+        (
+            ["4.2 - Referral of Cases to the", "Office of the", "Inspector General"],
+            "4.2 - Referral of Cases to the Office of the Inspector General",
+        ),
+    ],
+)
+def test_pdf_title_that_stops_at_a_small_word_goes_on_to_the_next_line(lines, title):
+    blocks = blocks_from_pdf_pages(["\n".join([*lines, "", "Body text."])])
+    assert [b.text for b in blocks] == [title, "Body text."]
+    assert blocks[0].heading_level is not None
+
+
+def test_pdf_title_runs_to_the_revision_note_under_it():
+    page = (
+        "50.2 - Billing for Services After a Claim Is Denied Because Records\nWere Not Sent\n"
+        "(Rev. 1, 10-01-03)\nThe contractor reopens the claim."
+    )
+    blocks = blocks_from_pdf_pages([page])
+    assert [b.text for b in blocks] == [
+        "50.2 - Billing for Services After a Claim Is Denied Because Records Were Not Sent",
+        "The contractor reopens the claim.",
+    ]
+
+
+def test_pdf_text_after_a_complete_title_stays_text():
+    blocks = blocks_from_pdf_pages(["60.1 - Incident To\nThese services are covered.\nMore text."])
+    assert [(b.text, b.heading_level) for b in blocks] == [
+        ("60.1 - Incident To", 2),
+        ("These services are covered. More text.", None),
+    ]
+
+
+def test_pdf_title_never_swallows_the_next_heading():
+    blocks = blocks_from_pdf_pages(
+        ["10 - Services Covered Under Part A\n10.1 - Hospital Stays\nText."]
+    )
+    assert [b.text for b in blocks] == [
+        "10 - Services Covered Under Part A",
+        "10.1 - Hospital Stays",
+        "Text.",
+    ]
+
+
+def test_pdf_contents_entry_matches_its_heading_when_they_wrap_differently():
+    contents = "20.5 - Coverage of Services Furnished to\nPatients at Home\n30 - Other Topics"
+    body = (
+        "20.5 Coverage of Services Furnished to Patients\nat Home\n(Rev. 1, 10-01-03)\nBody one.\n"
+        "30 - Other Topics\n(Rev. 1, 10-01-03)\nBody two."
+    )
+    blocks = blocks_from_pdf_pages([contents, body])
+    assert [b.text for b in blocks] == [
+        "20.5 Coverage of Services Furnished to Patients at Home",
+        "Body one.",
+        "30 - Other Topics",
+        "Body two.",
+    ]
+
+
+def test_pdf_contents_page_title_does_not_become_a_section():
+    page = "Introduction .... 1\nCONTENTS\nMethods .... 9\nChoosing a Dose for\nPain .... 22"
+    blocks = blocks_from_pdf_pages([page, "TABLE OF CONTENTS\nOpioids can be risky."])
+    assert [b for b in blocks if b.heading_level] == []
+
+
+def test_pdf_title_ends_at_the_revision_note_when_its_last_line_is_in_capitals():
+    page = "4.7.6 - Liability, Coordination with the\nMAC\n(Rev. 11032; Issued: 09-30-21)\nText."
+    assert texts(blocks_from_pdf_pages([page])) == [
+        "4.7.6 - Liability, Coordination with the MAC",
+        "Text.",
+    ]
+
+
+def test_pdf_revision_note_with_a_stray_space_is_still_a_revision_note():
+    page = "130.4 - Services in a Noncertified\nHospital Bed\n(Rev .4001, Issued: 03-16-18)\nText."
+    assert texts(blocks_from_pdf_pages([page])) == [
+        "130.4 - Services in a Noncertified Hospital Bed",
+        "Text.",
+    ]
+
+
+CODES = ["05 Anesthesiology", "06 Cardiology", "07 Dermatology", "08 Family Practice", "10 Surgery"]
+
+
+def test_pdf_list_of_numbered_codes_stays_in_the_text_of_its_section():
+    """Read as headings they would have no text, so no passage would hold them."""
+    page = "10.8 - Specialty Codes\nUse these codes.\n" + "\n".join(CODES) + "\nEnd of list."
+    blocks = blocks_from_pdf_pages([page])
+    assert [b.text for b in blocks if b.heading_level] == ["10.8 - Specialty Codes"]
+    assert set(CODES) <= set(texts(blocks))
+
+
+def test_pdf_list_of_numbered_lines_does_not_hide_the_real_headings():
+    """A list of appendices must not make the document count as one with numbered sections."""
+    page = "POLICY NO. 1 SCOPE\nWho it covers.\n\nAppendices:\nSee below.\n" + "\n".join(CODES)
+    blocks = blocks_from_pdf_pages([page])
+    assert Block("POLICY NO. 1 SCOPE", 1, 1) in blocks
+    assert set(CODES) <= {b.text for b in blocks if b.heading_level is None}
+
+
+def test_pdf_title_in_capitals_goes_on_to_the_next_line_in_capitals():
+    page = (
+        "V. COMMUNICATION OF CHARITY CARE AND\nDISCOUNT POLICIES\nBills carry a notice.\n\n"
+        "A. FIRST PART\nB. SECOND PART\nMore text."
+    )
+    assert [b.text for b in blocks_from_pdf_pages([page]) if b.heading_level] == [
+        "V. COMMUNICATION OF CHARITY CARE AND DISCOUNT POLICIES",
+        "A. FIRST PART",
+        "B. SECOND PART",
+    ]
+
+
+def test_pdf_blank_line_separates_two_titles_in_capitals():
+    blocks = blocks_from_pdf_pages(["ACME HEALTH\n\nPURPOSE\nTo help."])
+    assert [b.text for b in blocks] == ["ACME HEALTH", "PURPOSE", "To help."]
+
+
+def test_pdf_long_contents_list_is_dropped_up_to_page_twelve():
+    """The longest CMS chapter in the corpus has eleven pages of contents."""
+    contents = [f"{n}0 - Topic {chr(64 + n)}" for n in range(1, 12)]
+    bodies = [f"{title}\nBody text about it." for title in contents]
+    blocks = blocks_from_pdf_pages(contents + bodies)
+    assert [b.page for b in blocks if b.heading_level] == list(range(12, 23))
+
+
+def test_pdf_contents_entry_matches_even_when_only_its_first_line_is_known_to_be_title():
+    """Nothing in the contents list says that "Indemnification Claims" belongs to the title."""
+    first_line = "100.1 - Contractor and Social Security Office Rules When Paying"
+    contents = f"{first_line}\nIndemnification Claims"
+    body = f"{first_line}\nIndemnification Claims\n(Rev. 1, 10-01-03)\nBody."
+    assert texts(blocks_from_pdf_pages([contents, body])) == [
+        f"{first_line} Indemnification Claims",
+        "Body.",
+    ]
+
+
+def test_pdf_title_broken_at_a_hyphen_is_joined_without_a_space():
+    page = "70 - Advance Beneficiary Notice of Non-\nCoverage (SNF ABN)\n(Rev. 1, 10-01-03)\nBody."
+    assert texts(blocks_from_pdf_pages([page])) == [
+        "70 - Advance Beneficiary Notice of Non-Coverage (SNF ABN)",
+        "Body.",
+    ]
+
+
+def test_pdf_sentence_above_a_revision_note_is_text_not_title():
+    page = "60.1 - Incident To\nThese services are covered.\n(Rev. 9, 01-01-20)\nMore text."
+    assert texts(blocks_from_pdf_pages([page])) == [
+        "60.1 - Incident To",
+        "These services are covered.",
+        "More text.",
+    ]
