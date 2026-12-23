@@ -328,14 +328,14 @@ Over 53 PDFs, the one dropped since included. Left and right pages of a journal 
 neither was on half of all pages and both were read as headings; titles that wrap were cut at the first line;
 lists of codes were read as empty sections; a second contents page hid the HR manual's real headings.
 
-| | Before | Graded run | After the review below |
+| | Before | Graded run | After the reviews below |
 | --- | --- | --- | --- |
 | Titles cut off at "of", "the" and the like | 61 | 2 | 2 |
 | Headings whose words are in no passage | 191 | 75 | 0 |
 | Source lines missing from the library, page headers and web pages included | 648 | 477 | 0 |
 | Opioid guideline passages named after a page header | 425 of 433 | 0 | 0 |
 | Sections found in the opioid guideline | page headers only | 1 | 20 |
-| Sections found in the HR manual | 3 | 51 | 52 |
+| Sections found in the HR manual | 3 | 51 | 51 |
 
 "Missing" means in no passage then and in one now. 1,729 of the 69,615 lines are still in none: 787
 revision notes, 131 page numbers, 116 lines of contents pages, and 695 page headers that repeat with a new
@@ -344,20 +344,21 @@ number, menus, buttons and contents entries worded unlike their section.
 Not fixed (ECS tech debt 321). The text is in the library in each case, but the section shown with it is
 wrong or says little:
 
-- In the billing manual, 42 of 164 passages stand under a row of a table, such as "99 Other Place of
-  Service" or "04 Otolaryngology".
+- In the billing manual, 35 of 158 passages stand under the row of a table that comes before them, such as
+  "99 Other Place of Service".
 - The HR manual's appendices share one title.
 - About 260 passages have only a label for a section, such as "B. Definitions:". The document's title is
   always shown with it.
-- In a file with several policies, see "Third review" for the titles that are not found.
+- For titles that are not found, see "Third review" and "Fourth review".
 
 Some words also keep a stray space ("co- workers").
 
 ## Code review
 
 Another model session read the changes since `main` and tried to break them, with the answering model
-faked and no API calls. After the first fixes it did so again with files a small clinic might have. The
-table holds its findings and those made while fixing them. These are fixed, each with a test that failed
+faked and no API calls. After the first fixes it did so again with files a small clinic might have. A third
+and a fourth review have sections of their own. The table holds the findings of the first two and those made
+while fixing them. These are fixed, each with a test that failed
 first; what is not fixed is above and after the table.
 
 | Found | Now |
@@ -398,24 +399,25 @@ The dotted contents pages turned out to be useful as well. They name sections th
 their titles are now headings, also in normal capitals. The opioid guideline has 20 sections instead of
 one, and three Medicare billing booklets have 11 to 19 instead of one or two.
 
-The library went from 4,070 to 4,163 passages, the third review included: about 3,430 unchanged, 400 with the
-same text under another section or page, 340 new or cut differently. Seven answer keys (f12, g02, g03, g04,
+The library went from 4,070 to 4,126 passages, all four reviews included: about 3,380 unchanged, 380 with the
+same text under another section or page, 360 new or cut differently. Seven answer keys (f12, g02, g03, g04,
 g10, n02, n07) named an old section and now name the new one. n07 also accepts a second passage that says the
 same. Saved searches, old library against new, same code:
 
-| | 4,070 passages | 4,163 passages |
+| | 4,070 passages | 4,126 passages |
 | --- | --- | --- |
 | Usual questions, labelled passage sent | 116 of 117 | 116 of 117 |
 | Both statements sent, all 64 conflict searches | 53 | 53 |
-| Characters sent per question, usual | 30,888 | 30,894 |
+| Characters sent per question, usual | 30,888 | 30,857 |
 
 For the 68 graded questions, the app as it is now (this library and change 3) sends the passages with the
-answer for all 58 answerable ones, up from 57 in the graded run, in 32,085 characters a question instead of
+answer for all 58 answerable ones, up from 57 in the graded run, in 32,018 characters a question instead of
 30,983. For 14 questions more than 5% of the old text was gone after the first two reviews. Ten of them were
 asked again with the same rewrites on 2026-12-23 (commit `7ccbcbf`, batch service, $0.40): c03, f05, f06, f07,
 f12, f22, g02, n02, n07 and s05. All kept their grade, nine correct and one rightly refused. f07 is now fully
-supported, f12 still is not. The third review came after that. It left the same text for 61 of the 68
-questions and changed more than a few lines for five (c03, f06, f10, g02, s05); these were not asked again.
+supported, f12 still is not. The third and fourth reviews came after that. They left the same text for 52 of
+the 68 questions and changed more than a few lines for 14 (c03, c06, f02, f06, f10, f12, f21, f24, g02, g11,
+g13, s05, s09, s10). These were not asked again, so no grade covers the app exactly as it is now.
 
 Three of the ten had been marked down in the second reading. Held against those complaints, by the session
 that built this: f07 now sends staff to health information or legal, as the policy does. n02 names the risk
@@ -453,32 +455,57 @@ in view, so this says that these forms are handled, not that a real file cannot 
 | Phone numbers after dots on a contents page and contact links at the foot of a web page were dropped. | They are kept. |
 
 Not fixed, for files with several policies only. The policy's name is missing above a rule if the title is not in
-capitals ("Visitor sign-in"), does not stand right above section 1 (a date between them), has a number in it
-("POLICY 101 - SPILLS"), or if the sections have no Arabic numbers ("I. PURPOSE", "Purpose:"). The log names the
-file if two of its sections come again (`several_policies_in_one_file`). A policy without numbered sections
-stands under the name of the one before. In the library the HR manual is the only file the log names.
+capitals ("Visitor sign-in"), has a number in it ("POLICY 101 - SPILLS"), or if the sections have no Arabic
+numbers ("I. PURPOSE", "Purpose:"). The log names the file if two of its sections come again
+(`several_policies_in_one_file`). A policy without numbered sections stands under the name of the one before. In
+the library the HR manual is the only file the log names.
 
-With narrow margins, a section title in capitals at the top of most pages is still taken for a page header.
+## Fourth review: printed PDFs
 
-### Fourth review: PDFs printed by Chrome, not fixed yet
+2026-12-23. The reviewer printed about 1,850 made-up files with Chrome, so for every rule it is known where it
+belongs. Words alone do not tell "2. Procedure", a title, from "2. Put on gloves", a step. So a page is now read
+with the place, the size and the font of its lines (`ingest/pdf_page.py`).
 
-2026-12-23, on commit `99fa015`, with about 1,850 printed files whose rules are known. 91.1% of the rules in 600 random
-one-policy files stand under the right section (88.7% before the third review). Open, worst first:
+| Files in which every rule stands in its place | Before the third review (`8681780`) | Before the fourth (`99fa015`) | Now (`4664e3f`) |
+| --- | --- | --- | --- |
+| 800 random policies, one to a file | 375 | 400 | 795 |
+| 1,252 files built to go wrong: several policies, scans, slides, tables, narrow margins | 755 | 843 | 1,101 |
 
-1. A file can be refused as a scan although it has text: a sign in letters over an inch high with a picture.
-2. A scan with a typed line in the middle of the page is not reported.
-3. The same last table row on two pages, with margins under an inch, is kept once only.
-4. An introduction between a policy's name and its section 1 stands under the policy before. A table head in capitals
-   above rows "1", "2" becomes a policy.
-5. Header lines deeper than an inch and watermarks under an inch high become text or sections.
-6. A version table ("1.0 First version") or steps "1.1" without full stops can take the sections after them.
-7. A step with a note below it can start a policy; after a list "a.", "b." the titles "3.", "4." are not seen; rows
-   "1", "2", "3" of a table are sections.
-8. If the model service accepts a call and never answers, the rewrite gives up after 46 seconds, not 15.
+The 800 were printed later, with the reviewer's program, and not used to write the rules. Their titles are bold
+and have nine forms, such as "2. Scope", "2 SCOPE", "SCOPE" and "Scope:". If the reader is not told what is bold or large, 94.0% of their 43,776 rules are in
+the right place instead of all but nine. That is about what to expect of a file whose titles look like its text.
+Again all files are made up. On 24,000 text files as in the third review, a quarter of them new, the result is the
+same as there.
 
-Most of 6 and 7 would go if bold letters counted: in the eleven library files with bold numbered titles, no plain
-numbered line is a title. The branch `page-reader-wip` has a new page reader (header area by layout, scans by the size
-of their pictures). On the printed files it is better in 46 and worse in none; it has no tests of its own yet.
+Of the second row, 28 files have a rule that is lost or in a wrong place. In five nobody can read the letters. In
+17 the word that tells the rule apart was misread by a scanner, cut in two by the printer or never printed. In the
+other 123 files with a mistake, a rule is shown without its section or without the name of its policy.
+
+| Found | Now |
+| --- | --- |
+| Rows of a table ("1 Stethoscope", "1.0 First version") and steps with a note below were sections. After a list "a.", "b." the titles "3.", "4." were steps. | If three titles or more are bold or larger than the text, a numbered line that is not is a step or a row. The columns show what is the head and what a row of a table. |
+| A sign in letters over an inch high with a picture was refused as a scan. A scan with a typed line in the middle was not reported. | A page is a scan if pictures cover 30% of it and it has fewer than 20 words, or if none of its letters can be read. The log names it. |
+| An introduction between a policy's name and its section 1 stood under the policy before. With three lines of it or more, so did the whole policy if its titles were numbered "1.", "2.". A table head in capitals became a policy. | A date, an owner and an introduction may stand below the name. A title in capitals that comes twice, such as "PROCEDURE", is no name. |
+| Header lines deeper than an inch, and watermarks, became text or sections. | A header goes on for two inches if its lines follow each other closely. Letters of 30 points or more on most pages are a watermark. |
+| A long table without full stops was cut in the middle of a word or a dose. | It is cut between two words. |
+| If the model service took a call and never answered, the rewrite gave up after 46 seconds. | It is tried twice, not three times, and gives up after 31. |
+
+If the service cannot be reached at all, a question now gives up after 27 seconds. If it takes the call and stays
+silent, that is still three and a half minutes: 31 seconds, then three tries of 60.
+
+In the library 13 of the 71 documents changed, and it went from 4,163 to 4,126 passages, mainly because rows of
+tables and steps are no longer sections. No line was lost.
+
+Not fixed (ECS tech debt 321), most common first:
+
+- These titles are not sections, bold or not: "Purpose", "Section 3 - Records", "Policy 3: Records", "3) Records"
+  and those of slides ("When to wash"). Their text stands under the title before, or under the file's name. That is
+  75 of the 123 files. In the others the policy's name is missing, see "Third review".
+- In a file whose titles look like its text, the first row of the table above still holds.
+- With margins under an inch, a line at the top or bottom of most pages is a header, even if it is a section title
+  in capitals or the last row of a table. It is kept once.
+- Some programs write a PDF whose letters nobody can read. Of five such files, four are refused. Of the last one the
+  log names 10 of 16 pages, and the others are loaded as signs without meaning.
 
 ## Smaller changes
 
