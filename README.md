@@ -341,8 +341,8 @@ paragraph, such as the CDC's notice that its HIV recommendations have changed. A
 then checked. 1,729 are in no passage: page headers and numbers, revision notes, contents entries, menus and
 buttons. The third review tried made-up files of the kind a small clinic has. In 24% of them a rule was lost
 or shown under the wrong policy or section; after the fixes, in none of 24,000. The fourth printed such files as
-PDFs. Every rule stood in its place in 400 of 800; now, with bold titles and tables recognised, in 795. The
-library went from 4,070 to 4,126 passages. After pulling, run `make ingest`.
+PDFs. Every rule stood in its place in 400 of 800; now, with bold titles and tables recognised, in 795, and in
+all 800 when a Mac prints them. The library went from 4,070 to 4,126 passages. After pulling, run `make ingest`.
 
 ## Scores
 

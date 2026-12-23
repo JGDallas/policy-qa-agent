@@ -472,14 +472,20 @@ with the place, the size and the font of its lines (`ingest/pdf_page.py`).
 | 1,252 files built to go wrong: several policies, scans, slides, tables, narrow margins | 755 | 843 | 1,101 |
 
 The 800 were printed later, with the reviewer's program, and not used to write the rules. Their titles are bold
-and have nine forms, such as "2. Scope", "2 SCOPE", "SCOPE" and "Scope:". If the reader is not told what is bold or large, 94.0% of their 43,776 rules are in
-the right place instead of all but nine. That is about what to expect of a file whose titles look like its text.
-Again all files are made up. On 24,000 text files as in the third review, a quarter of them new, the result is the
-same as there.
+and have nine forms, such as "2. Scope", "2 SCOPE", "SCOPE" and "Scope:". If the reader is not told what is bold
+or large, 94.0% of their 43,776 rules are in the right place instead of all but nine. That is about what to expect
+of a file whose titles look like its text. Again all files are made up. On 24,000 text files as in the third
+review, a quarter of them new, the result is the same as there.
 
 Of the second row, 28 files have a rule that is lost or in a wrong place. In five nobody can read the letters. In
 17 the word that tells the rule apart was misread by a scanner, cut in two by the printer or never printed. In the
 other 123 files with a mistake, a rule is shown without its section or without the name of its policy.
+
+Every file with a web page as its source, 1,830 of the 2,052, was printed again by the PDF writer of macOS, the
+one behind "Save as PDF" in the print dialog of a Mac. All 800 random files have every rule in its place, up from
+407 before this review, and 877 of the 1,030 special ones, up from 684. 37 of these do worse than when Chrome
+prints them. In all 37 the page itself is different, for example with a watermark or a footer on one page only, or
+with the name of a policy alone at the end of a page.
 
 | Found | Now |
 | --- | --- |
