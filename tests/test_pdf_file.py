@@ -186,6 +186,31 @@ def test_pdf_page_that_is_a_scan_is_reported(tmp_path, caplog, nested):
     assert caplog.records[0].file == "hygiene.pdf"
 
 
+def test_pdf_page_with_nothing_but_a_small_picture_is_reported(tmp_path, caplog):
+    file = pdf_file(tmp_path / "map.pdf", {100: "This is the way out."}, {300: Picture(150)})
+    with caplog.at_level(logging.WARNING):
+        extract(file, "pdf")
+    assert scans(caplog) == [2]
+
+
+@pytest.mark.parametrize(
+    "damage", ["Do", "BI /W 1 /H 1 /CS /Cs1 /BPC 8 ID 0 EI"], ids=["no name", "no colours"]
+)
+def test_pdf_with_a_damaged_picture_is_read(tmp_path, damage):
+    writer = PdfWriter(clone_from=pdf_file(tmp_path / "a.pdf", {100: "Wash your hands."}))
+    contents = writer.pages[0]["/Contents"].get_object()
+    contents.set_data(contents.get_data() + damage.encode())
+    writer.write(tmp_path / "b.pdf")
+    assert texts(extract(tmp_path / "b.pdf", "pdf")) == ["Wash your hands."]
+
+
+def test_pdf_with_a_picture_that_is_no_picture_is_read(tmp_path):
+    """Its length is a name instead of a number."""
+    file = pdf_file(tmp_path / "a.pdf", {100: "Wash your hands.", 150: Picture(height=20)})
+    file.write_bytes(file.read_bytes().replace(b"8 /Length 1", b"8/Length /A"))
+    assert texts(extract(file, "pdf")) == ["Wash your hands."]
+
+
 def test_pdf_page_with_more_than_a_few_words_is_no_scan(tmp_path, caplog):
     """A scan with recognised text, or a photo as the background of a page."""
     page = {0: SCAN} | {100 + 14 * n: "Wash your hands with soap." for n in range(5)}
@@ -319,9 +344,11 @@ def test_pdf_letter_sizes_that_a_scanner_guessed_say_nothing(tmp_path):
         "Wash your hands before each visit.": 10.3,
         "4 Records": 10.2,
         "The log is kept for two years.": 11.2,
-        "5 Training": 12.1,
+        "5 Supplies": 10.0,
+        "They are in the cart.": 10.4,
+        "6 Training": 12.1,
         "Each year, in May.": 9.7,
-        "6 Questions": 12.8,
+        "7 Questions": 12.8,
         "Ask the manager.": 10.4,
     }
     page = {100 + 20 * i: Text(words, size=size) for i, (words, size) in enumerate(lines.items())}
@@ -368,6 +395,112 @@ def test_pdf_rows_below_the_head_of_a_table_are_not_titles(tmp_path, head):
     assert blocks[1].text.endswith("2 | Airways of each size 10 | Gloves a few Masks Sign the log.")
 
 
+@pytest.mark.parametrize("rows", [1, 2])
+@pytest.mark.parametrize(
+    ("dot", "look"),
+    [("", {"font": BOLD}), ("", {"size": 14}), (".0", {})],
+    ids=["bold", "large", "with a dot"],
+)
+def test_pdf_title_right_below_a_table_is_not_a_row_of_it(tmp_path, dot, look, rows):
+    """Its number and its words may stand in the columns of the table."""
+    page = {
+        100: Text(f"1{dot}\tLOST KEYS", **look),
+        120: "Whoever loses a key tells the manager before the end of the day.",
+        140: "No.\tStep",
+    }
+    page |= {155 + 15 * n: f"{n + 1}\tCall the front desk" for n in range(rows)}
+    page |= {190: Text(f"2{dot}\tRECORDS", **look), 210: "The list is kept for two years."}
+    blocks = extract(pdf_file(tmp_path / "keys.pdf", page), "pdf")
+    titles = [block.text for block in blocks if block.heading_level is not None]
+    assert titles == [f"1{dot} LOST KEYS", f"2{dot} RECORDS"]
+
+
+def test_pdf_part_of_a_section_right_below_a_table_is_not_a_row_of_it(tmp_path):
+    """The rows are numbered in another way."""
+    page = {
+        100: Text("1.0\tLOST KEYS", font=BOLD),
+        120: "1.1\tWeekdays",
+        140: Text("No.\tStep", font=BOLD),
+        155: "1\tCall the front desk",
+        170: "2\tSign the list of lost keys",
+        190: "1.2\tWeekends",
+        210: "Whoever loses a key tells the manager before the end of the day.",
+        230: Text("2.0\tRECORDS", font=BOLD),
+        250: Text("No.\tList", font=BOLD),
+        265: "1\tLost keys",
+        285: "2.1\tHow long",
+        305: "The list is kept in the safe for two years.",
+        325: Text("3.0\tFEES", font=BOLD),
+        345: "A new key costs ten dollars.",
+    }
+    blocks = extract(pdf_file(tmp_path / "keys.pdf", page), "pdf")
+    titles = [block.text for block in blocks if block.heading_level is not None]
+    assert titles == [
+        *("1.0 LOST KEYS", "1.1 Weekdays", "1.2 Weekends"),
+        *("2.0 RECORDS", "2.1 How long", "3.0 FEES"),
+    ]
+
+
+def test_pdf_rows_that_start_with_bold_words_are_not_titles(tmp_path):
+    """The list of places in a billing manual."""
+    page = {
+        100: Text("1 Places", font=BOLD),
+        120: "Each place where a patient is seen has a code, and the claim names it.",
+        140: "CODE\tPLACE",
+        155: Text("01\tPharmacy", font=BOLD),
+        170: "\tWhere people buy drugs.",
+        185: Text("02\tSchool", font=BOLD),
+        200: "\tWhere children learn, and where a nurse may see them.",
+        220: Text("2 Records", font=BOLD),
+        240: "The claims are kept for ten years.",
+    }
+    blocks = extract(pdf_file(tmp_path / "places.pdf", page), "pdf")
+    titles = [block.text for block in blocks if block.heading_level is not None]
+    assert titles == ["1 Places", "2 Records"]
+
+
+@pytest.mark.parametrize(
+    ("look", "rows"),
+    [
+        (BOLD, ["1\tStay calm", "2\tLock the door", "**3\tCall 911**", "4\tWrite a report"]),
+        ("Helvetica", ["1\tStay calm", "**2\tCall 911**", "3\tWrite a report"]),
+        (BOLD, ["2 Hours\t$40", "1.5 Hours\t$30", "1 Hour\t$20"]),
+        (BOLD, ["1\tStay calm", "No.\t\tCall", "**1\t\tPolice: 911**", "**2\t\tFire: 911**"]),
+    ],
+    ids=["bold", "bold, with the next number", "another kind of number", "bold second table"],
+)
+def test_pdf_row_that_differs_from_the_others_is_not_a_title(tmp_path, look, rows):
+    """Its number does not go on from that of a title with the same look."""
+    page = {
+        100: Text("1 EMERGENCIES", font=look),
+        120: "Whoever sees one acts at once, and tells the manager before the end of the day.",
+        140: "WHAT\tHOW",
+    }
+    page |= {
+        155 + 15 * n: Text(row.strip("*"), font=BOLD if "*" in row else "Helvetica")
+        for n, row in enumerate(rows)
+    }
+    page |= {230: Text("2 RECORDS", font=look), 250: "The list is kept in the safe for two years."}
+    blocks = extract(pdf_file(tmp_path / "steps.pdf", page), "pdf")
+    titles = [block.text for block in blocks if block.heading_level is not None]
+    assert titles == ["1 EMERGENCIES", "2 RECORDS"]
+
+
+def test_pdf_row_whose_first_columns_have_no_gap_is_not_a_title(tmp_path):
+    page = {
+        100: "1 Lost keys",
+        120: "Tell the manager.",
+        140: "STEP ACTION\tWHO",
+        155: "3 Lock the room\tNurse",
+        170: "4 Lock the desk\tManager",
+        190: "2 Records",
+        210: "Two years.",
+    }
+    blocks = extract(pdf_file(tmp_path / "keys.pdf", page), "pdf")
+    titles = [block.text for block in blocks if block.heading_level is not None]
+    assert titles == ["1 Lost keys", "2 Records"]
+
+
 @pytest.mark.parametrize(
     "line",
     [
@@ -382,9 +515,11 @@ def test_pdf_line_with_a_gap_is_not_always_the_head_of_a_table(tmp_path, line):
     assert [block.text for block in blocks if block.heading_level is not None] == ["1 Records"]
 
 
-def test_pdf_table_goes_on_on_the_next_page(tmp_path):
-    first = {40: "Crash cart", 100: "CART", 120: "QUANTITY\tITEM", 135: "2\tAirways"}
-    second = {40: "Crash cart", 100: "10\tGloves", 115: "4\tMasks", 135: "Sign the log."}
+@pytest.mark.parametrize("look", [{}, {"font": BOLD}, {"size": 14}], ids=["", "bold", "large"])
+def test_pdf_table_goes_on_on_the_next_page(tmp_path, look):
+    header = {40: Text("Crash cart", **look)}
+    first = header | {100: "CART", 120: "QUANTITY\tITEM", 135: "2\tAirways"}
+    second = header | {100: "10\tGloves", 115: "4\tMasks", 135: "Sign the log."}
     blocks = extract(pdf_file(tmp_path / "cart.pdf", first, second), "pdf")
     titles = [block.text for block in blocks if block.heading_level is not None]
     assert titles == ["CART"]

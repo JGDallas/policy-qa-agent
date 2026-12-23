@@ -88,6 +88,10 @@ class PdfLine:
             self._is_at(start, column) for start, _ in self.parts for column, _ in head.parts[1:]
         )
 
+    def starts_a_row_below(self, head: "PdfLine") -> bool:
+        """True if it has text in the first column too: it is not the second line of a cell."""
+        return self.parts[0][0] < head.parts[1][0] - SAME_COLUMN * self.letter_size
+
     def _is_at(self, start: float, column: float) -> bool:
         return abs(start - column) < SAME_COLUMN * self.letter_size
 
@@ -116,9 +120,7 @@ def read_page(page: PageObject) -> PdfPage:
     lines = [PdfLine()]
     pictures: list[Place] = []
     covered = 0.0
-    picture_ids = page.images.keys()
-    # For a picture inside of another object, a list with the names of both.
-    names = {name if isinstance(name, str) else name[-1] for name in picture_ids}
+    names = _picture_names(page)
 
     def see_text(text: str, around: list[float], own: list[float], font: Any, size: float) -> None:
         matrix = Transformation(own).transform(Transformation(around)).ctm
@@ -136,7 +138,7 @@ def read_page(page: PageObject) -> PdfPage:
 
     def see_picture(operator: bytes, operands: Any, around: list[float], _: Any) -> None:
         nonlocal covered
-        if operator == b"INLINE IMAGE" or (operator == b"Do" and operands[0] in names):
+        if operator == b"INLINE IMAGE" or (operator == b"Do" and operands and operands[0] in names):
             pictures.append(_place(around, edges, size=1))
             covered += abs(around[0] * around[3] - around[1] * around[2])
 
@@ -155,7 +157,17 @@ def read_page(page: PageObject) -> PdfPage:
             line.in_margin |= line.letter_size >= WATERMARK_POINTS
     words = sum(any(map(str.isalnum, word)) for word in text)
     is_picture = covered >= SCAN_SHARE * (high - low) * (right - left) and words < SCAN_WORDS
+    is_picture |= bool(pictures) and not any(line.place for line in lines)
     return PdfPage(lines, words, is_scan=is_picture or (bool(text) and not words))
+
+
+def _picture_names(page: PageObject) -> set[str]:
+    try:
+        ids = page.images.keys()
+    except Exception:  # noqa: BLE001 - a damaged picture says nothing about the text
+        return set()
+    # For a picture inside of another object, a list with the names of both.
+    return {name if isinstance(name, str) else name[-1] for name in ids}
 
 
 def _place(matrix: Sequence[float], edges: tuple[float, ...], size: float = 0) -> Place:

@@ -9,7 +9,7 @@ import re
 from collections import Counter, defaultdict
 from collections.abc import Collection, Iterator
 from dataclasses import dataclass, field
-from itertools import chain, groupby, pairwise
+from itertools import chain, groupby, pairwise, takewhile
 from pathlib import Path
 from typing import Literal, NamedTuple
 
@@ -59,6 +59,8 @@ LARGER = 1.15
 MAX_SHARE_THAT_STANDS_OUT = 0.35
 # A file has titles that stand out if this many do.
 MIN_TITLES_THAT_STAND_OUT = 3
+# So many titles in a row may look like the text, because somebody forgot to make them bold.
+MAX_TITLES_LIKE_THE_TEXT = 2
 # This many headings in a row, with no text between them, is a list (of contents, or of codes).
 MIN_HEADINGS_IN_A_ROW_FOR_LIST = 5
 
@@ -71,6 +73,8 @@ NUMBERED_HEADING = re.compile(r"^(\d{1,3}(?:\.\d{1,3})*)(\.?)(?:\s+|\s*[-\u2013\
 DOTTED_NUMBER = re.compile(r"^(\d{1,2})\.(?=\s+[A-Z])")
 # "2. 24-hour coverage": the same for a line that stands out.
 STRONG_DOTTED_NUMBER = re.compile(r"^(\d{1,2})\.\s+\S")
+# The number that a row of a table or a title starts with.
+FIRST_NUMBER = re.compile(r"\s*\d+(?:\.\d+)*")
 # "42 CFR 482 and below for...", "86 FR 30048)": a legal citation that a PDF line break left at
 # the start of a line. It is the middle of a sentence, never a section number.
 LEGAL_CITATION = re.compile(
@@ -169,7 +173,7 @@ def heading_level(line: str) -> int | None:
     except for regulation section lines that start with a section sign.
     """
     line = line.strip()
-    if not line or len(line) > MAX_HEADING_CHARS:
+    if not line or len(line) > MAX_HEADING_CHARS or CELL_SEPARATOR in line:
         return None
     section = SECTION_SIGN_HEADING.match(line)
     if section and len(line) <= MAX_SECTION_SIGN_CHARS:
@@ -546,7 +550,8 @@ def _dotted_titles(pages: list[list[str]], stand_out: list[list[bool]]) -> list[
         return found
     titles: set[str] = set()
     section = step = 0
-    after_dotted_title = has_subsections = False
+    title_above: int | None = None
+    parts_that_fit = 0
     for index, (page, at) in enumerate(places):
         line = lines[index]
         if dotted := DOTTED_NUMBER.match(line):
@@ -557,19 +562,20 @@ def _dotted_titles(pages: list[list[str]], stand_out: list[list[bool]]) -> list[
                 or (number == 1 and _starts_a_policy(lines, index))
             )
             if step and number == step + 1:
-                is_title = is_title and _is_after_the_list(lines, index, number, section)
+                is_title = is_title and _is_after_the_list(lines, strong, index, number, section)
             if is_title and _could_be_title(pages[page], at):
                 found[page].add(at)
                 titles.add(line)
-                section, step, after_dotted_title = number, 0, True
+                section, step, title_above = number, 0, index
             else:
                 step = number
         elif heading_level(line) and (numbered := NUMBERED_HEADING.match(line)):
-            is_first_part = after_dotted_title and numbered.group(1) == f"{section}.1"
-            has_subsections |= is_first_part and not strong[index]
+            if title_above is not None and numbered.group(1) == f"{section}.1":
+                # A line that does not stand out may be a step, if the part below it does.
+                parts_that_fit += 2 if strong[title_above] or not strong[index] else 1
             section = int(numbered.group(1).split(".")[0])
-            step, after_dotted_title = 0, False
-    return found if has_subsections else [set() for _ in pages]
+            step, title_above = 0, None
+    return found if parts_that_fit >= 2 else [set() for _ in pages]
 
 
 def _dotted_titles_that_stand_out(lines: list[str], strong: list[bool]) -> set[int]:
@@ -586,38 +592,60 @@ def _dotted_titles_that_stand_out(lines: list[str], strong: list[bool]) -> set[i
     if _has_sections(lines[:first], strong[:first]):
         return set()
     found: set[int] = set()
-    section = step = 0
-    step_is_strong = False
+    titles: set[str] = set()
+    section = 0
+    step = {True: 0, False: 0}  # the last one that stands out, and the last one that does not
     for index, number in enumerate(numbers):
         if not number:
             continue
-        is_next_step = step and number == step + 1 and step_is_strong == strong[index]
+        is_next_step = step[strong[index]] and number == step[strong[index]] + 1
         if strong[index]:
-            is_title = number > section or (number == 1 and _is_below_a_name(lines, strong, index))
+            starts_again = number == 1 and (
+                lines[index] in titles
+                or _is_below_a_name(lines, strong, index)
+                or _starts_a_policy(lines, index)
+                or (index >= 2 and all(of_strong[index - 2 : index]))  # a list has ended
+            )
+            is_title = number > section or starts_again
             if is_title and is_next_step:
-                is_after_the_list = _is_after_the_list(lines, index, number, section)
+                is_after_the_list = _is_after_the_list(lines, strong, index, number, section)
                 is_title = number == section + 1 and is_after_the_list
             is_title = is_title and _is_short(lines[index])
         else:  # somebody forgot to make it bold
             next_title = next(filter(None, of_strong[index + 1 :]), 0)
-            fills_a_gap = number == section + 1 == next_title - 1
-            is_title = fills_a_gap and not is_next_step and _could_be_title(lines, index)
+            is_title = (
+                _fills_a_gap(section, number, next_title)
+                and not is_next_step
+                and _could_be_title(lines, index)
+            )
         if is_title:
             found.add(index)
-            section, step = number, 0
+            titles.add(lines[index])
+            section, step = number, {True: 0, False: 0}
         else:
-            step, step_is_strong = number, strong[index]
+            step[strong[index]] = number
     return found
+
+
+def _fills_a_gap(section: int, number: int, next_title: int) -> bool:
+    """True for title 3 if 2 stands above, and the next one that stands out is 4 or 5."""
+    return number == section + 1 and 0 < next_title - number <= MAX_TITLES_LIKE_THE_TEXT
 
 
 def _has_sections(lines: list[str], strong: list[bool]) -> bool:
     """True if a title comes after a sentence. The name of a policy may have a sentence below it."""
-    sentences = [index for index, line in enumerate(lines) if line.endswith(".")]
+    sentences = [index for index, line in enumerate(lines) if _is_sentence(line)]
     after_sentence = sentences[0] if sentences else len(lines)
     return any(
         is_strong or heading_level(line) is not None
         for line, is_strong in zip(lines[after_sentence:], strong[after_sentence:], strict=True)
     )
+
+
+def _is_sentence(line: str) -> bool:
+    """True for "All staff.", but not for "Riverside Clinic of Texas, Inc." or "Dana Lee, M.D."."""
+    words = line.split()
+    return line.endswith(".") and 2 * sum(word[0].islower() for word in words) >= len(words)
 
 
 def _is_below_a_name(lines: list[str], strong: list[bool], index: int) -> bool:
@@ -635,28 +663,36 @@ def _is_short(line: str) -> bool:
 
 def _starts_a_policy(lines: list[str], index: int) -> bool:
     """True for a line "1. Policy" under a title in capitals. A date and an owner may stand between
-    them. A list of steps may stand there too, and then its second step comes next.
+    them, but no other number. A list of steps may stand there too, and then its second step comes
+    next.
     """
     is_step = index + 1 < len(lines) and lines[index + 1].startswith("2.")
-    return not is_step and any(map(_is_all_caps_title, lines[max(0, index - 3) : index]))
+    above = lines[max(0, index - 3) : index]
+    until_a_number = takewhile(lambda line: not STRONG_DOTTED_NUMBER.match(line), reversed(above))
+    return not is_step and any(map(_is_all_caps_title, until_a_number))
 
 
-def _is_after_the_list(lines: list[str], index: int, number: int, section: int) -> bool:
+def _is_after_the_list(
+    lines: list[str], strong: list[bool], index: int, number: int, section: int
+) -> bool:
     """For a line that could be the next step of a list or the next title: is it the title?
 
     A title has something of its own below, not the next step or the name of the next policy, and
     no other line has its number after the steps that might follow. A step may have text below too,
-    but then the title is still to come, or the `section` goes on that the list is in.
+    but then the title is still to come, or the `section` goes on that the list is in. Below a line
+    that stands out, the numbers of plain steps say nothing.
     """
     below = lines[index + 1] if index + 1 < len(lines) else ""
     if not below or below.startswith(f"{number + 1}.") or _is_all_caps_title(below):
         return False
     last_step = number
-    for line in lines[index + 1 :]:
+    for line, is_strong in zip(lines[index + 1 :], strong[index + 1 :], strict=True):
         if numbered := NUMBERED_HEADING.match(line):
             first, *rest = map(int, numbered.group(1).split("."))
             if rest:
                 return first != section
+            if strong[index] and not is_strong:
+                continue
             if first != last_step + 1:
                 return first != number
             last_step = first
@@ -818,40 +854,50 @@ def _demote_plain_numbers(blocks: list[Block]) -> list[Block]:
     section 2 is a part of it, and "3 Scope" between the titles 2 and 4 is one that somebody forgot
     to make bold.
     """
-    headings = [block for block in blocks if block.heading_level is not None]
-    if sum(block.stands_out for block in headings) < MIN_TITLES_THAT_STAND_OUT:
+    if sum(block.stands_out for block in blocks) < MIN_TITLES_THAT_STAND_OUT:
         return blocks
-    numbered = [block for block in headings if _is_numbered_heading(block)]
-    if _plain_numbers_are_titles(headings):
+    if _plain_numbers_are_titles(blocks):
         return blocks
+    numbered = [block for block in blocks if _is_numbered_heading(block)]
     result: list[Block] = []
     section = plain = 0
+    may_start_again = True
     for block in blocks:
         if _is_numbered_heading(block):
             numbered = numbered[1:]
             number, *parts = _numbers(block)
-            next_title = next((_numbers(b) for b in numbered if b.stands_out), [])
+            next_title, *parts_of_next = next((_numbers(b) for b in numbered if b.stands_out), [0])
+            above = 0 if number == 1 and may_start_again else section
             is_next_row = plain and number == plain + 1
-            fills_a_gap = number == section + 1 and next_title == [number + 1] and not is_next_row
-            if block.stands_out or (fills_a_gap and not parts):
-                section, plain = number, 0
+            is_title = _fills_a_gap(above, number, next_title) and not is_next_row
+            if block.stands_out or (is_title and not parts_of_next):
+                section, plain, may_start_again = number, 0, False
             elif not parts or number != section:
                 block = Block(block.text, block.page, None)
                 plain = plain if parts else number
-        elif block.heading_level is not None:
-            section = plain = 0
+        elif block.stands_out:  # maybe the name of the next policy, or a note in this section
+            may_start_again = True
         result.append(block)
     return result
 
 
-def _plain_numbers_are_titles(headings: list[Block]) -> bool:
-    """True if numbered headings that do not stand out are the titles all the same: their numbers go
-    on from one line that stands out to the next, or the same title comes twice, in two policies.
+def _plain_numbers_are_titles(blocks: list[Block]) -> bool:
+    """True if numbered headings that do not stand out are the titles all the same: they go from 1
+    to 3 or more with text below each and no other section above, their numbers go on from one line
+    that stands out to the next, or the same title comes twice, in two policies.
     """
+    above: list[tuple[Block, Block]] = []
+    for stands_out, group in groupby(_with_next(blocks), key=lambda pair: pair[0].stands_out):
+        if stands_out:
+            above += group
+        elif not _has_a_section(above) and _are_sections(list(group)):
+            return True
     seen: set[str] = set()
     last = 0
     is_new_section = False
-    for block in headings:
+    for block in blocks:
+        if block.heading_level is None:
+            continue
         if block.stands_out or not _is_numbered_heading(block):
             is_new_section = True
             continue
@@ -865,37 +911,100 @@ def _plain_numbers_are_titles(headings: list[Block]) -> bool:
     return False
 
 
+def _with_next(blocks: list[Block]) -> Iterator[tuple[Block, Block]]:
+    """Each block with the one after it. After the last one comes an empty one."""
+    return pairwise([*blocks, Block("", None, None)])
+
+
+def _has_a_section(headings: list[tuple[Block, Block]]) -> bool:
+    """True if one of these headings, each with the block after it, has a sentence below. A single
+    heading may be the name of the policy, with an introduction.
+    """
+    return len(headings) > 1 and any(_is_sentence(below.text) for _, below in headings)
+
+
+def _are_sections(blocks: list[tuple[Block, Block]]) -> bool:
+    """True if the numbered headings among these blocks, each with the block after it, go from 1 to
+    3 or more, and have something of their own below. The rows of a table follow each other.
+    """
+    headings = [(block, below) for block, below in blocks if _is_numbered_heading(block)]
+    numbers = [number for number, *parts in (_numbers(block) for block, _ in headings) if not parts]
+    return (
+        len(numbers) >= MIN_TITLES_THAT_STAND_OUT
+        and numbers == list(range(1, len(numbers) + 1))
+        and not any(
+            _is_numbered_heading(below) and _numbers(below)[:-1] != _numbers(block)
+            for block, below in headings
+        )
+    )
+
+
 def _numbers(block: Block) -> list[int]:
     """[2, 1] for the heading "2.1 Staff", [2] for "2 Scope" and "2.0 Scope"."""
     return [int(n) for n in NUMBERED_HEADING.match(block.text)[1].removesuffix(".0").split(".")]
 
 
 def _demote_loose_headings(blocks: list[Block], contents: _Contents) -> list[Block]:
-    """In a document with numbered or section-sign headings, treat other headings as text.
+    """In a document with an outline of numbered or section-sign headings, treat others as text.
 
     CMS manuals have a real numbered outline, but their tables have all-caps column heads
     (such as a code name) that would otherwise close the open section and lose its path. A title
-    that the table of contents names is safe from this. Numbered lines with nothing below are rows
-    of a table or steps, no outline, unless they stand out.
+    that the table of contents names is safe from this, and so is "RECORDS" after "5. Gloves" with
+    text below, if no 6 comes later. (A manual with the sections 10, 20 and 30 does not count them.)
+    "Note:" is a label there if all such lines above are labels. Numbered lines with nothing below
+    are rows of a table or steps, no outline, unless they stand out.
     """
-    strong = [
-        block
+    outline = [
+        (block, below)
         for block, below in pairwise(blocks)
         if _is_strong_heading(block) and (block.stands_out or below.heading_level is None)
     ]
-    if len(strong) < MIN_NUMBERED_HEADINGS_FOR_STRUCTURE:
+    is_short = len(outline) < MIN_NUMBERED_HEADINGS_FOR_STRUCTURE
+    if is_short and not _is_short_outline(blocks, outline):
         return blocks
     # With "2.1" and "3.1" but no "2" or "3", the titles above them are the ones without a number.
     # In chapter 3 of a manual, though, all sections start with a 3.
-    sections = {_numbers(block)[0] for block in strong if _is_numbered_heading(block)}
-    if len(sections) > 1 and all(block.heading_level != 1 for block in strong):
+    sections = {_numbers(block)[0] for block, _ in outline if _is_numbered_heading(block)}
+    if len(sections) > 1 and all(block.heading_level != 1 for block, _ in outline):
         return blocks
-    return [
-        b
-        if b.heading_level is None or _is_strong_heading(b) or contents.names(b)
-        else Block(b.text, b.page, None)
-        for b in blocks
-    ]
+    result: list[Block] = []
+    above: Block | None = None
+    numbered = [block for block in blocks if _is_strong_heading(block)]
+    counts = _is_numbered_heading(numbered[0]) and _numbers(numbered[0])[0] == 1
+    with_colon: set[bool] = set()  # for each line such as "Note:" above, whether numbers end there
+    for block, below in _with_next(blocks):
+        if _is_strong_heading(block):
+            above, numbered = block, numbered[1:]
+        elif block.heading_level is not None and not contents.names(block):
+            next_number = next(iter(numbered), None)
+            ends = counts and _numbers_end(above, next_number)
+            # In a longer file, one that looks like the text may be the head of a table.
+            is_seen = block.stands_out or (is_short and above and not above.stands_out)
+            is_label = block.text.endswith(":") and not next_number and with_colon == {False}
+            if block.text.endswith(":") and above and next_number:
+                with_colon.add(ends)
+            if is_label or not (ends and is_seen and below.heading_level is None):
+                block = Block(block.text, block.page, None)
+        result.append(block)
+    return result
+
+
+def _is_short_outline(blocks: list[Block], outline: list[tuple[Block, Block]]) -> bool:
+    """True if these headings, each with the block after it, are the sections of a short policy: 1,
+    2, 3 and maybe 4, with no other section above them. The name of the policy may stand there, with
+    a date or an introduction. A list of three key points has nothing below each.
+    """
+    if not _are_sections(outline):
+        return False
+    above = pairwise(blocks[: blocks.index(outline[0][0]) + 1])
+    return not _has_a_section([pair for pair in above if pair[0].heading_level is not None])
+
+
+def _numbers_end(above: Block | None, below: Block | None) -> bool:
+    """True if the number of the heading `below` does not go on from that of the one `above`."""
+    if not above or not _is_numbered_heading(above):
+        return False
+    return below is None or (_is_numbered_heading(below) and _numbers(below) <= _numbers(above))
 
 
 def _with_policy_titles(blocks: list[Block]) -> list[Block]:
@@ -1146,17 +1255,54 @@ def _mark_tables(pages: list[PdfPage]) -> None:
     """
     lines = [line for page in pages for line in page.lines if line.place]
     head: PdfLine | None = None
+    row: PdfLine | None = None
+    numbers: set[tuple[str, bool]] = set()  # of the titles above, and whether they are bold
     for line, below in pairwise([*lines, PdfLine()]):
+        if row and not line.in_margin and _is_next_title(line, row, numbers):
+            head = row = None
         if head and line.is_row_below(head):
+            row = line if line.starts_a_row_below(head) else row
             cells = line.cells(head)
         elif _is_table_head(cells := line.cells(below)):
-            head = line
+            head, row = line, None
         else:
             if not line.in_margin:  # a table goes on below the header of the next page
-                head = None
+                head = row = None
+                if numbered := NUMBERED_HEADING.match(line.text):
+                    numbers.add((numbered[1].removesuffix(".0"), line.is_bold))
             continue
         if len(cells) > 1 and heading_level(" ".join(cells)) is not None:
             line.text = CELL_SEPARATOR.join(cells)
+
+
+def _is_next_title(line: PdfLine, row: PdfLine, numbers: set[tuple[str, bool]]) -> bool:
+    """True if a line right below a row of a table is a title, though it stands in the columns.
+
+    It looks stronger than the row, or it has another kind of number, which goes on from one of the
+    `numbers` above the table: "2.2 Weekends" after "2.1 Weekdays" and the rows 1 to 3. Somebody may
+    have made a row bold, though. Then its number goes on from the row above.
+    """
+    number, number_of_row = _first_number(line), _first_number(row)
+    before = _number_before(number)
+    if line.is_bold > row.is_bold or line.letter_size >= LARGER * row.letter_size:
+        is_next_row = before and before == number_of_row
+        return not is_next_row or (before, line.is_bold) in numbers
+    is_other_kind = number.count(".") != number_of_row.count(".")
+    return is_other_kind and any(before == each for each, _ in numbers)
+
+
+def _first_number(line: PdfLine) -> str:
+    """ "2" for "2 | Gloves", "2.1" for "2.1 Weekends"."""
+    match = FIRST_NUMBER.match(line.text)
+    return match[0].strip() if match else ""
+
+
+def _number_before(number: str) -> str:
+    """ "2" for "3", "3.0" and "2.1", "3.2" for "3.3", nothing for "1"."""
+    if not number:
+        return ""
+    *section, last = number.removesuffix(".0").split(".")
+    return ".".join(section if last == "1" else [*section, str(int(last) - 1)])
 
 
 def _is_table_head(cells: list[str]) -> bool:
