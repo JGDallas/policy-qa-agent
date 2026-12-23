@@ -3,6 +3,7 @@ name = "policyqa"
 version = "0.1.0"
 description = "Policy Q&A agent: grounded answers with citations from public policy documents"
 readme = "README.md"
+license = "MIT"
 requires-python = ">=3.12"
 dependencies = [
     "anthropic>=2.23.0",

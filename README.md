@@ -482,3 +482,7 @@ docs/demo-script.md      script for the recorded demo (not recorded)
 ```
 
 Configuration is environment variables only; see `.env.example`.
+
+## License
+
+MIT, see [LICENSE](LICENSE). The policy documents are not in this repository and belong to their publishers.
