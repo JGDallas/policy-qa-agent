@@ -41,7 +41,7 @@ class _Piece:
 def split_long_text(text: str, limit: int = MAX_CHARS) -> list[str]:
     """Split text into parts of at most `limit` characters, preferring sentence ends.
 
-    A single sentence longer than the limit is cut hard, since that beats losing text.
+    A single sentence longer than the limit, such as a table, is cut between two words.
     """
     if len(text) <= limit:
         return [text]
@@ -52,8 +52,11 @@ def split_long_text(text: str, limit: int = MAX_CHARS) -> list[str]:
             if current:
                 parts.append(current)
                 current = ""
-            parts.append(sentence[:limit])
-            sentence = sentence[limit:]
+            end = sentence.rfind(" ", 1, limit + 1)
+            if end < 0:  # a single word
+                end = limit
+            parts.append(sentence[:end])
+            sentence = sentence[end:].lstrip()
         if current and len(current) + 1 + len(sentence) > limit:
             parts.append(current)
             current = sentence

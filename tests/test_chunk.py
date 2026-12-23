@@ -1,4 +1,12 @@
-from policyqa.ingest.chunk import MAX_CHARS, MIN_CHARS, chunk_blocks, repeated_titles
+import pytest
+
+from policyqa.ingest.chunk import (
+    MAX_CHARS,
+    MIN_CHARS,
+    chunk_blocks,
+    repeated_titles,
+    split_long_text,
+)
 from policyqa.ingest.extract import Block
 
 TITLE = "Example Policy"
@@ -42,6 +50,22 @@ def test_no_chunk_exceeds_max_chars_even_without_sentence_breaks():
     chunks = chunk_blocks([body("x" * 5000)], TITLE)
     assert all(len(chunk.text) <= MAX_CHARS for chunk in chunks)
     assert sum(len(chunk.text) for chunk in chunks) == 5000
+
+
+def test_a_sentence_longer_than_a_passage_is_cut_between_two_words():
+    """The dose in "Amoxicillin 250 mg" was cut in two, and a search found neither half."""
+    sentence = " ".join(f"word{number}" for number in range(1000))
+    chunks = chunk_blocks([body(sentence)], "Doses")
+    assert all(len(chunk.text) <= MAX_CHARS for chunk in chunks)
+    assert " ".join(chunk.text for chunk in chunks) == sentence
+
+
+@pytest.mark.parametrize("limit", [97, 98, 99, 100, 101])
+def test_a_long_sentence_is_never_cut_too_late(limit):
+    sentence = " ".join(["ninechars"] * 40)
+    parts = split_long_text(sentence, limit)
+    assert max(map(len, parts)) <= limit
+    assert " ".join(parts) == sentence
 
 
 def test_long_paragraph_splits_at_sentence_ends():
