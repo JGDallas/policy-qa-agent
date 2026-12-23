@@ -28,10 +28,14 @@ from policyqa.logs import configure_logging
 
 PREVIEW_CHARS = 300
 
+# What a Passage is made of, in this order: `_passage`.
+PASSAGE_COLUMNS = """c.id, d.id, d.title, d.publisher, d.source_url, c.section_path, c.page, c.text,
+           (select count(*) from chunks where document_id = d.id)"""
+
 # `<=>` is pgvector's cosine distance (0 = identical direction, 2 = opposite). The %s that
 # follows each vector is filled in by psycopg, never by string formatting.
-SEARCH_SQL = """
-    select c.id, d.id, d.title, d.publisher, d.source_url, c.section_path, c.page, c.text,
+SEARCH_SQL = f"""
+    select {PASSAGE_COLUMNS},
            c.embedding <=> %s as distance
     from chunks c
     join documents d on d.id = c.document_id
@@ -45,8 +49,8 @@ SEARCH_SQL = """
 # OR means a passage matches if it has any of the words, and ts_rank_cd ranks the ones with
 # more of them, closer together, higher. A question made only of stop words becomes an empty
 # query, which matches nothing.
-KEYWORD_SQL = """
-    select c.id, d.id, d.title, d.publisher, d.source_url, c.section_path, c.page, c.text,
+KEYWORD_SQL = f"""
+    select {PASSAGE_COLUMNS},
            ts_rank_cd(c.fts, q.tsq) as rank
     from chunks c
     join documents d on d.id = c.document_id
@@ -60,8 +64,8 @@ KEYWORD_SQL = """
 
 # The passage a number of places on from each given one, if it is in the same document and section.
 # Results keep the order of the given ids.
-ADJACENT_SQL = """
-    select c.id, d.id, d.title, d.publisher, d.source_url, c.section_path, c.page, c.text
+ADJACENT_SQL = f"""
+    select {PASSAGE_COLUMNS}
     from chunks given
     join chunks c on c.document_id = given.document_id
                  and c.ordinal = given.ordinal + %s
@@ -72,8 +76,8 @@ ADJACENT_SQL = """
 """
 
 # Every other passage of some documents, one document after another, each in reading order.
-REST_SQL = """
-    select c.id, d.id, d.title, d.publisher, d.source_url, c.section_path, c.page, c.text
+REST_SQL = f"""
+    select {PASSAGE_COLUMNS}
     from chunks c
     join documents d on d.id = c.document_id
     where d.id = any(%s) and c.id <> all(%s) and d.audience = any(%s)
@@ -101,6 +105,7 @@ class Passage:
     # Scale depends on the producer: cosine similarity (search), ts_rank_cd (keyword_search)
     # or a fused rank score (rrf). Only compare scores that came from the same list.
     score: float
+    document_passages: int = 0  # how many its document has in all; 0 if nobody counted them
 
 
 def search(
@@ -184,7 +189,7 @@ def rest_of_documents(
 
 def _passage(row: Sequence, score: float) -> Passage:
     """The one place a database row becomes a Passage, so both searches agree on its shape."""
-    chunk_id, doc_id, title, publisher, url, section_path, page, text = row
+    chunk_id, doc_id, title, publisher, url, section_path, page, text, document_passages = row
     return Passage(
         chunk_id=chunk_id,
         document_id=doc_id,
@@ -195,6 +200,7 @@ def _passage(row: Sequence, score: float) -> Passage:
         page=page,
         text=text,
         score=score,
+        document_passages=document_passages,
     )
 
 
