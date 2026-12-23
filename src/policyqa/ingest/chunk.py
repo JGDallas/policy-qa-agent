@@ -171,7 +171,7 @@ def chunk_blocks(blocks: list[Block], doc_title: str) -> list[Chunk]:
     """
     chunks: list[Chunk] = []
     for headings, group in groupby(_place(blocks), key=lambda item: item.headings):
-        titles = [heading.title for heading in headings]
+        titles = [heading.title for heading in headings if heading.title]
         path = PATH_JOINER.join(titles) if titles else doc_title
         innermost = titles[-1] if titles else None
         for piece in _section_chunks([item.block for item in group]):

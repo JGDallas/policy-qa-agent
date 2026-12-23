@@ -427,6 +427,59 @@ def test_pdf_policies_with_the_same_headings_in_one_file_keep_all_their_rules():
     ]
 
 
+SHARPS = "SHARPS INJURIES\n1 Purpose\nSafety.\n2 Records\nKeep reports for 30 years."
+VISITORS = "1 Purpose\nTo know who is here.\n2 Records\nKeep the book for 1 year."
+
+
+def test_pdf_sections_of_a_file_with_several_policies_are_filed_under_their_title():
+    """The title of the next policy at the end of the one before would turn its rule around:
+    "Keep reports for 30 years. VISITOR SIGN-IN"."""
+    assert passages([f"{SHARPS}\nVISITOR SIGN-IN\n{VISITORS}"]) == [
+        ("SHARPS INJURIES > 1 Purpose", "Safety."),
+        ("SHARPS INJURIES > 2 Records", "Keep reports for 30 years."),
+        ("VISITOR SIGN-IN > 1 Purpose", "To know who is here."),
+        ("VISITOR SIGN-IN > 2 Records", "Keep the book for 1 year."),
+    ]
+
+
+@pytest.mark.parametrize("above", ["Visitor sign-in", "", None])
+def test_pdf_a_policy_without_a_title_in_capitals_is_not_filed_under_the_one_before(above):
+    """None: it starts on the next page, and the capitals above are the end of the one before."""
+    spills = "SPILLS\n1 Purpose\nTo keep the floor dry.\n2 Records\nWrite it in the log."
+    first = f"{spills}\n{SHARPS}\n{'NEVER RECAP A NEEDLE' if above is None else above}"
+    found = passages([first, VISITORS] if above is None else [f"{first}\n{VISITORS}"])
+    assert [section for section, _ in found] == [
+        "SPILLS > 1 Purpose",
+        "SPILLS > 2 Records",
+        "SHARPS INJURIES > 1 Purpose",
+        "SHARPS INJURIES > 2 Records",
+        "1 Purpose",
+        "2 Records",
+    ]
+    assert not [text for _, text in found if text != text.strip()]
+
+
+def test_pdf_a_title_named_by_the_contents_stands_even_if_it_is_not_right_above_the_sections():
+    contents = "Contents\nSPILLS ........ 2\nSHARPS INJURIES ........ 3\nVISITOR SIGN-IN ........ 4"
+    spills = "SPILLS\n1 Purpose\nTo keep the floor dry.\n2 Records\nWrite it in the log."
+    found = passages(
+        [contents, spills, SHARPS, f"VISITOR SIGN-IN\nIn force since May.\n{VISITORS}"]
+    )
+    assert [section for section, _ in found][-3:] == [
+        "VISITOR SIGN-IN",
+        "VISITOR SIGN-IN > 1 Purpose",
+        "VISITOR SIGN-IN > 2 Records",
+    ]
+
+
+@pytest.mark.parametrize("codes", ["", "\nCodes for the form:\n1 Medical care\n2 Surgery"])
+def test_pdf_one_line_in_capitals_over_a_first_section_does_not_make_several_policies(codes):
+    """As in the billing manual, where the end of a column heading stands above such a list."""
+    found = passages([SHARPS + codes])
+    assert not [section for section, _ in found if "SHARPS" in section]
+    assert "SHARPS INJURIES" in found[0][1]
+
+
 def test_pdf_steps_that_two_procedures_share_are_not_a_contents_list():
     """They come again in one piece. Between the entries of a contents list there is text later."""
     shared = ["2.2 Tell the charge nurse", "2.3 Fill in an incident report"]

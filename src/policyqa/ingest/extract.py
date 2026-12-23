@@ -132,7 +132,9 @@ HTML_HEADING_TAGS = {"h1": 1, "h2": 2, "h3": 3, "h4": 4}
 class Block:
     text: str
     page: int | None  # 1-based; PDFs only
-    heading_level: int | None  # 1-4 when the block is a heading; 0 for a title above all of them
+    # 1-4 when the block is a heading; 0 for a title above all of them, which may be empty: the
+    # sections after it have none.
+    heading_level: int | None
 
 
 def heading_level(line: str) -> int | None:
@@ -397,6 +399,8 @@ def blocks_from_pdf_pages(pages: list[str]) -> list[Block]:
         blocks.extend(_page_blocks(lines, page_number, contents, dotted_titles[page_number - 1]))
     blocks = _demote_loose_headings(_numbered_lists_to_text(blocks), contents)
     blocks = _drop_table_of_contents(_drop_section_contents(blocks))
+    if not contents.titles_on:
+        blocks = _with_policy_titles(blocks)
     # Each header and footer line once, at the end, unless the text says the same. It may be the
     # only place with a phone number or the date of the policy.
     everything = "".join(letters_and_digits(b.text) for b in blocks)
@@ -582,6 +586,36 @@ def _demote_loose_headings(blocks: list[Block], contents: _Contents) -> list[Blo
         else Block(b.text, b.page, None)
         for b in blocks
     ]
+
+
+def _with_policy_titles(blocks: list[Block]) -> list[Block]:
+    """In a file with several numbered policies, put the sections of each under its title.
+
+    That is a line in capitals right above "1 Purpose", and there are at least two of them. Left
+    where it stands, at the end of the policy before, it would seem to belong to the rule there. A
+    policy without such a line gets an empty title, or its sections would stand under the title of
+    the one before.
+    """
+    starts = [
+        position
+        for position, block in enumerate(blocks)
+        if _is_numbered_heading(block) and NUMBERED_HEADING.match(block.text).group(1) == "1"
+    ]
+    titles = {
+        start - 1
+        for start in starts
+        if start
+        and blocks[start - 1].page == blocks[start].page
+        and _is_all_caps_title(blocks[start - 1].text)
+    }
+    if len(titles) < 2:
+        return blocks
+    result: list[Block] = []
+    for position, block in enumerate(blocks):
+        if position in starts and position - 1 not in titles:
+            result.append(Block("", block.page, 0))
+        result.append(Block(block.text, block.page, 0) if position in titles else block)
+    return result
 
 
 def _is_strong_heading(block: Block) -> bool:
