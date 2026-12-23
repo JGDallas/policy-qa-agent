@@ -8,7 +8,7 @@ from policyqa.ingest.chunk import Chunk
 from policyqa.ingest.fetch import ManifestEntry
 from policyqa.ingest.load import load_document
 from policyqa.retrieval.retrieve import MODES, RetrievalDeps, retrieve
-from policyqa.retrieval.search import search
+from policyqa.retrieval.search import rest_of_documents, search
 
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
 EMBEDDER = FakeEmbedder()
@@ -231,3 +231,68 @@ def test_follow_adds_in_the_order_of_the_passages_they_follow(conn, split_sectio
         "It shuts at noon.",
         "They are due within sixty days.",
     ]
+
+
+# ---- whole_policies: the rest of a short policy that several of the best passages come from ----
+
+VISITS = [
+    "Visitors must leave at eight.",
+    "Badges are blue.",
+    "Visitors may stay overnight.",
+    "Parking is free.",
+]
+
+
+def load_policy(conn, doc_id: str, texts: list[str], audience: str = LAB) -> None:
+    """One document with a section per text, so that no passage follows another in its section."""
+    entry = ManifestEntry(
+        doc_id, "Title", "Test Org", f"https://example.org/{doc_id}", "html", audience=audience
+    )
+    chunks = [Chunk(i, f"Part {i}", f"Part {i}", 1, text) for i, text in enumerate(texts)]
+    load_document(conn, entry, "sha", NOW, chunks, EMBEDDER.embed_passages(texts))
+
+
+def test_a_short_policy_with_two_of_the_best_passages_is_sent_whole(conn, corpus):
+    """Its other passages may say the opposite, so they come too, in the order of the policy."""
+    load_policy(conn, "r-visits", VISITS)
+    best = run(conn, "vector", "visitors must leave stay overnight", k=2)
+    assert doc_ids(best) == ["r-visits", "r-visits"]
+    found = run(conn, "vector", "visitors must leave stay overnight", k=2, whole_policies=1)
+    assert found[:2] == best
+    assert texts_of(found[2:]) == ["Badges are blue.", "Parking is free."]
+
+
+def test_a_policy_with_only_one_of_the_best_passages_is_not_sent_whole(conn, corpus):
+    load_policy(conn, "r-visits", VISITS)
+    assert len(run(conn, "vector", "badges are blue", k=1, whole_policies=1)) == 1
+
+
+def test_a_long_policy_is_not_sent_whole(conn, corpus, monkeypatch):
+    load_policy(conn, "r-visits", VISITS)
+    length = sum(len(text) for text in VISITS)
+    monkeypatch.setattr("policyqa.retrieval.retrieve.WHOLE_POLICY_MAX_CHARS", length)
+    assert len(run(conn, "vector", "visitors leave stay overnight", k=2, whole_policies=1)) == 4
+    monkeypatch.setattr("policyqa.retrieval.retrieve.WHOLE_POLICY_MAX_CHARS", length - 1)
+    assert len(run(conn, "vector", "visitors leave stay overnight", k=2, whole_policies=1)) == 2
+
+
+def test_the_policies_with_the_most_of_the_best_passages_are_sent_whole_first(conn):
+    # "apple" makes up more of these two passages, so this document holds the best rank.
+    load_policy(conn, "r-two", ["apple apple one", "apple apple two", "pear"])
+    load_policy(conn, "r-three", ["apple three", "apple four", "apple five", "plum"])
+    found = run(conn, "vector", "apple", k=5, whole_policies=1)
+    assert doc_ids(found[:2]) == ["r-two", "r-two"]
+    assert texts_of(found[5:]) == ["plum"]
+    found = run(conn, "vector", "apple", k=5, whole_policies=2)
+    assert texts_of(found[5:]) == ["plum", "pear"]
+
+
+def test_whole_policies_and_follow_together_repeat_nothing(conn, split_section):
+    found = run(conn, "vector", "breach letters sixty days", k=2, follow=True, whole_policies=1)
+    assert len({p.chunk_id for p in found}) == len(found)
+
+
+def test_rest_of_documents_never_returns_an_audience_the_user_may_not_see(conn):
+    load_policy(conn, "r-secret", ["one", "two"], audience="retrieve-secret")
+    assert rest_of_documents(conn, ["r-secret"], [], [LAB]) == []
+    assert len(rest_of_documents(conn, ["r-secret"], [], ["retrieve-secret"])) == 2

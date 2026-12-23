@@ -10,6 +10,7 @@ A mode is the stages joined by "+": vector search always; "hybrid" adds keyword 
 model that reads question and passage together.
 """
 
+from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Protocol
@@ -18,7 +19,14 @@ import psycopg
 
 from policyqa.ingest.embed import Embedder
 from policyqa.retrieval.fuse import rrf
-from policyqa.retrieval.search import Passage, following, keyword_search, search
+from policyqa.retrieval.search import (
+    Passage,
+    following,
+    keyword_search,
+    rest_of_documents,
+    search,
+    short_documents,
+)
 
 MODES = (
     "vector",
@@ -34,6 +42,12 @@ CANDIDATES = 50
 # only one wording (staff words or policy words); with the usual 60 it lost to passages that were
 # middling for both. Numbers, and why the rewrite is not weighted: docs/week-5-notes.md.
 REWRITE_FUSION_C = 10
+# A policy is worth reading whole when this many of the best passages come from it, and it is no
+# longer than this (about twelve pages; a long manual would cost more than it adds). A policy can
+# say one thing in one section and the opposite in another, and only one of the two tends to rank
+# high. Numbers: docs/week-5-notes.md.
+WHOLE_POLICY_MIN_PASSAGES = 2
+WHOLE_POLICY_MAX_CHARS = 35_000
 
 Rewriter = Callable[[str], str]
 
@@ -62,12 +76,14 @@ def retrieve(
     audiences: Sequence[str] = ("all",),
     candidates: int = CANDIDATES,
     follow: bool = False,
+    whole_policies: int = 0,
 ) -> list[Passage]:
     """Return the k best passages for the question using the stages the mode names.
 
     `candidates` is how many results each search contributes before fusion narrows them.
-    `follow` adds, after the k best, the next passage of the section each of them comes from, so
-    up to 2k come back.
+    `follow` adds, after the k best, the next passage of the section each of them comes from.
+    `whole_policies` then adds the rest of up to that many short policies which several of the k
+    best come from.
     """
     if mode not in MODES:
         raise ValueError(f"unknown retrieval mode {mode!r}; choose one of {', '.join(MODES)}")
@@ -96,7 +112,19 @@ def retrieve(
     if deps.reranker is not None and "rerank" in stages:
         ordered = _rerank(deps.reranker, question, ordered)
     best = ordered[:k]
-    return best + following(conn, best, audiences) if follow else best
+    found = best + following(conn, best, audiences) if follow else best
+    if whole_policies:
+        chosen = _worth_reading_whole(conn, best)[:whole_policies]
+        found = found + rest_of_documents(conn, chosen, found, audiences)
+    return found
+
+
+def _worth_reading_whole(conn: psycopg.Connection, best: list[Passage]) -> list[str]:
+    """The short policies that several of the best passages come from, the most passages first."""
+    counts = Counter(p.document_id for p in best)
+    several = [doc for doc, count in counts.most_common() if count >= WHOLE_POLICY_MIN_PASSAGES]
+    short = short_documents(conn, several, WHOLE_POLICY_MAX_CHARS)
+    return [doc for doc in several if doc in short]
 
 
 def _rerank(reranker: Reranker, question: str, candidates: list[Passage]) -> list[Passage]:

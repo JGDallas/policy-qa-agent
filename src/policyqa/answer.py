@@ -228,6 +228,7 @@ def answer_question(
         audiences,
         settings.retrieval_candidates,
         follow=settings.follow_passages,
+        whole_policies=settings.whole_policies,
     )
     if passages:
         message = client.beta.messages.create(

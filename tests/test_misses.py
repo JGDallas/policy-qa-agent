@@ -3,11 +3,12 @@ from datetime import UTC, datetime
 import pytest
 from conftest import FakeEmbedder
 
-from policyqa.evals.misses import deep_rank
-from policyqa.evals.questions import Expected
+from policyqa.evals.misses import deep_rank, explain
+from policyqa.evals.questions import Expected, LabelledQuestion
 from policyqa.ingest.chunk import Chunk
 from policyqa.ingest.fetch import ManifestEntry
 from policyqa.ingest.load import load_document
+from policyqa.retrieval.retrieve import RetrievalDeps
 
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
 EMBEDDER = FakeEmbedder()
@@ -69,3 +70,26 @@ def test_a_phrase_picks_the_one_passage_that_holds_it(conn, corpus):
 
     assert ranked("gamma zulu") == 2
     assert ranked("yankee zulu") is None
+
+
+def test_the_sent_column_needs_every_label_of_a_question_that_needs_them_all(conn, corpus):
+    def sent(*labels: str, all_needed: bool) -> str:
+        expected = tuple(Expected(doc, doc) for doc in labels)
+        asked = LabelledQuestion("q", TEXT, expected, "everyday", "Ref.", all_needed)
+        return explain(conn, RetrievalDeps(EMBEDDER, rewriter=str), asked, str, (LAB,))[-1]
+
+    assert sent("m-first", "m-nowhere", all_needed=False) == "1"
+    assert sent("m-first", "m-nowhere", all_needed=True) == "-"
+    assert sent("m-first", "m-third", all_needed=True) == "3"
+
+
+def test_the_sent_column_counts_the_rest_of_a_short_policy(conn, corpus):
+    """More passages match the question than are ranked, so the last one comes with its policy."""
+    texts = [f"alpha beta gamma delta {n}" for n in range(14)] + ["nothing in common"]
+    entry = ManifestEntry("m-whole", "Title", "Org", "https://example.org/m", "html", LAB)
+    chunks = [Chunk(i, f"Part {i}", f"Part {i}", 1, text) for i, text in enumerate(texts)]
+    load_document(conn, entry, "sha", NOW, chunks, EMBEDDER.embed_passages(texts))
+    label = (Expected("m-whole", "Part 14"),)
+    asked = LabelledQuestion("q", TEXT, label, "everyday", "Ref.")
+    row = explain(conn, RetrievalDeps(EMBEDDER, rewriter=str), asked, str, (LAB,))
+    assert row[-1] != "-"

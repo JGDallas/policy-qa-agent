@@ -114,8 +114,9 @@ def explain(
         audiences,
         settings.retrieval_candidates,
         follow=settings.follow_passages,
+        whole_policies=settings.whole_policies,
     )
-    return [*row, show(hit_rank(top, q.expected))]
+    return [*row, show(hit_rank(top, q.expected, q.all_needed))]
 
 
 WIDTHS = (6, 7, 9, 10, 26)

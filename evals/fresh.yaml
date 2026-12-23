@@ -173,6 +173,7 @@ questions:
     # Corrected in week 5: the reference used only section VI of the UC Davis policy, which section
     # III contradicts. Earlier f19 grades were made against the old reference.
     reference: "It depends on the hospital. UCI Health's policy covers hospital-based professional fees and its own providers' services. UC Davis Health's policy contradicts itself: one section says it does not apply to separately billed physician services other than emergency room physicians, another says it applies to UC Davis Health Physicians and to doctors who give necessary or emergency care at the hospital. A complete answer reports both UC Davis statements; giving only one of them as that hospital's rule is partial."
+    all_needed: true
     expected:
       - document_id: ucd-charity-care
         section_path: "VI. ELIGIBILITY PROCEDURES"
@@ -188,6 +189,7 @@ questions:
     style: same-words
     question: "A patient has a C. difficile infection. Should staff wash with soap and water or is hand sanitizer enough?"
     reference: "The documents differ. CDC's hand hygiene guidance prefers hand sanitizer to soap and water even for a C. difficile patient unless hands are visibly dirty, and calls for soap and water during an outbreak. The University of Toledo policy instructs staff to always use soap and water once they have finished treating a C. difficile patient."
+    all_needed: true
     expected:
       - document_id: cdc-hand-hygiene
         section_path: "Clinical Safety: Hand Hygiene for Healthcare Workers > Recommendations > Follow specific recommendations when treating a patient with confirmed or suspected C. difficile infection"

@@ -70,6 +70,22 @@ FOLLOWING_SQL = """
     order by array_position(%s::bigint[], before.id)
 """
 
+# Every other passage of some documents, one document after another, each in reading order.
+REST_SQL = """
+    select c.id, d.id, d.title, d.publisher, d.source_url, c.section_path, c.page, c.text
+    from chunks c
+    join documents d on d.id = c.document_id
+    where d.id = any(%s) and c.id <> all(%s) and d.audience = any(%s)
+    order by array_position(%s::text[], d.id), c.ordinal
+"""
+
+SHORT_DOCUMENTS_SQL = """
+    select document_id from chunks
+    where document_id = any(%s)
+    group by document_id
+    having sum(length(text)) <= %s
+"""
+
 
 @dataclass(frozen=True)
 class Passage:
@@ -134,6 +150,29 @@ def following(
     """
     ids = [p.chunk_id for p in passages]
     rows = conn.execute(FOLLOWING_SQL, (ids, ids, list(audiences), ids)).fetchall()
+    return [_passage(row, score=0.0) for row in rows]
+
+
+def short_documents(
+    conn: psycopg.Connection, document_ids: Sequence[str], max_chars: int
+) -> set[str]:
+    """Those of the given documents whose whole text is at most `max_chars` long."""
+    rows = conn.execute(SHORT_DOCUMENTS_SQL, (list(document_ids), max_chars)).fetchall()
+    return {document_id for (document_id,) in rows}
+
+
+def rest_of_documents(
+    conn: psycopg.Connection,
+    document_ids: Sequence[str],
+    already: Sequence[Passage],
+    audiences: Sequence[str] = ("all",),
+) -> list[Passage]:
+    """All passages of these documents that are not in `already`, in the order given.
+
+    Score is 0: they are here to complete the document, not for matching the question.
+    """
+    ids, seen = list(document_ids), [p.chunk_id for p in already]
+    rows = conn.execute(REST_SQL, (ids, seen, list(audiences), ids)).fetchall()
     return [_passage(row, score=0.0) for row in rows]
 
 

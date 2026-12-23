@@ -73,6 +73,13 @@ def test_hit_rank_with_a_phrase_skips_other_passages_of_the_same_section():
     assert hit_rank([other], [label]) is None
 
 
+def test_hit_rank_for_a_question_that_needs_every_label_is_the_rank_of_the_last_one():
+    both = [Expected("d3", "C"), Expected("d1", "A")]
+    assert hit_rank(PASSAGES, both) == 1
+    assert hit_rank(PASSAGES, both, all_needed=True) == 3
+    assert hit_rank(PASSAGES, [*both, Expected("d9", "Z")], all_needed=True) is None
+
+
 def test_the_eval_retrieves_as_many_passages_as_the_model_is_sent():
     assert Settings.model_fields["context_passages"].default == K
 
@@ -169,6 +176,25 @@ def test_evaluate_finds_an_answer_in_the_next_passage_of_the_section(conn, corpu
     result = evaluate(conn, RetrievalDeps(EMBEDDER), [asked], "vector", k=1, audiences=[LAB])
     assert result.ranks == {"q5": 2}  # past k, so it was sent only as the next passage
     assert hits_at(result, 1) == 0
+
+
+def test_evaluate_counts_a_question_that_needs_both_passages_only_when_both_are_sent(conn, corpus):
+    labels = (Expected("ev-alpha", "Alpha"), Expected("ev-gamma", "Gamma"))
+    asked = LabelledQuestion("q6", "alcohol rub hands", labels, "everyday", all_needed=True)
+    deps = RetrievalDeps(EMBEDDER)
+    assert evaluate(conn, deps, [asked], "vector", k=1, audiences=[LAB]).ranks == {"q6": None}
+    assert evaluate(conn, deps, [asked], "vector", k=3, audiences=[LAB]).ranks["q6"] in (2, 3)
+
+
+def test_evaluate_finds_an_answer_in_the_rest_of_a_short_policy(conn, corpus):
+    entry = ManifestEntry("ev-whole", "Title", "Org", "https://example.org/w", "html", audience=LAB)
+    texts = ["Visitors leave at eight.", "Visitors sign in.", "Overnight stays are allowed."]
+    chunks = [Chunk(i, f"Part {i}", f"Part {i}", 1, text) for i, text in enumerate(texts)]
+    load_document(conn, entry, "sha", NOW, chunks, EMBEDDER.embed_passages(texts))
+    label = (Expected("ev-whole", "Part 2"),)
+    asked = LabelledQuestion("q7", "visitors leave at eight sign in", label, "everyday")
+    result = evaluate(conn, RetrievalDeps(EMBEDDER), [asked], "vector", k=2, audiences=[LAB])
+    assert result.ranks == {"q7": 3}
 
 
 def test_evaluate_calls_a_memoised_rewriter_once_per_question_across_modes(conn, corpus):
