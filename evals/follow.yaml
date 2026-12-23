@@ -23,7 +23,7 @@ questions:
     reference: "Teach them to avoid habits that raise the risk, such as saving unused medication. A caregiver can help manage the medicine if the patient has memory or thinking problems, and older adults need extra caution and closer monitoring, including for falls and constipation."
     expected:
       - document_id: cdc-opioid-pdf
-        section_path: "CDC Clinical Practice Guideline for Prescribing Opioids for Pain, United States, 2022 (MMWR RR 71(3))"
+        section_path: "Recommendation 8"
         contains: "saving unused medications"
   - id: n03
     style: everyday
@@ -63,7 +63,10 @@ questions:
     reference: "Validated tools such as the Drug Abuse Screening Test (DAST), the Tobacco, Alcohol, Prescription medication, and other Substance use Tool (TAPS), and the three-question version of the Alcohol Use Disorders Identification Test."
     expected:
       - document_id: cdc-opioid-pdf
-        section_path: "CDC Clinical Practice Guideline for Prescribing Opioids for Pain, United States, 2022 (MMWR RR 71(3))"
+        section_path: "Recommendation 7"
+        contains: "Drug Abuse Screening Test (DAST)"
+      - document_id: cdc-opioid-pdf
+        section_path: "Recommendation 8"
         contains: "Drug Abuse Screening Test (DAST)"
   - id: n08
     style: everyday

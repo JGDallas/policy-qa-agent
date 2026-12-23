@@ -27,7 +27,7 @@ questions:
     reference: "Medicare pays 80 percent of $31.85 for 2026 services, or of the actual charge if that is lower. It is billed separately to the MAC under HCPCS code Q3014, and the patient owes any unmet deductible plus coinsurance."
     expected:
       - document_id: cms-mln-telehealth
-        section_path: "Telehealth & Remote Monitoring (MLN901705)"
+        section_path: "Telehealth Billing & Payment"
         contains: "80% of the lesser of the actual charge"
   - id: g03
     style: everyday
@@ -35,7 +35,7 @@ questions:
     reference: "Talk about the unexpected result with the patient in a nonjudgmental way, avoiding stigmatizing words such as calling a specimen clean or dirty. Asking first can explain the result and make confirmatory testing unnecessary; if it stays unexplained, a more selective confirmatory test may be warranted."
     expected:
       - document_id: cdc-opioid-pdf
-        section_path: "CDC Clinical Practice Guideline for Prescribing Opioids for Pain, United States, 2022 (MMWR RR 71(3))"
+        section_path: "Recommendation 10"
         contains: "discuss unexpected results with patients in a nonjudgmental manner"
   - id: g04
     style: same-words
@@ -43,10 +43,10 @@ questions:
     reference: "Run them through ASETT, the CMS testing tool reached through its Identity Management system. Its test transaction tool checks syntax, compliance and business rules in formats such as ASC X12 5010, NCPDP D.0, ICD-10 codes and unique identifiers."
     expected:
       - document_id: mln-cms1500
-        section_path: "ASETT"
+        section_path: "Electronic Transactions Implementation & Companion Guides > ASETT"
         contains: "the Test Transaction Tool checks"
       - document_id: mln-cms1450
-        section_path: "ASETT"
+        section_path: "Electronic Transactions Implementation & Companion Guides > ASETT"
         contains: "the Test Transaction Tool checks"
   - id: g05
     style: same-words

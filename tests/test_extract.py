@@ -607,3 +607,162 @@ def test_pdf_sentence_above_a_revision_note_is_text_not_title():
         "These services are covered.",
         "More text.",
     ]
+
+
+def headings(pages: list[str]) -> list[tuple[str, int | None, int]]:
+    blocks = blocks_from_pdf_pages(pages)
+    return [(b.text, b.page, b.heading_level) for b in blocks if b.heading_level is not None]
+
+
+def test_pdf_titles_named_by_the_contents_are_headings():
+    pages = [
+        "Contents\nLate Arrivals ........ 2\nMedication Refills ........ 3",
+        "Late Arrivals\nAsk the patient to rebook.",
+        "Medication Refills\nAnswered in two days.",
+    ]
+    assert headings(pages) == [("Late Arrivals", 2, 0), ("Medication Refills", 3, 0)]
+
+
+def test_pdf_title_is_a_heading_only_on_the_page_the_contents_name():
+    """The cover shifts all printed numbers by the same amount. Elsewhere it is a mention."""
+    pages = [
+        "Staff Handbook",
+        "Late Arrivals .... 1\nMedication Refills .... 2\nDress Code .... 3",
+        "Late Arrivals\nAsk the patient to rebook. See also\nMedication Refills\nand the schedule.",
+        "Medication Refills\nAnswered in two days.",
+        "Dress Code\nBadges are worn.",
+    ]
+    assert headings(pages) == [
+        ("Late Arrivals", 3, 0),
+        ("Medication Refills", 4, 0),
+        ("Dress Code", 5, 0),
+    ]
+
+
+def test_pdf_sections_of_a_handbook_are_filed_under_the_policy_the_contents_name():
+    policies = ["Late Arrivals", "Medication Refills", "Dress Code"]
+    contents = "\n".join(f"{name} ........ {n}" for n, name in enumerate(policies, start=2))
+    pages = [contents] + [
+        f"{name}\n1 Purpose\nWhy we have {name}.\n2 Policy\nWhat to do about {name}."
+        for name in policies
+    ]
+    assert passages(pages) == [
+        passage
+        for name in policies
+        for passage in (
+            (f"{name} > 1 Purpose", f"Why we have {name}."),
+            (f"{name} > 2 Policy", f"What to do about {name}."),
+        )
+    ]
+
+
+def test_pdf_sections_stay_side_by_side_when_a_title_of_the_contents_is_not_found():
+    """FEES could be a part of Dress Code or the missing "Prices", so nothing is said about it."""
+    pages = [
+        "Late Arrivals .... 2\nDress Code .... 3\nPrices .... 4",
+        "Late Arrivals\nAsk the patient to rebook.",
+        "Dress Code\nBadges are worn.",
+        "FEES AND CHARGES\nCopies are free.",
+    ]
+    assert headings(pages) == [
+        ("Late Arrivals", 2, 1),
+        ("Dress Code", 3, 1),
+        ("FEES AND CHARGES", 4, 1),
+    ]
+
+
+def test_pdf_numbered_titles_of_the_contents_keep_their_levels():
+    pages = [
+        "1 Scope ........ 2\n1.1 Staff ........ 2\n2 Policy ........ 3",
+        "1 Scope\nEverybody.\n1.1 Staff\nPaid or not.",
+        "2 Policy\nWear a badge.\nEXCEPTIONS\nNone.",
+    ]
+    assert headings(pages) == [
+        ("1 Scope", 2, 1),
+        ("1.1 Staff", 2, 2),
+        ("2 Policy", 3, 1),
+        ("EXCEPTIONS", 3, 1),
+    ]
+
+
+def test_pdf_title_named_by_the_contents_ends_where_the_contents_say():
+    """Two lines in capitals are read as one wrapped title, unless we know better."""
+    pages = [
+        "DRESS CODE ........ 2\nFEES ........ 3",
+        "DRESS CODE\nSCOPE\nAll staff.",
+        "FEES\nCopies are free.",
+    ]
+    assert headings(pages)[:2] == [("DRESS CODE", 2, 0), ("SCOPE", 2, 1)]
+
+
+def test_pdf_contents_may_write_an_ampersand_for_and():
+    pages = [
+        "Fees & Charges ........ 2\nDress Code ........ 3",
+        "Fees and Charges\nFree.",
+        "Dress Code\nBadges.",
+    ]
+    assert headings(pages) == [("Fees and Charges", 2, 0), ("Dress Code", 3, 0)]
+
+
+def test_pdf_title_named_by_the_contents_may_wrap():
+    """Missed, its text would be filed under the section before it."""
+    pages = [
+        "Late Arrivals ........ 2\nCopies of Medical Records for Patients ........ 2",
+        "Late Arrivals\nAsk the patient to rebook.\nCopies of Medical\nRecords for Patients\nFree.",
+    ]
+    assert passages(pages) == [
+        ("Late Arrivals", "Ask the patient to rebook."),
+        ("Copies of Medical Records for Patients", "Free."),
+    ]
+
+
+def test_pdf_long_title_named_by_the_contents_is_made_whole():
+    """The contents name it by its first words, and its last line has no mark of its own."""
+    title = "RETURN TO WORK AFTER AN ILLNESS OR AN ACCIDENT AND WORKERS COMPENSATION"
+    pages = [
+        f"{title} ........ 2\nDRESS CODE ........ 3",
+        "RETURN TO WORK AFTER AN ILLNESS OR AN ACCIDENT AND\nWORKERS COMPENSATION\nBring a note.",
+        "DRESS CODE\nBadges are worn.",
+    ]
+    assert headings(pages) == [(title, 2, 0), ("DRESS CODE", 3, 0)]
+
+
+def test_pdf_title_named_by_the_contents_is_text_in_a_table_of_a_numbered_manual():
+    """FEES on page 2 is a column head. Only the FEES on page 3 is the appendix."""
+    numbered = "\n".join(f"{n} Part {n}\nText {n}." for n in range(1, 6))
+    pages = [
+        "1 Part 1 ........ 2\n5 Part 5 ........ 2\nFEES ........ 3",
+        f"{numbered}\nFEES\nCopies are free.",
+        "FEES\nForms cost $10.",
+    ]
+    assert headings(pages)[-2:] == [("5 Part 5", 2, 1), ("FEES", 3, 1)]
+
+
+def test_pdf_title_printed_again_on_the_next_page_does_not_interrupt_its_section():
+    pages = [
+        "Lockers ........ 2\nDRESS CODE ........ 2\nFees ........ 4",
+        "Lockers\nBring your own lock.\nDRESS CODE\nBADGES\nBadges are worn above",
+        "DRESS CODE\nthe waist.\nSHOES\nClosed toes only.",
+        "Fees\nCopies are free.",
+        "Fees\nForms cost $10.",
+    ]
+    assert passages(pages) == [
+        ("Lockers", "Bring your own lock."),
+        ("DRESS CODE > BADGES", "Badges are worn above\n\nthe waist."),
+        ("DRESS CODE > SHOES", "Closed toes only."),
+        ("Fees", "Copies are free.\n\nForms cost $10."),
+    ]
+
+
+def test_pdf_title_of_another_section_at_the_top_of_a_page_is_text():
+    pages = [
+        "Dress Code ........ 2\nRefills ........ 4\nLockers ........ 5",
+        "Dress Code\nBadges are worn. For fees, see",
+        "Lockers\nand the price list.",
+        "Refills\nAnswered in two days.",
+        "Lockers\nBring your own lock.",
+    ]
+    assert passages(pages)[0] == (
+        "Dress Code",
+        "Badges are worn. For fees, see\n\nLockers and the price list.",
+    )

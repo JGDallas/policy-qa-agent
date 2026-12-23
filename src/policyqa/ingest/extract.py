@@ -5,7 +5,8 @@ A block is one paragraph, list item, table row or heading. Headings are marked w
 """
 
 import re
-from collections import Counter
+from collections import Counter, defaultdict
+from collections.abc import Iterator
 from dataclasses import dataclass
 from itertools import groupby
 from pathlib import Path
@@ -114,7 +115,7 @@ HTML_HEADING_TAGS = {"h1": 1, "h2": 2, "h3": 3, "h4": 4}
 class Block:
     text: str
     page: int | None  # 1-based; PDFs only
-    heading_level: int | None  # 1-4 when the block is a heading
+    heading_level: int | None  # 1-4 when the block is a heading; 0 for a title above all of them
 
 
 def heading_level(line: str) -> int | None:
@@ -263,6 +264,80 @@ def _text_area(lines: list[str], furniture: set[str]) -> slice:
     return slice(start, end)
 
 
+@dataclass(frozen=True)
+class _Contents:
+    """What the dotted table of contents says. Numbered titles are left out: they need no help."""
+
+    pages: set[int]  # where it stands itself
+    titles_on: dict[int, list[str]]  # page of the file -> `_contents_key` of each title there
+    level: int  # 0 if every section is named, so all other headings are inside one; else 1
+
+    def names(self, block: Block) -> bool:
+        return _contents_key(block.text) in self.titles_on.get(block.page or 0, ())
+
+    def open_title(self, page: int) -> list[str]:
+        """The title of the section that goes on at the top of this page, if there is one."""
+        earlier = [p for p in self.titles_on if p < page]
+        return self.titles_on[max(earlier)][-1:] if earlier else []
+
+
+def _read_contents(pages: list[list[str]]) -> _Contents:
+    """Find the table of contents and the sections it names.
+
+    Printed page numbers differ from the pages of the file by a cover or two, by the same amount
+    everywhere. A title counts only on the page this leads to; on any other it is a mention.
+    """
+    pages_with: dict[str, set[int]] = defaultdict(set)
+    for page, lines in enumerate(pages, start=1):
+        for position in range(len(lines)):
+            for title in _possible_titles(lines, position):
+                pages_with[_contents_key(title)].add(page)
+    own_pages = {
+        page
+        for page, lines in enumerate(pages, start=1)
+        if _has_dotted_contents(lines, set(pages_with), len(pages))
+    }
+    entries = [
+        (match[1], int(match[2]))
+        for page in sorted(own_pages)
+        for line in pages[page - 1]
+        if (match := CONTENTS_ENTRY.match(line))
+    ]
+    shifts = Counter(
+        page - number
+        for title, number in entries
+        for page in pages_with.get(_contents_key(title), ())
+    )
+    shift = shifts.most_common(1)[0][0] if shifts else 0
+    titles_on: dict[int, list[str]] = defaultdict(list)
+    names_every_section = True
+    for title, number in entries:
+        key, page = _contents_key(title), number + shift
+        if page in pages_with.get(key, ()) and not NUMBERED_HEADING.match(title):
+            titles_on[page].append(key)
+        else:
+            names_every_section = False
+    return _Contents(own_pages, dict(titles_on), 0 if names_every_section else 1)
+
+
+def _possible_titles(lines: list[str], position: int) -> Iterator[str]:
+    """The line at `position`, then that line with the next one, and so on: a title may wrap."""
+    title: list[str] = []
+    for line in lines[position : position + 1 + MAX_TITLE_EXTRA_LINES]:
+        if not line or DOT_LEADER.search(line):
+            return
+        title.append(line)
+        yield _join_title(title)
+
+
+def _join_title(lines: list[str]) -> str:
+    """A title that wrapped, in one line."""
+    title = lines[0]
+    for line in lines[1:]:
+        title = f"{title}{line}" if title.endswith("-") else f"{title} {line}"
+    return title
+
+
 def _has_dotted_contents(lines: list[str], titles: set[str], page_count: int) -> bool:
     """True if most of the dotted lines on a page belong to a table of contents.
 
@@ -279,7 +354,7 @@ def blocks_from_pdf_pages(pages: list[str]) -> list[Block]:
     """Build blocks from the text of each PDF page (page 1 is pages[0])."""
     furniture = _furniture_keys(pages)
     pages_lines = [[" ".join(line.split()) for line in page.splitlines()] for page in pages]
-    titles = {_contents_key(x) for lines in pages_lines for x in lines if not DOT_LEADER.search(x)}
+    contents = _read_contents(pages_lines)
     blocks: list[Block] = []
     margins: dict[str, Block] = {}
     for page_number, lines in enumerate(pages_lines, start=1):
@@ -287,16 +362,17 @@ def blocks_from_pdf_pages(pages: list[str]) -> list[Block]:
         for line in lines[: text_area.start] + lines[text_area.stop :]:
             if not PAGE_NUMBER_LINE.match(line):
                 margins[_line_key(line)] = Block(line, page_number, None)
-        is_contents = _has_dotted_contents(lines, titles, len(pages))
         kept = [
             DOT_LEADER.sub(" ... ", line).strip()
             for line in lines[text_area]
             if not PAGE_NUMBER_LINE.match(line)
             and not CONTENTS_TITLE.match(line)
-            and not (is_contents and DOT_LEADER.search(line))
+            and not (page_number in contents.pages and DOT_LEADER.search(line))
         ]
-        blocks.extend(_page_blocks(kept, page_number))
-    blocks = _demote_loose_headings(_numbered_lists_to_text(blocks))
+        # Many handbooks print the title of a policy again on each of its pages.
+        printed_again = _lines_of_named_title(kept, 0, contents.open_title(page_number))
+        blocks.extend(_page_blocks(kept[len(printed_again) :], page_number, contents))
+    blocks = _demote_loose_headings(_numbered_lists_to_text(blocks), contents)
     blocks = _drop_table_of_contents(_drop_section_contents(blocks))
     # Each header and footer line once, at the end, unless the text says the same. It may be the
     # only place with a phone number or the date of the policy.
@@ -304,7 +380,7 @@ def blocks_from_pdf_pages(pages: list[str]) -> list[Block]:
     return blocks + [m for m in margins.values() if letters_and_digits(m.text) not in everything]
 
 
-def _page_blocks(lines: list[str], page_number: int) -> list[Block]:
+def _page_blocks(lines: list[str], page_number: int, contents: _Contents) -> list[Block]:
     """The blocks of one page.
 
     Lines are joined into paragraphs; a blank line, a heading, a bullet or the page end closes one.
@@ -317,7 +393,8 @@ def _page_blocks(lines: list[str], page_number: int) -> list[Block]:
             blocks.append(Block(" ".join(paragraph), page_number, None))
             paragraph.clear()
 
-    for line, level in _with_heading_levels(lines):
+    titles = contents.titles_on.get(page_number, [])
+    for line, level in _with_heading_levels(lines, titles, contents.level):
         if not line:
             close_paragraph()
         elif level is not None and not _ends_a_list(line, paragraph):
@@ -331,26 +408,39 @@ def _page_blocks(lines: list[str], page_number: int) -> list[Block]:
     return blocks
 
 
-def _with_heading_levels(lines: list[str]) -> list[tuple[str, int | None]]:
+def _with_heading_levels(
+    lines: list[str], titles: list[str], title_level: int
+) -> list[tuple[str, int | None]]:
     """Each line with its heading level, revision notes removed and wrapped titles made whole.
 
-    The level comes from the title's first line, because a whole title may be longer than one
-    line is allowed to be and still count as a heading.
+    `titles` are the keys of the titles that the table of contents names on this page. The level
+    comes from a title's first line, because a whole title may be longer than one line is allowed
+    to be and still count as a heading.
     """
     result: list[tuple[str, int | None]] = []
     position = 0
     while position < len(lines):
-        line = REVISION_NOTE.sub("", lines[position])
-        level = heading_level(line)
-        position += 1
-        if level is not None:
-            for extra in _rest_of_title(
-                line, lines[position : position + MAX_TITLE_EXTRA_LINES + 1]
-            ):
-                line = f"{line}{extra}" if line.endswith("-") else f"{line} {extra}"
-                position += 1
-        result.append((line, level))
+        title = _lines_of_named_title(lines, position, titles)
+        level: int | None = title_level
+        if not title:
+            title = [REVISION_NOTE.sub("", lines[position])]
+            level = heading_level(title[0])
+            if level is not None:
+                title += _rest_of_title(title[0], lines[position + 1 :])
+        position += len(title)
+        result.append((_join_title(title), level))
     return result
+
+
+def _lines_of_named_title(lines: list[str], position: int, titles: list[str]) -> list[str]:
+    """The lines from `position` on that are one of these titles, or no lines."""
+    for count, title in enumerate(_possible_titles(lines, position), start=1):
+        if _contents_key(title) in titles:
+            end = position + count
+            is_whole = len(_contents_key(title)) < CONTENTS_KEY_CHARS
+            rest = [] if is_whole else _rest_of_title(lines[end - 1], lines[end:])
+            return lines[position:end] + rest
+    return []
 
 
 def _rest_of_title(first_line: str, following: list[str]) -> list[str]:
@@ -360,7 +450,7 @@ def _rest_of_title(first_line: str, following: list[str]) -> list[str]:
     title. Anywhere else a title goes on for as long as `_title_goes_on` says so.
     """
     candidates: list[str] = []
-    for line in following:
+    for line in following[: MAX_TITLE_EXTRA_LINES + 1]:
         if REVISION_NOTE.match(line):
             return candidates
         if not line or line.endswith(".") or _starts_a_section(line):
@@ -413,17 +503,20 @@ def _numbered_lists_to_text(blocks: list[Block]) -> list[Block]:
     return kept
 
 
-def _demote_loose_headings(blocks: list[Block]) -> list[Block]:
+def _demote_loose_headings(blocks: list[Block], contents: _Contents) -> list[Block]:
     """In a document with numbered or section-sign headings, treat other headings as text.
 
     CMS manuals have a real numbered outline, but their tables have all-caps column heads
-    (such as a code name) that would otherwise close the open section and lose its path.
+    (such as a code name) that would otherwise close the open section and lose its path. A title
+    that the table of contents names is safe from this.
     """
     strong = [b for b in blocks if _is_strong_heading(b)]
     if len(strong) < MIN_NUMBERED_HEADINGS_FOR_STRUCTURE:
         return blocks
     return [
-        b if b.heading_level is None or _is_strong_heading(b) else Block(b.text, b.page, None)
+        b
+        if b.heading_level is None or _is_strong_heading(b) or contents.names(b)
+        else Block(b.text, b.page, None)
         for b in blocks
     ]
 
@@ -509,9 +602,10 @@ def _may_be_contents(block: Block) -> bool:
 def _contents_key(title: str) -> str:
     """The start of a title, enough to recognise it.
 
-    A contents entry and its section can wrap at different words or use a different dash.
+    A contents entry and its section can wrap at different words, use a different dash or write
+    "&" for "and".
     """
-    return letters_and_digits(title)[:CONTENTS_KEY_CHARS]
+    return letters_and_digits(title.replace("&", "and"))[:CONTENTS_KEY_CHARS]
 
 
 def letters_and_digits(text: str) -> str:
