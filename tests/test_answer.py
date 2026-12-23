@@ -27,10 +27,10 @@ from policyqa.retrieval.search import Passage
 QUESTION = "may a visitor stay after visiting hours"
 
 
-def make_passage(n: int) -> Passage:
+def make_passage(n: int, doc: str | None = None) -> Passage:
     return Passage(
         chunk_id=n,
-        document_id=f"doc-{n}",
+        document_id=doc or f"doc-{n}",
         title=f"Visitor Policy {n}",
         publisher="Example Clinic",
         source_url=f"https://example.test/doc-{n}",
@@ -44,8 +44,13 @@ def make_passage(n: int) -> Passage:
 PASSAGES = [make_passage(0), make_passage(1), make_passage(2)]
 
 
-def citation(index: int, type: str = "search_result_location") -> SimpleNamespace:
-    return SimpleNamespace(type=type, search_result_index=index)
+def citation(
+    index: int, type: str = "search_result_location", start: int = 0, end: int = 1
+) -> SimpleNamespace:
+    """Cites blocks `start` up to, but not including, `end` of one search result."""
+    return SimpleNamespace(
+        type=type, search_result_index=index, start_block_index=start, end_block_index=end
+    )
 
 
 def text_block(text: str, citations=None) -> SimpleNamespace:
@@ -97,18 +102,50 @@ def fake_retrieve(passages):
 DEPS = RetrievalDeps(FakeEmbedder())
 
 
-def test_build_content_has_one_search_result_per_passage_then_the_question():
-    content = build_content(QUESTION, PASSAGES)
-    assert len(content) == 4
-    for block, passage in zip(content[:3], PASSAGES, strict=True):
-        assert block == {
-            "type": "search_result",
-            "source": passage.source_url,
-            "title": f"{passage.title} | {passage.section_path}",
-            "content": [{"type": "text", "text": passage.text}],
-            "citations": {"enabled": True},
-        }
-    assert content[3] == {"type": "text", "text": QUESTION}
+# Best first, as retrieval returns them: two policies, one of them with three passages.
+MIXED = [make_passage(7, "a"), make_passage(3, "b"), make_passage(5, "a"), make_passage(9, "a")]
+
+
+def test_build_content_has_one_search_result_per_policy_then_the_question():
+    """The policy with the best passage comes first, and each policy reads in its own order."""
+    content = build_content(QUESTION, MIXED)
+    assert [block["type"] for block in content] == ["search_result", "search_result", "text"]
+    first, second, question = content
+    assert first == {
+        "type": "search_result",
+        "source": MIXED[2].source_url,
+        "title": MIXED[2].title,
+        "content": [
+            {"type": "text", "text": f"Section: {p.section_path}\n{p.text}"}
+            for p in (MIXED[2], MIXED[0], MIXED[3])
+        ],
+        "citations": {"enabled": True},
+    }
+    assert [b["text"] for b in second["content"]] == [
+        "Section: Section 3 > Hours\nSynthetic policy text number 3."
+    ]
+    assert question == {"type": "text", "text": QUESTION}
+
+
+def test_a_citation_names_the_passage_by_its_policy_and_its_place_in_it():
+    """Segments point into the passages as retrieved, not as sent."""
+    reply = message(
+        [
+            text_block("First.", [citation(0, start=1, end=2)]),
+            text_block("Second.", [citation(1)]),
+            text_block("Third.", [citation(0, start=0, end=3)]),
+        ]
+    )
+    answer = parse_message(reply, MIXED)
+    assert answer.passages == tuple(MIXED)
+    assert [s.passages for s in answer.segments] == [(0,), (1,), (2, 0, 3)]
+
+
+@pytest.mark.parametrize(("start", "end"), [(3, 4), (0, 4), (-1, 1), (1, 1)])
+def test_a_citation_outside_the_policy_sent_raises(start, end):
+    reply = message([text_block("Yes.", [citation(0, start=start, end=end)])])
+    with pytest.raises(AnswerError):
+        parse_message(reply, MIXED)
 
 
 def test_parse_message_keeps_cited_and_uncited_text_as_segments():
