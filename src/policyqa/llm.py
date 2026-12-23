@@ -13,6 +13,7 @@ from policyqa.config import get_settings
 
 # The SDK waits ten minutes for a reply. Most take ten seconds, the longest of 872 took 19.
 CALL_SECONDS = 60
+CONNECT_SECONDS = 5
 
 # What the SDK raises, as a TypeError, when a call is made with no API key or other credentials.
 # Matching the sentence keeps unrelated TypeErrors (real bugs) from being reported as a key problem.
@@ -35,6 +36,12 @@ def get_client() -> anthropic.Anthropic:
     its own way (for example from the ANTHROPIC_API_KEY environment variable).
     """
     key = get_settings().anthropic_api_key
+    timeout = call_timeout(CALL_SECONDS)
     if key is not None and key.get_secret_value().strip():
-        return anthropic.Anthropic(api_key=key.get_secret_value().strip(), timeout=CALL_SECONDS)
-    return anthropic.Anthropic(timeout=CALL_SECONDS)
+        return anthropic.Anthropic(api_key=key.get_secret_value().strip(), timeout=timeout)
+    return anthropic.Anthropic(timeout=timeout)
+
+
+def call_timeout(seconds: float) -> anthropic.Timeout:
+    """This long for the reply, and less to find out that the service cannot be reached at all."""
+    return anthropic.Timeout(seconds, connect=CONNECT_SECONDS)

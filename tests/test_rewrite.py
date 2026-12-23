@@ -63,6 +63,15 @@ def test_request_uses_the_model_low_effort_and_the_prompt():
     assert "thinking" not in kwargs
 
 
+def test_the_question_does_not_wait_long_for_its_rewrite():
+    """Without one the search still has the question. A rewrite takes two or three seconds."""
+    client = FakeClient(reply("breach"))
+    claude_rewriter(client, "some-model")(QUESTION)
+    timeout = client.kwargs["timeout"]
+    assert 10 <= timeout.read <= 20
+    assert timeout.connect <= 5
+
+
 @pytest.mark.parametrize("stop_reason", ["max_tokens", "refusal", "pause_turn"])
 def test_unfinished_reply_returns_the_original_question(stop_reason):
     client = FakeClient(reply("partial words", stop_reason))

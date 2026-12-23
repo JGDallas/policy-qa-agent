@@ -15,11 +15,14 @@ from collections.abc import Callable
 
 import anthropic
 
-from policyqa.llm import MISSING_CREDENTIALS_TEXT
+from policyqa.llm import MISSING_CREDENTIALS_TEXT, call_timeout
 from policyqa.logs import get_logger
 from policyqa.retrieval.retrieve import Rewriter
 
 log = get_logger(__name__)
+
+# A rewrite takes two or three seconds. After this long the search does without.
+REWRITE_SECONDS = 15
 
 REWRITE_PROMPT = """\
 You turn a question from clinic staff into a search query for a library of healthcare
@@ -56,6 +59,7 @@ def claude_rewriter(
                 system=REWRITE_PROMPT,
                 messages=[{"role": "user", "content": question}],
                 output_config={"effort": "low"},
+                timeout=call_timeout(REWRITE_SECONDS),
             )
         except (anthropic.APIError, TypeError) as error:
             # A TypeError is only the SDK's missing-credentials error; any other is a bug.

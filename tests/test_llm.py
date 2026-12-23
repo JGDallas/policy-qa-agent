@@ -31,11 +31,13 @@ def test_blank_key_lets_the_sdk_resolve_credentials(monkeypatch, key):
 
 @pytest.mark.parametrize("key", ["sk-test-key", None])
 def test_a_call_that_is_never_answered_is_given_up_on(monkeypatch, key):
-    """By default the SDK waits ten minutes, three times over."""
+    """By default the SDK waits ten minutes, three times over. That a service cannot be reached at
+    all shows much sooner."""
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-from-env")
     monkeypatch.setattr(llm, "get_settings", lambda: _settings(key))
-    assert llm.get_client().timeout == llm.CALL_SECONDS
-    assert 20 < llm.CALL_SECONDS <= 120  # the longest of 872 answers took 19 seconds
+    timeout = llm.get_client().timeout
+    assert 20 < timeout.read <= 120  # the longest of 872 answers took 19 seconds
+    assert timeout.connect <= 5
 
 
 def test_one_client_per_process(monkeypatch):

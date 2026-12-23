@@ -886,6 +886,7 @@ def test_the_page_and_the_checks_answer_while_questions_wait_for_the_model(monke
                 questions.start_soon(partial(client.post, "/api/ask", json={"question": "q?"}))
             try:
                 with anyio.fail_after(3):
+                    assert QUESTION_THREADS >= 20  # many may ask at once, for ten seconds each
                     while len(waiting) < QUESTION_THREADS:
                         await anyio.sleep(0.01)
                     for path in ("/", "/healthz", "/readyz"):
