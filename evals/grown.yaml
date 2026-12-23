@@ -71,7 +71,13 @@ questions:
     style: everyday
     question: "I got married and changed my name, address and phone number. What do I have to tell HR, and how long do I have to bring in the paperwork?"
     reference: "Report the changes to Human Resources immediately. For a change of name or marital status, or of dependents or beneficiaries, the legal documents authorizing it must reach Human Resources within thirty days of the event, or the employee's benefits may be affected."
+    # Week 5: the first label was added, and both are needed. The two halves of the rule are items a
+    # and b of one list, stored in two passages; an answer once came from the second half alone.
+    all_needed: true
     expected:
+      - document_id: umc-lv-hr-manual
+        section_path: "POLICY NO. 15 EMPLOYEE RECORDS PROGRAM"
+        contains: "Employees must report immediately to Human Resources"
       - document_id: umc-lv-hr-manual
         section_path: "POLICY NO. 15 EMPLOYEE RECORDS PROGRAM"
         contains: "within thirty (30) days of the event"
@@ -90,7 +96,10 @@ questions:
   - id: g09
     style: everyday
     question: "Can the registration desk ask an emergency patient about their insurance before the doctor has seen them?"
-    reference: "Yes, reasonable registration questions, including whether the person is insured and with whom, are allowed as long as they do not delay screening or treatment. Staff should not hold up care by asking about ability to pay, or while verifying the answers."
+    # Corrected in week 5: the last two sentences were added. The claims manual (chapter 30, 40.4)
+    # says EMTALA bars payment questions "before screening/stabilization", so an answer that reports
+    # both manuals is right. Earlier g09 grades were made against the shorter reference.
+    reference: "Yes, reasonable registration questions, including whether the person is insured and with whom, are allowed as long as they do not delay screening or treatment. Staff should not hold up care by asking about ability to pay, or while verifying the answers. The Medicare Claims Processing Manual is worded more strictly: it says payment questions may not be asked before screening or stabilization. An answer that allows the insurance question under the State Operations Manual and also reports this difference is correct."
     expected:
       - document_id: cms-som-app-v
         section_path: "§489.24(d) Necessary Stabilizing Treatment for Emergency Medical"

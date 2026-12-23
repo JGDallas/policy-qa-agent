@@ -21,7 +21,7 @@ from policyqa.ingest.embed import Embedder
 from policyqa.retrieval.fuse import rrf
 from policyqa.retrieval.search import (
     Passage,
-    following,
+    adjacent,
     keyword_search,
     rest_of_documents,
     search,
@@ -42,6 +42,10 @@ CANDIDATES = 50
 # only one wording (staff words or policy words); with the usual 60 it lost to passages that were
 # middling for both. Numbers, and why the rewrite is not weighted: docs/week-5-notes.md.
 REWRITE_FUSION_C = 10
+# How many of the best passages also bring the one before them. The next passage comes along for all
+# of them; what an answer needs from the one before is rarer, and this many covers most of it.
+# Numbers: docs/week-5-notes.md.
+PASSAGE_BEFORE_FOR_BEST = 3
 # A policy is worth reading whole when this many of the best passages come from it, and it is no
 # longer than this (about twelve pages; a long manual would cost more than it adds). A policy can
 # say one thing in one section and the opposite in another, and only one of the two tends to rank
@@ -81,7 +85,8 @@ def retrieve(
     """Return the k best passages for the question using the stages the mode names.
 
     `candidates` is how many results each search contributes before fusion narrows them.
-    `follow` adds, after the k best, the next passage of the section each of them comes from.
+    `follow` adds, after the k best, the next passage of the section each of them comes from, and
+    for the very best few the one before too.
     `whole_policies` then adds the rest of up to that many short policies which several of the k
     best come from.
     """
@@ -112,10 +117,13 @@ def retrieve(
     if deps.reranker is not None and "rerank" in stages:
         ordered = _rerank(deps.reranker, question, ordered)
     best = ordered[:k]
-    found = best + following(conn, best, audiences) if follow else best
+    found = list(best)
+    if follow:
+        found += adjacent(conn, best, 1, found, audiences)
+        found += adjacent(conn, best[:PASSAGE_BEFORE_FOR_BEST], -1, found, audiences)
     if whole_policies:
         chosen = _worth_reading_whole(conn, best)[:whole_policies]
-        found = found + rest_of_documents(conn, chosen, found, audiences)
+        found += rest_of_documents(conn, chosen, found, audiences)
     return found
 
 

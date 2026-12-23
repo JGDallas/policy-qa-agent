@@ -157,7 +157,7 @@ def test_every_documented_mode_is_accepted(conn, corpus):
         assert run(conn, mode, "clean hands", deps)
 
 
-# ---- follow: the next passage of the same section ----
+# ---- follow: the passages around the best ones, in the same section ----
 
 
 @pytest.fixture
@@ -192,9 +192,39 @@ def test_without_follow_only_the_ranked_passages_come_back(conn, split_section):
     assert len(run(conn, "vector", "breach letters", k=1)) == 1
 
 
-def test_follow_stops_at_the_end_of_the_section(conn, split_section):
+def test_follow_also_adds_the_passage_before(conn, split_section):
+    """A list can start at the end of one passage and go on in the next."""
     found = run(conn, "vector", "keep copy six years", k=1, follow=True)
-    assert texts_of(found) == ["Keep a copy for six years."]
+    assert texts_of(found) == ["Keep a copy for six years.", "They are due within sixty days."]
+
+
+def test_follow_adds_the_passage_before_for_the_best_three_only(conn):
+    for n in range(4):
+        # The more of a passage is the word asked for, the higher it ranks: n = 0 comes first.
+        texts = [f"Opening {n}.", "apple " * (5 - n) + "and some other words"]
+        entry = ManifestEntry(
+            f"r-list-{n}", "Title", "Test Org", "https://example.org/l", "html", audience=LAB
+        )
+        chunks = [Chunk(i, "Rules", "Rules", 1, text) for i, text in enumerate(texts)]
+        load_document(conn, entry, "sha", NOW, chunks, EMBEDDER.embed_passages(texts))
+    found = run(conn, "vector", "apple", k=4, follow=True)
+    assert doc_ids(found[:4]) == ["r-list-0", "r-list-1", "r-list-2", "r-list-3"]
+    assert texts_of(found[4:]) == ["Opening 0.", "Opening 1.", "Opening 2."]
+
+
+def test_a_passage_between_two_of_the_best_is_added_once(conn, split_section):
+    """It is the next one of the first and the one before of the last."""
+    found = run(conn, "vector", "breach letters copy six years", k=2, follow=True)
+    assert sorted(texts_of(found[:2])) == [
+        "Breach letters go to every patient.",
+        "Keep a copy for six years.",
+    ]
+    assert texts_of(found[2:]) == ["They are due within sixty days."]
+
+
+def test_follow_stays_inside_the_section(conn, split_section):
+    found = run(conn, "vector", "fines depend on harm", k=1, follow=True)
+    assert texts_of(found) == ["Fines depend on the harm."]
 
 
 def test_follow_never_crosses_into_another_document(conn, corpus):

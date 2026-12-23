@@ -32,7 +32,8 @@ class Settings(BaseSettings):
     retrieval_mode: str = "vector+rewrite"
     # How many passages are handed to the model as context for an answer.
     context_passages: int = 12
-    # Also hand over the next passage of the section each of those comes from.
+    # Also hand over the next passage of the section each of those comes from, and for the best
+    # three the one before.
     follow_passages: bool = True
     # Also hand over the rest of up to this many short policies that several of those come from, so
     # that both sides of a policy that contradicts itself are read. 0 turns it off.
