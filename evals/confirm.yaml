@@ -73,9 +73,6 @@ questions:
       - document_id: utoledo-dress-code
         section_path: "(C) Procedure"
         contains: "No flip flops, thongs or slippers"
-      - document_id: uci-dress-code
-        section_path: "III. POLICY"
-        contains: "required to wear closed toe shoes"
   - id: k09
     style: everyday
     question: "Do we have to tell patients about financial help when we send them a bill?"

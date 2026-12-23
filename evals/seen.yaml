@@ -25,11 +25,13 @@ questions:
   - id: s03
     style: same-words
     question: "Are nurses allowed to have visible tattoos at work?"
-    reference: "Visible tattoos are allowed as long as they show nothing inappropriate, profane or offensive in image or words. Face tattoos are generally not allowed, with case-by-case exceptions for cultural or religious significance."
+    # Moved in week 5: UC Irvine withdrew the dress code this used, so it left the library. Earlier
+    # s03 grades were made against that policy, which also had a rule about face tattoos.
+    reference: "Yes. Tattoos may be visible as long as their images or words do not convey violence, discrimination, profanity or sexually explicit content."
     expected:
-      - document_id: uci-dress-code
-        section_path: "III. POLICY"
-        contains: "Tattoos are permitted to be shown"
+      - document_id: utoledo-dress-code
+        section_path: "(C) Procedure"
+        contains: "Tattoos may be visible if the images or words do not convey"
   - id: s04
     style: same-words
     question: "Can a patient get financial assistance even if they never filled out the application?"

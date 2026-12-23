@@ -182,13 +182,6 @@ documents:
     url: https://www.ucihealth.org/-/media/files/pdf/patients-visitors/financial-services/charity-care-policy-september-2025.pdf
     format: pdf
     audience: all
-  - id: uci-dress-code
-    title: Dress and Personal Appearance Code
-    publisher: UC Irvine Health
-    url: https://www.ucihealth.org/-/media/files/pdf/human-resources/dress-and-personal-appearance-code.pdf
-    format: pdf
-    audience: all
-    withdrawn: "2026-12-20: the publisher's URL now redirects to a 404 page; loaded from the copy fetched 2026-12-18"
   - id: sfdph-authorization
     title: Authorization for Use & Disclosure of PHI (Policy C.1.0)
     publisher: San Francisco Department of Public Health
