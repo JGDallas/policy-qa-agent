@@ -1,16 +1,22 @@
+"""The limits are counted in the audit log, so most of these tests use the database."""
+
+import threading
+import time
+from collections.abc import Iterator
 from datetime import timedelta
+from uuid import uuid4
 
 import psycopg
 import pytest
 
+from policyqa import limits
 from policyqa.access import User
-from policyqa.limits import Limiter, TooManyQuestions, in_words, seconds_until_free
+from policyqa.audit import UNFINISHED
+from policyqa.db import connect
+from policyqa.limits import Limits, TooManyQuestions, in_words, seconds_until_free, take_place
 
 AMIRA, BEN = User("amira", "clinical"), User("ben", "front_desk")
-HOUR = timedelta(hours=1)
-
-
-# ---- seconds_until_free: reads the audit log ----
+HOUR = 3600
 
 
 @pytest.fixture
@@ -18,126 +24,159 @@ def log(conn: psycopg.Connection):
     """An audit log that holds only this test's rows (the fixture's rollback restores the rest)."""
     conn.execute("delete from audit_log")
 
-    def add(user: str, minutes_ago: float, status: str = "answered", error: str | None = None):
+    def add(user: str, hours_ago: float, status: str = "answered", error: str | None = None):
         conn.execute(
             "insert into audit_log (user_id, role, question, status, error, ms, asked_at)"
             " values (%s, 'clinical', 'q', %s, %s, 1, now() - %s)",
-            (user, status, error, timedelta(minutes=minutes_ago)),
+            (user, status, error, timedelta(hours=hours_ago)),
         )
 
     return add
 
 
-def wait(conn, place: int, user: str | None = None, window: timedelta = HOUR) -> float | None:
-    seconds = seconds_until_free(conn, window, place, user)
-    return None if seconds is None else round(float(seconds))
+def rows(conn: psycopg.Connection) -> list[tuple]:
+    return conn.execute(
+        "select user_id, role, question, status, error from audit_log order by id"
+    ).fetchall()
 
 
-def test_the_wait_is_until_the_question_that_many_places_back_is_older_than_the_window(conn, log):
-    for minutes_ago in (10, 50, 30):
-        log("amira", minutes_ago)
-    assert wait(conn, 0) == 50 * 60  # the newest
-    assert wait(conn, 2) == 10 * 60  # the oldest of the three
+# ---- seconds_until_free ----
+
+
+def wait(conn, place: int, user: str | None = None) -> int | None:
+    seconds = seconds_until_free(conn, place, user)
+    return None if seconds is None else round(seconds)
+
+
+def test_the_wait_is_until_the_question_that_many_places_back_is_a_day_old(conn, log):
+    for hours_ago in (2, 10, 6):
+        log("amira", hours_ago)
+    assert wait(conn, 0) == 22 * HOUR  # the newest
+    assert wait(conn, 2) == 14 * HOUR  # the oldest of the three
     assert wait(conn, 3) is None
 
 
-def test_questions_older_than_the_window_do_not_count(conn, log):
-    log("amira", 61)
+def test_questions_older_than_a_day_do_not_count(conn, log):
+    log("amira", 25)
     assert wait(conn, 0) is None
-    assert wait(conn, 0, window=timedelta(hours=2)) == 59 * 60
 
 
 def test_a_user_id_counts_only_that_persons_questions(conn, log):
-    log("amira", 10)
-    log("ben", 20)
-    assert wait(conn, 0, "ben") == 40 * 60
+    log("amira", 1)
+    log("ben", 2)
+    assert wait(conn, 0, "ben") == 22 * HOUR
     assert wait(conn, 1, "ben") is None
-    assert wait(conn, 1) == 40 * 60
+    assert wait(conn, 1) == 22 * HOUR
 
 
-def test_a_failure_that_cost_nothing_does_not_count(conn, log):
+@pytest.mark.parametrize("error", ["APIConnectionError", "RateLimitError", "InternalServerError"])
+def test_a_question_the_model_service_did_not_answer_does_not_count(conn, log, error):
     """Otherwise people retrying during an outage would use up the day's questions."""
-    log("amira", 10, "error", "APIConnectionError")
-    log("amira", 10, "error", "OperationalError")
+    log("amira", 1, "error", error)
     assert wait(conn, 0) is None
-    log("amira", 20, "error", "AnswerError")  # the model replied, so it was paid for
-    log("amira", 30, "not_found")
-    assert wait(conn, 0) == 40 * 60
-    assert wait(conn, 1) == 30 * 60
 
 
-# ---- Limiter: no database ----
+@pytest.mark.parametrize("error", ["AnswerError", "OperationalError", "KeyError", UNFINISHED])
+def test_any_other_failure_counts_because_the_model_may_have_been_paid(conn, log, error):
+    log("amira", 1, "error", error)
+    assert wait(conn, 0) == 23 * HOUR
 
 
-class Asked:
-    """Stands in for the audit log: how many questions each person asked, all a minute ago."""
-
-    def __init__(self, **counts: int) -> None:
-        self.counts = counts
-
-    def __call__(self, window: timedelta, place: int, user_id: str | None) -> float | None:
-        asked = sum(self.counts.values()) if user_id is None else self.counts.get(user_id, 0)
-        return window.total_seconds() - 60 if place < asked else None
+# ---- take_place ----
 
 
-def test_questions_below_both_limits_are_let_through():
-    limiter = Limiter(per_person_hour=3, per_day=10, wait=Asked(amira=2, ben=5))
-    with limiter.place(AMIRA):
-        pass
+def test_a_question_gets_its_audit_row_before_it_is_answered(conn, log):
+    row_id = take_place(conn, AMIRA, "may a visitor stay?", Limits(per_person=2, per_day=3))
+    assert conn.execute("select max(id) from audit_log").fetchone() == (row_id,)
+    assert rows(conn) == [("amira", "clinical", "may a visitor stay?", "error", UNFINISHED)]
 
 
-def test_a_person_at_the_hourly_limit_is_told_when_to_come_back_and_others_are_not_affected():
-    limiter = Limiter(per_person_hour=3, per_day=10, wait=Asked(amira=3))
-    with pytest.raises(TooManyQuestions) as caught, limiter.place(AMIRA):
-        pytest.fail("the question should not have been taken")
+def test_a_person_at_their_limit_is_told_when_to_come_back_and_others_are_not_affected(conn, log):
+    limit = Limits(per_person=2, per_day=100)
+    log("amira", 23.5)
+    log("amira", 1)
+    with pytest.raises(TooManyQuestions) as caught:
+        take_place(conn, AMIRA, "q?", limit)
     assert str(caught.value) == (
-        "You have reached the limit of 3 questions an hour. Try again in 59 minutes."
+        "You have reached the limit of 2 questions a day. Try again in 30 minutes."
     )
-    assert caught.value.seconds == 59 * 60
-    with limiter.place(BEN):
-        pass
+    assert caught.value.seconds == pytest.approx(HOUR / 2, abs=2)
+    take_place(conn, BEN, "q?", limit)
 
 
-def test_the_daily_limit_is_for_everyone_together():
-    limiter = Limiter(per_person_hour=100, per_day=7, wait=Asked(amira=3, ben=4))
-    with pytest.raises(TooManyQuestions) as caught, limiter.place(BEN):
-        pytest.fail("the question should not have been taken")
+def test_the_limit_for_everyone_counts_all_questions_together(conn, log):
+    log("amira", 4)
+    log("ben", 2)
+    with pytest.raises(TooManyQuestions) as caught:
+        take_place(conn, BEN, "q?", Limits(per_person=100, per_day=2))
     assert str(caught.value) == (
-        "The service has reached its limit of 7 questions a day. Try again in about 24 hours."
+        "The service has reached its limit of 2 questions a day. Try again in about 20 hours."
     )
 
 
-def test_zero_turns_a_limit_off():
-    limiter = Limiter(per_person_hour=0, per_day=0, wait=Asked(amira=10_000))
-    with limiter.place(AMIRA):
-        pass
+def test_a_question_that_is_turned_away_leaves_no_row(conn, log):
+    log("amira", 1)
+    before = rows(conn)
+    with pytest.raises(TooManyQuestions):
+        take_place(conn, AMIRA, "q?", Limits(per_person=1, per_day=1))
+    assert rows(conn) == before
 
 
-def test_questions_still_being_answered_count_too():
-    """They have no audit row yet, so many at once would otherwise all get through."""
-    limiter = Limiter(per_person_hour=2, per_day=3, wait=Asked())
-    with limiter.place(AMIRA), limiter.place(AMIRA):
-        with pytest.raises(TooManyQuestions, match="an hour"), limiter.place(AMIRA):
-            pytest.fail("a third question by the same person")
-        refused = pytest.raises(TooManyQuestions, match="a day")
-        with limiter.place(BEN), refused, limiter.place(BEN):
-            pytest.fail("a fourth question in all")
-    with limiter.place(AMIRA):
-        pass
+def test_a_question_still_being_answered_counts(conn, log):
+    limit = Limits(per_person=1, per_day=0)
+    take_place(conn, AMIRA, "q?", limit)
+    with pytest.raises(TooManyQuestions):
+        take_place(conn, AMIRA, "and another?", limit)
 
 
-def test_an_open_question_and_an_answered_one_add_up():
-    limiter = Limiter(per_person_hour=2, per_day=0, wait=Asked(amira=1))
-    with limiter.place(AMIRA), pytest.raises(TooManyQuestions), limiter.place(AMIRA):
-        pytest.fail("one answered and one open make two")
+def test_zero_turns_a_limit_off(conn, log):
+    for _ in range(5):
+        log("amira", 1)
+    take_place(conn, AMIRA, "q?", Limits(per_person=0, per_day=0))
 
 
-def test_a_question_that_fails_gives_its_place_back():
-    limiter = Limiter(per_person_hour=1, per_day=1, wait=Asked())
-    with pytest.raises(RuntimeError), limiter.place(AMIRA):
-        raise RuntimeError
-    with limiter.place(AMIRA):
-        pass
+@pytest.fixture
+def one_time_user(conn: psycopg.Connection) -> Iterator[User]:
+    """For tests that commit: a user of their own, whose rows are deleted afterwards."""
+    user = User(f"test-{uuid4().hex}", "clinical")
+    yield user
+    with connect() as cleanup:
+        cleanup.execute("delete from audit_log where user_id = %s", (user.id,))
+
+
+def test_questions_sent_at_the_same_moment_cannot_slip_past_the_limit(one_time_user):
+    together, results = threading.Barrier(12), []
+
+    def ask() -> None:
+        try:
+            with connect() as own:
+                together.wait()
+                results.append(take_place(own, one_time_user, "q?", Limits(3, 0)))
+        except TooManyQuestions:
+            results.append(None)
+
+    threads = [threading.Thread(target=ask) for _ in range(12)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert len(results) == 12
+    assert sum(row_id is not None for row_id in results) == 3
+
+
+def test_a_question_that_gets_stuck_holds_up_the_others_only_briefly(monkeypatch, one_time_user):
+    """It holds the lock that makes questions take their turn; the database ends it."""
+    monkeypatch.setattr(limits, "STUCK_SECONDS", 0.3)
+    with (
+        # The stuck one finds its connection closed when it goes on.
+        pytest.raises(psycopg.errors.IdleInTransactionSessionTimeout),
+        connect() as stuck,
+        connect(statement_seconds=5) as other,
+    ):
+        take_place(stuck, one_time_user, "stuck?", Limits(9, 0))  # and never commits
+        start = time.monotonic()
+        take_place(other, one_time_user, "q?", Limits(9, 0))
+        assert time.monotonic() - start < 3
 
 
 @pytest.mark.parametrize(

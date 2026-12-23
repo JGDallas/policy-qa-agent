@@ -16,6 +16,14 @@ from policyqa.config import get_settings
 MISSING_CREDENTIALS_TEXT = "Could not resolve authentication method"
 
 
+def _class_names(error: type[Exception]) -> set[str]:
+    return {error.__name__}.union(*(_class_names(kind) for kind in error.__subclasses__()))
+
+
+# What the audit log calls a question the model service did not answer (it keeps class names).
+MODEL_SERVICE_ERRORS = sorted(_class_names(anthropic.APIError))
+
+
 @lru_cache
 def get_client() -> anthropic.Anthropic:
     """One client per process. A blank key counts as absent so the SDK can find credentials

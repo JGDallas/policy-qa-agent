@@ -16,8 +16,9 @@ compose.yaml).
 import time
 import traceback
 from collections.abc import Awaitable, Callable
+from functools import partial
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Protocol
 
 import anthropic
 import psycopg
@@ -28,16 +29,10 @@ from pydantic import BaseModel, StringConstraints, ValidationError
 
 from policyqa.access import User, parse_access_tokens, user_for_header
 from policyqa.answer import Answer, AnswerError, answer_question, build_deps, cited_indexes
-from policyqa.audit import (
-    AuditEntry,
-    elapsed_ms,
-    entry_for_answer,
-    entry_for_error,
-    record_in_own_connection,
-)
+from policyqa.audit import AuditEntry, elapsed_ms, entry_for_answer, entry_for_error, finish
 from policyqa.config import get_settings
-from policyqa.db import connect
-from policyqa.limits import Limiter, TooManyQuestions, wait_in_own_connection
+from policyqa.db import SERVICE_STATEMENT_SECONDS, connect
+from policyqa.limits import Limits, TooManyQuestions, take_place
 from policyqa.llm import MISSING_CREDENTIALS_TEXT, get_client
 from policyqa.logs import configure_logging, get_logger
 
@@ -58,13 +53,43 @@ TOO_LARGE = "That request is too large."
 UNEXPECTED = "Something went wrong. Try again."
 
 Answerer = Callable[[str, User], Answer]
-Recorder = Callable[[AuditEntry], int]
+
+
+class Journal(Protocol):
+    """Where a question gets its place and row before it is asked, and its outcome afterwards."""
+
+    def take(self, user: User, question: str) -> int:
+        """The id of the question's row. Raises TooManyQuestions when a limit is reached."""
+
+    def finish(self, row_id: int, entry: AuditEntry) -> None: ...
+
+
+class DatabaseJournal:
+    """The audit log. Each step has a connection of its own and is committed at once."""
+
+    def __init__(self, limits: Limits) -> None:
+        self._limits = limits
+
+    def take(self, user: User, question: str) -> int:
+        with connect(SERVICE_STATEMENT_SECONDS) as conn:
+            return take_place(conn, user, question, self._limits)
+
+    def finish(self, row_id: int, entry: AuditEntry) -> None:
+        with connect(SERVICE_STATEMENT_SECONDS) as conn:
+            finish(conn, row_id, entry)
 
 
 class AskRequest(BaseModel):
-    # Stripped first, then length-checked, so whitespace alone is empty and padding is free.
+    # Stripped first, then length-checked, so whitespace alone is empty and padding is free. The
+    # pattern keeps out the one character a Postgres text column cannot hold.
     question: Annotated[
-        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_QUESTION_CHARS)
+        str,
+        StringConstraints(
+            strip_whitespace=True,
+            min_length=1,
+            max_length=MAX_QUESTION_CHARS,
+            pattern=r"^[^\x00]*$",
+        ),
     ]
 
 
@@ -109,7 +134,7 @@ def _real_answerer() -> Answerer:
     deps = build_deps()
 
     def answerer(question: str, user: User) -> Answer:
-        with connect() as conn:
+        with connect(SERVICE_STATEMENT_SECONDS) as conn:
             return answer_question(conn, deps, get_client(), question, user.audiences)
 
     return answerer
@@ -160,30 +185,30 @@ async def log_request(
     return response
 
 
-def _record(record_entry: Recorder, entry: AuditEntry) -> None:
-    """Write the audit row. If that fails nothing is shown, so no answer goes out unlogged."""
+def _record(finish_row: Callable[[AuditEntry], None], entry: AuditEntry) -> None:
+    """Write the outcome. If that fails nothing is shown, so no answer goes out unlogged."""
     try:
-        record_entry(entry)
+        finish_row(entry)
     except Exception as error:
         log.error("audit_write_failed", extra={"error": type(error).__name__})
         raise HTTPException(503, AUDIT_FAILED) from error
 
 
 def answer_or_http_error(
-    answer_for: Answerer, question: str, user: User, record_entry: Recorder
+    answer_for: Answerer, question: str, user: User, finish_row: Callable[[AuditEntry], None]
 ) -> dict:
     """Answer the question and record it, turning each known failure into the HTTP error a
     person should see.
 
-    Every outcome leaves an audit row, a failed answer included. If the row cannot be written
-    the answer is dropped. Unknown errors are recorded, then re-raised so `log_request` turns a
-    real bug into a 500 and a log line.
+    Every outcome is written to the question's audit row, a failed answer included. If that cannot
+    be done the answer is dropped. Unknown errors are recorded, then re-raised so `log_request`
+    turns a real bug into a 500 and a log line.
     """
     start = time.perf_counter()
     try:
         answer = answer_for(question, user)
     except Exception as error:
-        _record(record_entry, entry_for_error(user, question, error, elapsed_ms(start)))
+        _record(finish_row, entry_for_error(user, question, error, elapsed_ms(start)))
         if isinstance(error, psycopg.OperationalError):
             log.warning("database unavailable", extra={"error": type(error).__name__})
             raise HTTPException(503, LIBRARY_UNAVAILABLE) from error
@@ -198,31 +223,31 @@ def answer_or_http_error(
         response = {**answer_to_response(answer), "role": user.role}
         entry = entry_for_answer(user, question, answer, elapsed_ms(start))
     except Exception as error:
-        _record(record_entry, entry_for_error(user, question, error, elapsed_ms(start)))
+        _record(finish_row, entry_for_error(user, question, error, elapsed_ms(start)))
         raise
-    _record(record_entry, entry)
+    _record(finish_row, entry)
     return response
 
 
-def within_limits(limiter: Limiter, user: User, respond: Callable[[], dict]) -> dict:
-    """Run `respond`, or give a 429 if the person or the service has used up its questions.
+def take_or_http_error(journal: Journal, user: User, question: str) -> int:
+    """The id of the question's audit row, or a 429 if the person or the service has had its day.
 
-    A question that is turned away is not asked and leaves no audit row, only a log line.
+    A question that is turned away is not asked and leaves no audit row, only a log line. The same
+    goes for one that cannot be recorded.
     """
     try:
-        with limiter.place(user):
-            return respond()
+        return journal.take(user, question)
     except TooManyQuestions as error:
         log.warning("question_limited", extra={"seconds": error.seconds})
         raise HTTPException(429, str(error), headers={"Retry-After": str(error.seconds)}) from error
-    except psycopg.OperationalError as error:
+    except psycopg.Error as error:
         log.warning("database unavailable", extra={"error": type(error).__name__})
         raise HTTPException(503, LIBRARY_UNAVAILABLE) from error
 
 
-def create_app(answerer: Answerer | None = None, recorder: Recorder | None = None) -> FastAPI:
-    """Build the app. Tests pass a fake answerer and recorder; the server passes nothing and
-    gets the real ones (the recorder opens its own database connection).
+def create_app(answerer: Answerer | None = None, journal: Journal | None = None) -> FastAPI:
+    """Build the app. Tests pass a fake answerer and journal; the server passes nothing and gets
+    the real ones.
 
     A missing API key does not stop startup: the page and health checks still work, and a
     question gets the "answer service unavailable" message instead.
@@ -233,10 +258,9 @@ def create_app(answerer: Answerer | None = None, recorder: Recorder | None = Non
     if not users:
         log.warning("no_access_tokens")
     answer_for = answerer if answerer is not None else _real_answerer()
-    record_entry = recorder if recorder is not None else record_in_own_connection
-    limiter = Limiter(
-        settings.questions_per_person_hour, settings.questions_per_day, wait_in_own_connection
-    )
+    if journal is None:
+        limits = Limits(settings.questions_per_person_day, settings.questions_per_day)
+        journal = DatabaseJournal(limits)
     app = FastAPI(title="Policy Q&A", docs_url=None, redoc_url=None)
     app.middleware("http")(log_request)
 
@@ -250,23 +274,25 @@ def create_app(answerer: Answerer | None = None, recorder: Recorder | None = Non
             body = AskRequest.model_validate_json(await read_body(request))
         except ValidationError as error:
             raise HTTPException(422, BAD_QUESTION) from error
-        return await run_in_threadpool(
-            within_limits,
-            limiter,
-            user,
-            lambda: answer_or_http_error(answer_for, body.question, user, record_entry),
-        )
+
+        def take_and_answer() -> dict:
+            row_id = take_or_http_error(journal, user, body.question)
+            finish_row = partial(journal.finish, row_id)
+            return answer_or_http_error(answer_for, body.question, user, finish_row)
+
+        return await run_in_threadpool(take_and_answer)
 
     @app.get("/healthz")
-    def healthz() -> dict:
-        """Is the process up. Never touches the database, so a database outage cannot restart it."""
+    async def healthz() -> dict:
+        """Is the process up. Never touches the database, so a database outage cannot restart it,
+        and never waits for a thread, which many questions at once can use up."""
         return {"status": "ok"}
 
     @app.get("/readyz")
     def readyz() -> dict:
         """Can the service reach its database and the audit table it must write to."""
         try:
-            with connect() as conn:
+            with connect(SERVICE_STATEMENT_SECONDS) as conn:
                 conn.execute("select 1")
                 conn.execute("select 1 from audit_log limit 1")
         except psycopg.Error as error:

@@ -29,6 +29,8 @@ services:
       # Read from the host .env by compose; the file itself is not copied into the image.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ACCESS_TOKENS: ${ACCESS_TOKENS:-}
+      QUESTIONS_PER_PERSON_DAY: ${QUESTIONS_PER_PERSON_DAY:-50}
+      QUESTIONS_PER_DAY: ${QUESTIONS_PER_DAY:-200}
     volumes:
       - ./corpus:/app/corpus:ro
       - ./data:/app/data

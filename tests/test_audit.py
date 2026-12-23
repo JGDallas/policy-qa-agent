@@ -1,6 +1,5 @@
 import json
 from datetime import UTC, datetime, timedelta
-from uuid import uuid4
 
 import psycopg
 import pytest
@@ -11,12 +10,12 @@ from policyqa.audit import (
     AuditEntry,
     entry_for_answer,
     entry_for_error,
+    finish,
     prune,
     record,
-    record_in_own_connection,
     show,
+    unfinished_entry,
 )
-from policyqa.db import connect
 from policyqa.retrieval.search import Passage
 
 USER = User("amira", "clinical")
@@ -47,7 +46,7 @@ def answered() -> Answer:
     )
 
 
-def test_record_round_trips_every_column(conn: psycopg.Connection) -> None:
+def test_a_finished_row_holds_every_column(conn: psycopg.Connection) -> None:
     entry = AuditEntry(
         user_id="amira",
         role="clinical",
@@ -63,7 +62,8 @@ def test_record_round_trips_every_column(conn: psycopg.Connection) -> None:
         ms=250,
     )
 
-    row_id = record(conn, entry)
+    row_id = record(conn, unfinished_entry(USER, "may a visitor stay?"))
+    finish(conn, row_id, entry)
 
     row = conn.execute(
         "select user_id, role, question, status, answer_text, cited, sent_chunk_ids,"
@@ -88,21 +88,37 @@ def test_record_round_trips_every_column(conn: psycopg.Connection) -> None:
     assert abs(datetime.now(UTC) - row[12]) < timedelta(minutes=1)
 
 
-def test_a_row_recorded_in_its_own_connection_is_committed(conn: psycopg.Connection) -> None:
-    """The service's real recorder. It commits, so this test deletes the one row it made."""
-    user = User(f"test-{uuid4().hex}", "clinical")
-    row_id = record_in_own_connection(entry_for_error(user, "q?", ValueError(), 1))
-    try:
-        # `conn` is a different connection, so it sees the row only once it is committed.
-        row = conn.execute("select user_id from audit_log where id = %s", (row_id,)).fetchone()
-        assert row == (user.id,)
-    finally:
-        with connect() as cleanup:
-            cleanup.execute("delete from audit_log where user_id = %s", (user.id,))
+def test_an_unfinished_row_says_so(conn: psycopg.Connection) -> None:
+    """What is left behind if the service stops while it is answering."""
+    row_id = record(conn, unfinished_entry(USER, "may a visitor stay?"))
+
+    row = conn.execute(
+        "select user_id, role, question, status, error, answer_text from audit_log where id = %s",
+        (row_id,),
+    ).fetchone()
+    assert row == ("amira", "clinical", "may a visitor stay?", "error", "Unfinished", None)
+
+
+def test_finishing_changes_only_that_row(conn: psycopg.Connection) -> None:
+    before, row_id, after = (record(conn, unfinished_entry(USER, "q?")) for _ in range(3))
+
+    finish(conn, row_id, entry_for_answer(USER, "q?", answered(), 5))
+
+    statuses = dict(
+        conn.execute("select id, status from audit_log where id >= %s", (before,)).fetchall()
+    )
+    assert statuses == {before: "error", row_id: "answered", after: "error"}
+
+
+def test_finishing_a_row_that_is_not_there_is_an_error(conn: psycopg.Connection) -> None:
+    """Otherwise an answer would be shown that no row holds."""
+    with pytest.raises(LookupError):
+        finish(conn, -1, entry_for_answer(USER, "q?", answered(), 5))
 
 
 def test_an_error_row_round_trips_with_nulls(conn: psycopg.Connection) -> None:
-    row_id = record(conn, entry_for_error(USER, "q?", ValueError("secret detail"), 5))
+    row_id = record(conn, unfinished_entry(USER, "q?"))
+    finish(conn, row_id, entry_for_error(USER, "q?", ValueError("secret detail"), 5))
 
     row = conn.execute(
         "select status, answer_text, cited, sent_chunk_ids, answer_model, input_tokens,"
@@ -198,9 +214,8 @@ def test_recording_logs_ids_and_statuses_but_no_question_or_answer(
     conn: psycopg.Connection, caplog: pytest.LogCaptureFixture
 ) -> None:
     caplog.set_level("DEBUG")
-    entry = entry_for_answer(USER, "a distinctive question", answered(), 1)
-
-    record(conn, entry)
+    row_id = record(conn, unfinished_entry(USER, "a distinctive question"))
+    finish(conn, row_id, entry_for_answer(USER, "a distinctive question", answered(), 1))
 
     text = caplog.text + json.dumps([r.__dict__.get("status") for r in caplog.records])
     assert "audit_recorded" in text

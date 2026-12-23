@@ -4,10 +4,12 @@ from collections.abc import AsyncIterator, Iterator
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from types import SimpleNamespace
+from uuid import uuid4
 
 import anthropic
 import psycopg
 import pytest
+import yaml
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
@@ -17,12 +19,15 @@ from policyqa.api import (
     AUDIT_FAILED,
     MAX_BODY_BYTES,
     MAX_QUESTION_CHARS,
+    DatabaseJournal,
     _real_answerer,
     create_app,
     read_body,
 )
-from policyqa.audit import AuditEntry
-from policyqa.config import get_settings
+from policyqa.audit import AuditEntry, entry_for_answer
+from policyqa.config import Settings, get_settings
+from policyqa.db import connect
+from policyqa.limits import Limits, TooManyQuestions
 from policyqa.retrieval.search import Passage
 
 ANSWER_SERVICE_DOWN = {"detail": "The answer service is unavailable. Try again shortly."}
@@ -47,9 +52,8 @@ def access_tokens(monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureReques
 
 @pytest.fixture(autouse=True)
 def no_database_audit(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Tests that do not pass their own recorder must not reach the database."""
-    monkeypatch.setattr("policyqa.api.record_in_own_connection", lambda entry: 0)
-    monkeypatch.setattr("policyqa.api.wait_in_own_connection", lambda window, place, user: None)
+    """Tests that do not pass their own journal must not reach the database."""
+    monkeypatch.setattr("policyqa.api.DatabaseJournal", lambda limits: FakeJournal())
 
 
 def bearer(role: str) -> dict[str, str]:
@@ -90,18 +94,31 @@ class Recorder:
         return self.result
 
 
-class AuditRecorder:
-    """A fake audit recorder: keeps each entry, or raises what it was given."""
+class FakeJournal:
+    """Stands in for the audit log: notes each question taken and each finished entry.
 
-    def __init__(self, fail_with: Exception | None = None) -> None:
+    `refuse_with` is raised when a question asks for its place, `fail_with` when it is finished.
+    """
+
+    def __init__(
+        self, fail_with: Exception | None = None, refuse_with: Exception | None = None
+    ) -> None:
+        self.taken: list[tuple[str, str]] = []
         self.entries: list[AuditEntry] = []
         self.fail_with = fail_with
+        self.refuse_with = refuse_with
 
-    def __call__(self, entry: AuditEntry) -> int:
+    def take(self, user: User, question: str) -> int:
+        if self.refuse_with is not None:
+            raise self.refuse_with
+        self.taken.append((user.id, question))
+        return len(self.taken)
+
+    def finish(self, row_id: int, entry: AuditEntry) -> None:
         if self.fail_with is not None:
             raise self.fail_with
+        assert (entry.user_id, entry.question) == self.taken[row_id - 1]  # the row it was given
         self.entries.append(entry)
-        return len(self.entries)
 
 
 def client_for(result: Answer | Exception, role: str = "manager") -> tuple[TestClient, Recorder]:
@@ -111,10 +128,10 @@ def client_for(result: Answer | Exception, role: str = "manager") -> tuple[TestC
 
 
 def audited_client(
-    result: Answer | Exception, recorder: AuditRecorder, role: str = "manager"
+    result: Answer | Exception, journal: FakeJournal, role: str = "manager"
 ) -> TestClient:
     return TestClient(
-        create_app(Recorder(result), recorder),
+        create_app(Recorder(result), journal),
         raise_server_exceptions=False,
         headers=bearer(role),
     )
@@ -329,7 +346,7 @@ def test_the_longest_question_fits_the_body_cap_even_when_every_character_is_esc
 
 
 def test_a_body_over_the_cap_is_413_and_nothing_is_asked_or_recorded() -> None:
-    audit, answerer = AuditRecorder(), Recorder(make_answer())
+    audit, answerer = FakeJournal(), Recorder(make_answer())
     client = TestClient(create_app(answerer, audit), headers=bearer("manager"))
 
     response = client.post("/api/ask", content=b" " * (MAX_BODY_BYTES + 1))
@@ -375,7 +392,7 @@ def test_the_real_answerer_searches_only_the_users_audiences(
 
     monkeypatch.setattr("policyqa.api.build_deps", lambda: None)
     monkeypatch.setattr("policyqa.api.get_client", lambda: None)
-    monkeypatch.setattr("policyqa.api.connect", lambda: nullcontext(None))
+    monkeypatch.setattr("policyqa.api.connect", lambda seconds: nullcontext(None))
     monkeypatch.setattr("policyqa.api.answer_question", fake_answer)
 
     _real_answerer()("may a visitor stay?", User("amira", "clinical"))
@@ -478,7 +495,7 @@ def test_readyz_reports_the_database(conn: psycopg.Connection) -> None:
 
 
 def test_readyz_is_503_when_database_is_down(monkeypatch: pytest.MonkeyPatch) -> None:
-    def refuse() -> None:
+    def refuse(seconds: float) -> None:
         raise psycopg.OperationalError("connection refused")
 
     monkeypatch.setattr("policyqa.api.connect", refuse)
@@ -548,7 +565,7 @@ ASK = {"question": "may a visitor stay?"}
 def test_an_answered_question_leaves_one_audit_entry() -> None:
     sent = [make_passage(n) for n in range(3)]
     answer = make_answer(segments=[Segment("Yes. ", (1,)), Segment("Plain.", ())], passages=sent)
-    audit = AuditRecorder()
+    audit = FakeJournal()
 
     response = audited_client(answer, audit, "clinical").post("/api/ask", json=ASK)
 
@@ -563,7 +580,7 @@ def test_an_answered_question_leaves_one_audit_entry() -> None:
 
 
 def test_a_refusal_is_recorded_as_not_found() -> None:
-    audit = AuditRecorder()
+    audit = FakeJournal()
     answer = make_answer("not_found", [Segment("I can't find that.", ())], [make_passage(0)])
 
     audited_client(answer, audit).post("/api/ask", json=ASK)
@@ -574,7 +591,7 @@ def test_a_refusal_is_recorded_as_not_found() -> None:
 
 
 def test_a_declined_answer_is_recorded_as_declined_and_shows_no_passages() -> None:
-    audit = AuditRecorder()
+    audit = FakeJournal()
     answer = make_answer(
         "declined", [Segment("I can only answer policy questions.", ())], [make_passage(0)]
     )
@@ -590,7 +607,7 @@ def test_a_declined_answer_is_recorded_as_declined_and_shows_no_passages() -> No
 
 
 def test_an_answer_that_cannot_be_built_is_a_500_with_one_error_audit_entry() -> None:
-    audit = AuditRecorder()
+    audit = FakeJournal()
     answer = make_answer(
         segments=[Segment("distinctive-answer-text. ", (7,))], passages=[make_passage(0)]
     )
@@ -617,7 +634,7 @@ def test_an_answer_that_cannot_be_built_is_a_500_with_one_error_audit_entry() ->
 def test_a_failed_answer_is_recorded_as_an_error_with_the_class_name(
     error: Exception, code: int
 ) -> None:
-    audit = AuditRecorder()
+    audit = FakeJournal()
 
     response = audited_client(error, audit).post("/api/ask", json=ASK)
 
@@ -635,7 +652,7 @@ def test_when_the_audit_row_cannot_be_written_the_answer_is_not_shown(
     answer = make_answer(
         segments=[Segment("The secret answer text.", (0,))], passages=[make_passage(0)]
     )
-    audit = AuditRecorder(psycopg.OperationalError("audit database down for may a visitor stay?"))
+    audit = FakeJournal(psycopg.OperationalError("audit database down for may a visitor stay?"))
 
     response = audited_client(answer, audit).post("/api/ask", json=ASK)
 
@@ -649,7 +666,7 @@ def test_when_the_audit_row_cannot_be_written_the_answer_is_not_shown(
 
 
 def test_a_failed_answer_whose_audit_row_also_fails_is_the_audit_503() -> None:
-    audit = AuditRecorder(psycopg.OperationalError("down"))
+    audit = FakeJournal(psycopg.OperationalError("down"))
 
     response = audited_client(AnswerError("cut off"), audit).post("/api/ask", json=ASK)
 
@@ -658,7 +675,7 @@ def test_a_failed_answer_whose_audit_row_also_fails_is_the_audit_503() -> None:
 
 
 def test_a_request_without_a_token_leaves_no_audit_entry() -> None:
-    audit = AuditRecorder()
+    audit = FakeJournal()
     client = TestClient(create_app(Recorder(make_answer()), audit))
 
     assert client.post("/api/ask", json=ASK).status_code == 401
@@ -670,7 +687,7 @@ def test_a_request_without_a_token_leaves_no_audit_entry() -> None:
 
 
 def test_an_invalid_question_leaves_no_audit_entry() -> None:
-    audit = AuditRecorder()
+    audit = FakeJournal()
 
     response = audited_client(make_answer(), audit).post("/api/ask", json={"question": ""})
 
@@ -683,7 +700,7 @@ def test_logs_never_hold_the_question_or_the_answer(capsys: pytest.CaptureFixtur
     answer = make_answer(
         segments=[Segment("A distinctive-answer-text sentence.", (0,))], passages=[make_passage(0)]
     )
-    audit = AuditRecorder()
+    audit = FakeJournal()
     client = audited_client(answer, audit)
 
     client.post("/api/ask", json={"question": question})
@@ -707,7 +724,7 @@ def test_readyz_is_503_when_the_audit_table_is_missing(
     conn.execute("alter table audit_log rename to audit_log_gone")  # rolled back by the fixture
 
     @contextmanager
-    def the_test_connection() -> Iterator[psycopg.Connection]:
+    def the_test_connection(seconds: float) -> Iterator[psycopg.Connection]:
         yield conn
 
     monkeypatch.setattr("policyqa.api.connect", the_test_connection)
@@ -719,80 +736,121 @@ def test_readyz_is_503_when_the_audit_table_is_missing(
     assert "Traceback" not in response.text
 
 
-# ---- limits ----
+# ---- limits, and the row a question gets before it is asked ----
 
 
-def limited_client(monkeypatch, answerer: Recorder, recorder: AuditRecorder, wait) -> TestClient:
-    monkeypatch.setattr("policyqa.api.wait_in_own_connection", wait)
-    return TestClient(create_app(answerer, recorder), headers=bearer("clinical"))
+def test_a_question_has_its_audit_row_before_the_model_is_asked() -> None:
+    journal = FakeJournal()
+    taken_by_then = []
+
+    def answerer(question: str, user: User) -> Answer:
+        taken_by_then.extend(journal.taken)
+        return make_answer()
+
+    client = TestClient(create_app(answerer, journal), headers=bearer("clinical"))
+    assert client.post("/api/ask", json=ASK).status_code == 200
+    assert taken_by_then == [("clinical-user", "may a visitor stay?")]
 
 
-def test_a_person_over_the_hourly_limit_gets_a_429_and_nothing_is_asked_or_recorded(monkeypatch):
-    seen = []
+def test_a_question_over_a_limit_gets_a_429_and_nothing_is_asked_or_recorded() -> None:
+    journal = FakeJournal(refuse_with=TooManyQuestions("You have reached the limit.", 126))
+    answerer = Recorder(make_answer())
+    client = TestClient(create_app(answerer, journal), headers=bearer("clinical"))
 
-    def wait(window, place, user_id):
-        seen.append((window.total_seconds(), place, user_id))
-        return 125.2
-
-    monkeypatch.setenv("QUESTIONS_PER_PERSON_HOUR", "4")
-    get_settings.cache_clear()
-    answerer, recorder = Recorder(make_answer()), AuditRecorder()
-    client = limited_client(monkeypatch, answerer, recorder, wait)
-
-    response = client.post("/api/ask", json={"question": "may a visitor stay?"})
+    response = client.post("/api/ask", json=ASK)
 
     assert response.status_code == 429
     assert response.headers["retry-after"] == "126"
-    assert response.json() == {
-        "detail": "You have reached the limit of 4 questions an hour. Try again in 3 minutes."
-    }
-    assert seen == [(3600, 3, "clinical-user")]
-    assert answerer.questions == [] and recorder.entries == []
+    assert response.json() == {"detail": "You have reached the limit."}
+    assert answerer.questions == [] and journal.entries == []
 
 
-def test_the_daily_limit_comes_from_the_settings_too(monkeypatch):
-    monkeypatch.setenv("QUESTIONS_PER_DAY", "9")
-    get_settings.cache_clear()
-    client = limited_client(
-        monkeypatch,
-        Recorder(make_answer()),
-        AuditRecorder(),
-        lambda window, place, user_id: 60 if (place, user_id) == (8, None) else None,
-    )
-    response = client.post("/api/ask", json={"question": "may a visitor stay?"})
-    assert response.status_code == 429
-    assert "9 questions a day" in response.json()["detail"]
-
-
-def test_a_database_failure_while_checking_the_limit_is_a_503(monkeypatch):
-    def down(window, place, user_id):
-        raise psycopg.OperationalError("connection to secret-host failed")
-
+@pytest.mark.parametrize(
+    "error",
+    [
+        psycopg.OperationalError("connection to secret-host failed"),
+        psycopg.errors.ReadOnlySqlTransaction("cannot execute INSERT"),
+    ],
+    ids=["down", "read-only"],
+)
+def test_a_question_that_cannot_be_recorded_is_never_asked(error: Exception) -> None:
+    """Otherwise the model is paid for answers nobody sees, and no limit counts them."""
     answerer = Recorder(make_answer())
-    client = limited_client(monkeypatch, answerer, AuditRecorder(), down)
-    response = client.post("/api/ask", json={"question": "may a visitor stay?"})
+    client = TestClient(
+        create_app(answerer, FakeJournal(refuse_with=error)), headers=bearer("clinical")
+    )
+
+    response = client.post("/api/ask", json=ASK)
+
     assert (response.status_code, response.json()) == (503, LIBRARY_DOWN)
     assert answerer.questions == []
 
 
-def test_a_question_keeps_its_place_until_it_is_recorded(monkeypatch):
-    """A second question sent while the first is being recorded must still see it."""
-    monkeypatch.setenv("QUESTIONS_PER_PERSON_HOUR", "1")
+@pytest.mark.parametrize("text", ["may a visitor\u0000 stay?", "\ud800 stay?"], ids=["nul", "half"])
+def test_text_the_database_cannot_hold_is_an_invalid_question(text: str) -> None:
+    answerer = Recorder(make_answer())
+    client = TestClient(create_app(answerer), headers=bearer("clinical"))
+
+    response = client.post(
+        "/api/ask",
+        content=json.dumps({"question": text}),
+        headers={"content-type": "application/json"},
+    )
+
+    assert response.status_code == 422
+    assert answerer.questions == []
+
+
+def test_the_limits_come_from_the_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    given = []
+    monkeypatch.setattr(
+        "policyqa.api.DatabaseJournal", lambda limits: given.append(limits) or FakeJournal()
+    )
+    monkeypatch.setenv("QUESTIONS_PER_PERSON_DAY", "4")
+    monkeypatch.setenv("QUESTIONS_PER_DAY", "9")
     get_settings.cache_clear()
-    second = []
 
-    def record(entry: AuditEntry) -> int:
-        second.append(client.post("/api/ask", json={"question": "and another?"}).status_code)
-        return 1
+    create_app(Recorder(make_answer()))
 
-    client = TestClient(create_app(Recorder(make_answer()), record), headers=bearer("clinical"))
-    assert client.post("/api/ask", json={"question": "may a visitor stay?"}).status_code == 200
-    assert second == [429]
+    assert given == [Limits(per_person=4, per_day=9)]
 
 
-@pytest.mark.parametrize("name", ["QUESTIONS_PER_PERSON_HOUR", "QUESTIONS_PER_DAY"])
+@pytest.mark.parametrize("name", ["QUESTIONS_PER_PERSON_DAY", "QUESTIONS_PER_DAY"])
 def test_a_negative_limit_stops_startup(monkeypatch, name):
     monkeypatch.setenv(name, "-1")
     get_settings.cache_clear()
     with pytest.raises(ValueError, match=name.lower()):
         create_app(Recorder(make_answer()))
+
+
+def test_the_container_gets_the_limits_set_in_the_env_file() -> None:
+    """Compose hands over only what it names; a limit left out would silently be the default."""
+    compose = yaml.safe_load((Path(__file__).parent.parent / "compose.yaml").read_text())
+    environment = compose["services"]["app"]["environment"]
+    fields = Settings.model_fields
+    for name in ("QUESTIONS_PER_PERSON_DAY", "QUESTIONS_PER_DAY"):
+        assert environment[name] == f"${{{name}:-{fields[name.lower()].default}}}"
+
+
+def test_the_real_journal_commits_the_row_and_then_its_outcome(conn: psycopg.Connection) -> None:
+    """It commits, so this test deletes the one row it made."""
+    user = User(f"test-{uuid4().hex}", "clinical")
+    journal = DatabaseJournal(Limits(per_person=1, per_day=0))
+    # `conn` is a different connection, so it sees only what is committed.
+    seen = "select status, error from audit_log where user_id = %s"
+    try:
+        row_id = journal.take(user, "q?")
+        assert conn.execute(seen, (user.id,)).fetchall() == [("error", "Unfinished")]
+        journal.finish(row_id, entry_for_answer(user, "q?", make_answer(), 1))
+        assert conn.execute(seen, (user.id,)).fetchall() == [("answered", None)]
+        with pytest.raises(TooManyQuestions):
+            journal.take(user, "and another?")
+    finally:
+        with connect() as cleanup:
+            cleanup.execute("delete from audit_log where user_id = %s", (user.id,))
+
+
+def test_the_process_check_does_not_wait_for_questions_being_answered() -> None:
+    """Questions fill the thread pool; a check that needs a thread would wait behind them."""
+    endpoint = next(r.endpoint for r in create_app().routes if getattr(r, "path", "") == "/healthz")
+    assert asyncio.iscoroutinefunction(endpoint)
