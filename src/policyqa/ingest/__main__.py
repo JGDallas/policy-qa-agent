@@ -5,7 +5,7 @@ is set (policyqa.ingest.own).
 
 Run with:  make ingest   (or: uv run python -m policyqa.ingest [--skip-fetch])
 
-Running it twice is safe. A document whose extracted text is unchanged is logged `current`
+Running it twice is safe. A document whose passages would be the same is logged `current`
 and left alone (its title, publisher, url, format and audience still follow the manifest);
 one whose text changed has its chunks replaced. Documents no longer in the manifest or the
 folder are deleted. The exit code is 1 if any document failed, but a failure never stops the
@@ -14,6 +14,7 @@ other documents.
 
 import argparse
 import hashlib
+import json
 import logging
 import time
 from datetime import UTC, datetime
@@ -23,9 +24,9 @@ import psycopg
 
 from policyqa.config import get_settings
 from policyqa.db import connect
-from policyqa.ingest.chunk import chunk_blocks
+from policyqa.ingest.chunk import Chunk, chunk_blocks
 from policyqa.ingest.embed import Embedder, get_embedder, passage_text
-from policyqa.ingest.extract import Block, extract
+from policyqa.ingest.extract import extract
 from policyqa.ingest.fetch import ManifestEntry, fetch_all, load_manifest, make_client
 from policyqa.ingest.load import document_is_current, load_document, prune_removed, sync_metadata
 from policyqa.ingest.own import own_documents
@@ -34,13 +35,14 @@ from policyqa.logs import configure_logging, get_logger
 log = get_logger(__name__)
 
 
-def content_sha256(blocks: list[Block]) -> str:
-    """Hash the extracted text, not the file. Some HTML pages change bytes on every fetch
+def content_sha256(chunks: list[Chunk]) -> str:
+    """Hash what would be loaded, not the file. Some HTML pages change bytes on every fetch
     (timestamps, tokens) while saying the same thing; hashing the file would re-embed them
-    on every run.
+    on every run. Sections and pages count too, or a better way to find headings would never
+    reach a document whose words stay the same.
     """
-    joined = "\n".join(block.text for block in blocks)
-    return hashlib.sha256(joined.encode("utf-8")).hexdigest()
+    content = json.dumps([(chunk.section_path, chunk.page, chunk.text) for chunk in chunks])
+    return hashlib.sha256(content.encode("utf-8")).hexdigest()
 
 
 def ingest_document(
@@ -52,13 +54,12 @@ def ingest_document(
     (such as a missing local file) that sync is skipped and waits for the next good run.
     """
     path = entry.path(data_dir)
-    blocks = extract(path, entry.format)
-    sha256 = content_sha256(blocks)
+    chunks = chunk_blocks(extract(path, entry.format), entry.title)
+    sha256 = content_sha256(chunks)
     if document_is_current(conn, entry.id, sha256):
         if sync_metadata(conn, entry):
             log.info("metadata_updated", extra={"doc_id": entry.id})
         return "current", 0
-    chunks = chunk_blocks(blocks, entry.title)
     if not chunks:
         # Typically a scanned PDF: pages are images, so there is no text to read.
         raise ValueError("no text could be extracted (a scanned PDF?)")

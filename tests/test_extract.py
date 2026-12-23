@@ -1,5 +1,6 @@
 import pytest
 
+from policyqa.ingest.chunk import chunk_blocks
 from policyqa.ingest.extract import (
     Block,
     blocks_from_html,
@@ -140,11 +141,90 @@ def test_pdf_loose_headings_stay_headings_without_a_numbered_outline():
 
 
 def test_pdf_table_of_contents_entries_without_dot_leaders_are_dropped():
-    toc = "10 Scope\n20 Billing\nwrapped line of the contents\n"
-    body = "10 Scope\nReal scope text, long enough to matter.\n20 Billing\nReal billing text."
-    blocks = blocks_from_pdf_pages([toc, body])
-    assert [b.text for b in blocks].count("10 Scope") == 1
-    assert all("wrapped line" not in b.text for b in blocks)
+    toc = "10 Scope\n20 Billing\n30 Services Given in the Home of the Patient by a Visiting\nNurse"
+    body = [
+        *("10 Scope", "Real scope text.", "20 Billing", "Real billing text."),
+        *("30 Services Given in the Home of the Patient by a Visiting Nurse", "Nursing text."),
+    ]
+    assert texts(blocks_from_pdf_pages([toc, "\n".join(body)])) == body
+
+
+def passages(pages: list[str]) -> list[tuple[str, str]]:
+    """What a search can find: the section path and the text of each passage."""
+    chunks = chunk_blocks(blocks_from_pdf_pages(pages), "Policy")
+    return [(chunk.section_path, chunk.text) for chunk in chunks]
+
+
+def test_pdf_text_after_the_contents_list_is_kept_and_not_filed_under_its_last_entry():
+    contents = "1 Purpose\n2 Scope\n3 Procedure\nApproved by the medical director"
+    body = "1 Purpose\nStay safe.\n2 Scope\nAll staff.\n3 Procedure\nWash your hands."
+    assert passages([contents, body]) == [
+        ("Policy", "Approved by the medical director"),
+        ("1 Purpose", "Stay safe."),
+        ("2 Scope", "All staff."),
+        ("3 Procedure", "Wash your hands."),
+    ]
+
+
+def test_pdf_policies_with_the_same_headings_in_one_file_keep_all_their_rules():
+    """Each heading comes again in the next policy, as in a contents list. Its text does not."""
+    topics = ["visitors", "needles", "badges"]
+    pages = [
+        f"1 Purpose\nKeep {topic} safe.\n2 Procedure\n2.1 Reporting\nTell us about {topic}."
+        for topic in topics
+    ]
+    assert passages(pages) == [
+        passage
+        for topic in topics
+        for passage in (
+            ("1 Purpose", f"Keep {topic} safe."),
+            ("2 Procedure > 2.1 Reporting", f"Tell us about {topic}."),
+        )
+    ]
+
+
+def test_pdf_the_same_sentences_in_every_policy_of_a_file_are_not_a_contents_list():
+    policy = "1 Purpose\nTo keep everyone safe.\n2 Scope\nThis applies to all staff."
+    assert len(passages([policy, policy])) == 4
+
+
+def test_pdf_a_section_continued_on_the_next_page_keeps_its_first_part():
+    title = "2.1 Responsibilities of the Infection Control Committee"
+    pages = [f"{title}\nReport every needlestick.", f"{title} (continued)\nMeet every month."]
+    assert passages(pages) == [
+        (title, "Report every needlestick."),
+        (f"{title} (continued)", "Meet every month."),
+    ]
+
+
+def test_pdf_numbered_rules_without_a_full_stop_are_text_of_their_section():
+    rules = ["2.1 Keep the door locked at all times", "2.2 Count the drugs at every shift change"]
+    page = "\n".join(["2 Medication room", *rules, "3 Records", "Keep the sheets."])
+    assert passages([page]) == [
+        ("2 Medication room", "\n\n".join(rules)),
+        ("3 Records", "Keep the sheets."),
+    ]
+
+
+def test_pdf_a_long_list_of_numbered_rules_ends_where_the_next_section_starts():
+    rules = [f"3.{n} Rule number {n}" for n in range(1, 7)]
+    page = "\n".join(["3 Rules", *rules, "4 Records", "Keep the sheets."])
+    assert passages([page]) == [
+        ("3 Rules", "\n\n".join(rules)),
+        ("4 Records", "Keep the sheets."),
+    ]
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        ["1 Who this policy applies to", "All clinic staff and contractors", "2 Next", "Text."],
+        ["PURPOSE", "NEVER LEAVE A PATIENT ALONE IN THE LIFT", "SCOPE:", "All staff."],
+    ],
+)
+def test_pdf_a_line_taken_for_the_rest_of_a_title_is_still_in_a_passage(lines):
+    held = " ".join(f"{path} {text}" for path, text in passages(["\n".join(lines)]))
+    assert all(line in held for line in lines)
 
 
 def test_pdf_bullets_start_new_paragraphs_and_revision_notes_are_removed():
@@ -231,14 +311,19 @@ def test_pdf_bare_section_number_ending_a_list_of_citations_is_text():
 
 
 def test_pdf_run_of_section_lines_at_the_front_is_a_table_of_contents():
-    contents = "\n".join(f"§489.24({letter}) Rule {letter.upper()}" for letter in "abcdef")
-    body = "Surveyors visit the hospital.\n\n§489.24(b) Rule B\nKeep a list."
-    blocks = blocks_from_pdf_pages([contents, body])
-    assert [(b.text, b.heading_level) for b in blocks] == [
-        ("Surveyors visit the hospital.", None),
-        ("§489.24(b) Rule B", 2),
-        ("Keep a list.", None),
-    ]
+    """The contents may word a title differently, so only the section numbers are compared."""
+    contents = "\n".join(f"§489.24({letter}) Standard: Rule {letter}" for letter in "abcde")
+    sections = [(f"§489.24({letter}) Rule {letter}", f"Do {letter}.") for letter in "abcde"]
+    body = "\n".join(f"{title}\n{text}" for title, text in sections)
+    pages = [contents, f"Surveyors visit the hospital.\n\n{body}"]
+    assert passages(pages) == [("Policy", "Surveyors visit the hospital."), *sections]
+
+
+def test_pdf_a_list_of_regulations_that_is_no_table_of_contents_is_kept():
+    rules = [f"§164.50{n} Privacy rule {n}" for n in range(1, 7)]
+    page = "\n".join([*rules, "", "Read them all."])
+    held = " ".join(f"{path} {text}" for path, text in passages([page]))
+    assert all(rule in held for rule in rules)
 
 
 def test_pdf_a_few_adjacent_section_lines_are_kept():
@@ -319,10 +404,12 @@ def test_pdf_title_never_swallows_the_next_heading():
 
 
 def test_pdf_contents_entry_matches_its_heading_when_they_wrap_differently():
-    contents = "20.5 - Coverage of Services Furnished to\nPatients at Home\n30 - Other Topics"
+    contents = (
+        "20.5 - Coverage of Services Furnished to\nPatients at Home\n30 - Other Topics\n40 - Forms"
+    )
     body = (
         "20.5 Coverage of Services Furnished to Patients\nat Home\n(Rev. 1, 10-01-03)\nBody one.\n"
-        "30 - Other Topics\n(Rev. 1, 10-01-03)\nBody two."
+        "30 - Other Topics\n(Rev. 1, 10-01-03)\nBody two.\n40 - Forms\nBody three."
     )
     blocks = blocks_from_pdf_pages([contents, body])
     assert [b.text for b in blocks] == [
@@ -330,6 +417,8 @@ def test_pdf_contents_entry_matches_its_heading_when_they_wrap_differently():
         "Body one.",
         "30 - Other Topics",
         "Body two.",
+        "40 - Forms",
+        "Body three.",
     ]
 
 
@@ -391,7 +480,7 @@ def test_pdf_blank_line_separates_two_titles_in_capitals():
     assert [b.text for b in blocks] == ["ACME HEALTH", "PURPOSE", "To help."]
 
 
-def test_pdf_long_contents_list_is_dropped_up_to_page_twelve():
+def test_pdf_long_contents_list_is_dropped():
     """The longest CMS chapter in the corpus has eleven pages of contents."""
     contents = [f"{n}0 - Topic {chr(64 + n)}" for n in range(1, 12)]
     bodies = [f"{title}\nBody text about it." for title in contents]
@@ -402,11 +491,13 @@ def test_pdf_long_contents_list_is_dropped_up_to_page_twelve():
 def test_pdf_contents_entry_matches_even_when_only_its_first_line_is_known_to_be_title():
     """Nothing in the contents list says that "Indemnification Claims" belongs to the title."""
     first_line = "100.1 - Contractor and Social Security Office Rules When Paying"
-    contents = f"{first_line}\nIndemnification Claims"
-    body = f"{first_line}\nIndemnification Claims\n(Rev. 1, 10-01-03)\nBody."
+    contents = f"{first_line}\nIndemnification Claims\n110 - Forms"
+    body = f"{first_line}\nIndemnification Claims\n(Rev. 1, 10-01-03)\nBody.\n110 - Forms\nMore."
     assert texts(blocks_from_pdf_pages([contents, body])) == [
         f"{first_line} Indemnification Claims",
         "Body.",
+        "110 - Forms",
+        "More.",
     ]
 
 

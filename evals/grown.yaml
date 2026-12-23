@@ -113,7 +113,7 @@ questions:
     reference: "Yes. A patient can request a chaperone for any medical encounter, and the hospital must grant each request and write it in the chart. What the patient prefers and feels comfortable with determines the chaperone's sex, and a same-sex chaperone is supplied whenever feasible."
     expected:
       - document_id: utmc-privacy-encounters
-        section_path: "Protecting the Privacy of Patients During Medical Encounters (Policy 3364-100-01-22)"
+        section_path: "(E) Procedure"
         contains: "Patients are free to request a chaperone"
   - id: g11
     style: unanswerable

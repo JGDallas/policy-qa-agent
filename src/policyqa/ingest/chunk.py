@@ -5,15 +5,18 @@ section path such as "Chapter 13 > 60.1 - Incident To" so an answer can cite whe
 """
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
+from itertools import groupby
 
-from policyqa.ingest.extract import Block
+from policyqa.ingest.extract import MAX_HEADING_LEVEL, Block, letters_and_digits
 
 MAX_CHARS = 1500  # bge-small reads 512 tokens; this stays inside that
 MIN_CHARS = 200
 SEPARATOR = "\n\n"
 PATH_JOINER = " > "
 
+SECTION_NUMBER = re.compile(r"^(\d{1,3}(?:\.\d{1,3})*)\.?(?=[\s\-\u2013\u2014])")
 # A sentence end: . ! or ? followed by whitespace. The lookbehind keeps the punctuation.
 SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
 
@@ -90,31 +93,99 @@ def _section_chunks(blocks: list[Block]) -> list[_Piece]:
     return _merge_short_tail(_pack_pieces(pieces))
 
 
-def chunk_blocks(blocks: list[Block], doc_title: str) -> list[Chunk]:
-    """Split a document's blocks into chunks, each tagged with its section path.
+@dataclass(frozen=True, eq=False)  # two sections may have the same title
+class _Heading:
+    level: int
+    title: str
+    page: int | None
 
-    A heading at level L closes any open heading at level L or deeper. Text before the first
-    heading (or in a document with no headings) is filed under `doc_title`.
+    def number(self) -> str | None:
+        """ "10.8" for "10.8 - Specialty Codes". None if the title has no section number.
+
+        A number that does not fit the level is something else: "5 Moments for Hand Hygiene".
+        """
+        match = SECTION_NUMBER.match(self.title)
+        if match and min(match.group(1).count(".") + 1, MAX_HEADING_LEVEL) == self.level:
+            return match.group(1)
+        return None
+
+    def can_hold(self, inner: "_Heading") -> bool:
+        """True if a section that starts with `inner` is part of this one."""
+        if inner.level <= self.level:
+            return False
+        ours, theirs = self.number(), inner.number()
+        return ours is None or theirs is None or theirs.startswith(f"{ours}.")
+
+
+@dataclass(frozen=True)
+class _Placed:
+    """A text and the headings above it, outermost first."""
+
+    headings: tuple[_Heading, ...]
+    block: Block
+
+
+def _place(blocks: list[Block], is_needed: Callable[[str], bool]) -> list[_Placed]:
+    """Put each text under its headings.
+
+    A heading with nothing under it becomes text of the section around it if `is_needed` says
+    so. It may be a rule that only looks like a heading ("2.1 Keep the door locked").
     """
-    chunks: list[Chunk] = []
-    open_headings: list[tuple[int, str]] = []  # (level, title), outermost first
-    section_body: list[Block] = []
+    placed: list[_Placed] = []
+    open_headings: list[tuple[_Heading, int]] = []  # and how much was placed when it opened
 
-    def finish_section() -> None:
-        titles = [title for _, title in open_headings]
-        path = PATH_JOINER.join(titles) if titles else doc_title
-        innermost = titles[-1] if titles else None
-        for piece in _section_chunks(section_body):
-            chunks.append(Chunk(len(chunks), path, innermost, piece.page, piece.text))
-        section_body.clear()
+    def close_until(heading: _Heading | None) -> None:
+        while open_headings and not (heading and open_headings[-1][0].can_hold(heading)):
+            closed, placed_before = open_headings.pop()
+            if len(placed) == placed_before and is_needed(closed.title):
+                around = tuple(outer for outer, _ in open_headings)
+                placed.append(_Placed(around, Block(closed.title, closed.page, None)))
 
     for block in blocks:
         if block.heading_level is None:
-            section_body.append(block)
+            placed.append(_Placed(tuple(heading for heading, _ in open_headings), block))
             continue
-        finish_section()
-        while open_headings and open_headings[-1][0] >= block.heading_level:
-            open_headings.pop()
-        open_headings.append((block.heading_level, block.text))
-    finish_section()
+        heading = _Heading(block.heading_level, block.text, block.page)
+        close_until(heading)
+        open_headings.append((heading, len(placed)))
+    close_until(None)
+    return placed
+
+
+def _not_yet_in(placed: list[_Placed]) -> Callable[[str], bool]:
+    """A check that is true for a title whose words are in none of these texts or their headings.
+
+    It is true only once per title, because the caller then places it.
+    """
+    titles = dict.fromkeys(heading.title for item in placed for heading in item.headings)
+    held = [letters_and_digits(text) for text in [*(i.block.text for i in placed), *titles]]
+
+    def check(title: str) -> bool:
+        words = letters_and_digits(title)
+        if any(words in text for text in held):
+            return False
+        held.append(words)
+        return True
+
+    return check
+
+
+def chunk_blocks(blocks: list[Block], doc_title: str) -> list[Chunk]:
+    """Split a document's blocks into chunks, each tagged with its section path.
+
+    A heading closes every open heading that cannot hold it: one of its own level or deeper, or
+    one with another section number. Text before the first heading (or in a document with no
+    headings) is filed under `doc_title`.
+
+    Every heading ends up in some chunk, in its path or in its text, so that no line of a policy
+    is out of reach of a search. The entries of a contents list already are in one.
+    """
+    is_needed = _not_yet_in(_place(blocks, lambda title: False))
+    chunks: list[Chunk] = []
+    for headings, group in groupby(_place(blocks, is_needed), key=lambda item: item.headings):
+        titles = [heading.title for heading in headings]
+        path = PATH_JOINER.join(titles) if titles else doc_title
+        innermost = titles[-1] if titles else None
+        for piece in _section_chunks([item.block for item in group]):
+            chunks.append(Chunk(len(chunks), path, innermost, piece.page, piece.text))
     return chunks

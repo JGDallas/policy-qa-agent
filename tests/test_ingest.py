@@ -61,6 +61,24 @@ def test_a_changed_audience_updates_the_row_without_re_embedding(conn, tmp_path,
     conn.commit()
 
 
+def test_a_document_with_the_same_words_but_other_sections_is_loaded_again(conn, tmp_path):
+    """After a better way to find headings, the words are what they were."""
+    entry = ManifestEntry("kept", "Kept", "P", "https://example.org/k", "html")
+    file = tmp_path / "kept.html"
+    query = "select section_path from chunks where document_id = 'kept' order by ordinal"
+    paths = []
+    try:
+        for tag in ("h3", "h2"):
+            keys = f"<{tag}>Keys</{tag}><p>Hide them.</p>"
+            file.write_text(f"<main><h2>Storage</h2><p>Lock the cabinet.</p>{keys}</main>")
+            assert ingest_entries(conn, [entry], tmp_path, FakeEmbedder(), set()) == 0
+            paths.append([path for (path,) in conn.execute(query).fetchall()])
+        assert paths == [["Storage", "Storage > Keys"], ["Storage", "Keys"]]
+    finally:
+        conn.execute("delete from documents where id = 'kept'")  # run_one committed it
+        conn.commit()
+
+
 def test_main_syncs_audience_for_entries_that_fetch_or_extraction_never_reach(
     conn, tmp_path, monkeypatch, capsys
 ):

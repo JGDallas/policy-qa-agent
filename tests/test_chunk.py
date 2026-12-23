@@ -73,9 +73,91 @@ def test_tail_never_merges_across_sections():
     assert [chunk.section_path for chunk in chunks] == ["A", "B"]
 
 
-def test_heading_without_body_makes_no_chunk():
-    chunks = chunk_blocks([heading("A", 1), heading("B", 1), body("t" * 300)], TITLE)
-    assert [chunk.section_path for chunk in chunks] == ["B"]
+def paths_and_texts(blocks: list[Block]) -> list[tuple[str, str]]:
+    return [(chunk.section_path, chunk.text) for chunk in chunk_blocks(blocks, TITLE)]
+
+
+def test_a_heading_with_nothing_under_it_is_text_of_the_section_around_it():
+    """It may be a rule that only looks like a heading. In no passage, no search could find it."""
+    blocks = [
+        heading("2 Medicines", 1),
+        body("Lock them up."),
+        heading("2.1 Never leave the keys", 2),
+        heading("2.2 Count at every shift", 2),
+        heading("3 Records", 1),
+        body("Keep them."),
+        heading("4 Ask the pharmacist", 1),
+    ]
+    assert paths_and_texts(blocks) == [
+        ("2 Medicines", "Lock them up.\n\n2.1 Never leave the keys\n\n2.2 Count at every shift"),
+        ("3 Records", "Keep them."),
+        (TITLE, "4 Ask the pharmacist"),
+    ]
+
+
+def test_a_heading_with_nothing_under_it_is_left_out_when_a_passage_holds_its_words():
+    """The entries of a contents list: each is also a section, or a sentence says the same."""
+    blocks = [
+        heading("Peer Review", 1),
+        heading("Hand Hygiene", 2),
+        heading("WASH YOUR HANDS", 1),
+        heading("Peer review:", 1),
+        body("Meet every month."),
+        heading("Hand hygiene", 1),
+        body("Always wash your hands."),
+    ]
+    assert paths_and_texts(blocks) == [
+        ("Peer review:", "Meet every month."),
+        ("Hand hygiene", "Always wash your hands."),
+    ]
+
+
+def test_a_heading_that_is_printed_twice_with_nothing_under_it_is_kept_once():
+    never = heading("NEVER RECAP NEEDLES", 1)
+    blocks = [never, heading("SHARPS", 1), body("Use the box."), never]
+    assert [text for _, text in paths_and_texts(blocks)].count("NEVER RECAP NEEDLES") == 1
+
+
+def test_two_sections_in_a_row_with_the_same_title_stay_apart():
+    blocks = [heading("Subject:", 1), body("Leave."), heading("Subject:", 1), body("Pay.")]
+    assert paths_and_texts(blocks) == [("Subject:", "Leave."), ("Subject:", "Pay.")]
+
+
+def test_a_numbered_section_is_never_filed_under_another_number():
+    """ "1 Medical Care" is a code in a list; 10.8.3 comes after it but is not part of it."""
+    blocks = [
+        heading("10 Billing", 1),
+        heading("10.8 Codes", 2),
+        body("Use these."),
+        heading("10.9.1 Units", 3),
+        body("Count them."),
+        heading("1 Medical Care", 1),
+        body("2 Surgery"),
+        heading("10.8.3 Suppliers", 3),
+        body("Shops."),
+    ]
+    assert [path for path, _ in paths_and_texts(blocks)] == [
+        "10 Billing > 10.8 Codes",
+        "10 Billing > 10.9.1 Units",
+        "1 Medical Care",
+        "10.8.3 Suppliers",
+    ]
+
+
+def test_a_numbered_section_stays_under_a_heading_that_has_no_section_number():
+    """On a web page the tags give the levels, and "5 Moments" counts something."""
+    blocks = [
+        heading("Part A", 1),
+        heading("4.1 Reporting", 2),
+        body("Call."),
+        heading("5 Moments for Hand Hygiene", 1),
+        heading("1 Before Touching a Patient", 2),
+        body("Wash."),
+    ]
+    assert [path for path, _ in paths_and_texts(blocks)] == [
+        "Part A > 4.1 Reporting",
+        "5 Moments for Hand Hygiene > 1 Before Touching a Patient",
+    ]
 
 
 def test_ordinals_run_from_zero_and_page_is_first_blocks_page():

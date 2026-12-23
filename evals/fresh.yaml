@@ -117,7 +117,7 @@ questions:
     reference: "The place of service on the claim is the code for Independent Laboratory."
     expected:
       - document_id: cms-cpm-ch26
-        section_path: "99 Other Place of Service > 10.6 - A/B Medicare Administrative Contractor (MAC) (B) Instructions for Place of Service (POS) Codes"
+        section_path: "10.6 - A/B Medicare Administrative Contractor (MAC) (B) Instructions for Place of Service (POS) Codes"
         contains: "for a lab service furnished by an independent lab"
   - id: f13
     style: everyday

@@ -20,9 +20,9 @@ MAX_LETTERED_HEADING_CHARS = 60
 # "3.2. Scope" is a heading; "411.404. Under these regulations, there is a presumption..." is not.
 MAX_DOTTED_HEADING_CHARS = 60
 MAX_SECTION_SIGN_CHARS = 100
-# Wrapped table-of-contents lines are short; a longer block is real text, so we keep it.
+# The rest of a wrapped contents entry is short; a longer block is real text, so we keep it.
 MAX_TOC_CONTINUATION_CHARS = 150
-MAX_TOC_PAGE = 12  # the longest contents list in the corpus ends on page 11
+MIN_TOC_LINES = 3
 # A document with this many numbered headings is "structured": its loose all-caps and label
 # lines are table headers and list lead-ins, not sections.
 MIN_NUMBERED_HEADINGS_FOR_STRUCTURE = 5
@@ -63,6 +63,7 @@ SECTION_SIGN_HEADING = re.compile(
 )
 # "§489.20(l)" alone on a line: a section with no title.
 BARE_SECTION_HEADING = re.compile(r"^§\s*\d+\.\d+(?:\([a-z0-9]+\))+$")
+SECTION_SIGN_NUMBER = re.compile(r"^§\s*(\d+\.\d+(?:\([a-z0-9]+\))*)")
 # A bullet character at the start of a line begins a new paragraph.
 BULLET_START = re.compile(r"^[\u2022\u25cf\u25aa\u25e6\u25a0]")
 # "(Rev. 12832; Issued: 09-12-24; ...)": CMS revision note at the start of a line; not policy text.
@@ -356,16 +357,18 @@ def _ends_a_list(line: str, paragraph: list[str]) -> bool:
 def _numbered_lists_to_text(blocks: list[Block]) -> list[Block]:
     """Turn a list of numbered lines, such as the specialty codes in a billing manual, into text.
 
-    Read as headings, each line would be a section with no text, and no passage would hold it.
-    A table of contents looks the same, but its titles come again later: it is left for
-    `_drop_table_of_contents`.
+    Read as headings, its last line would become the section of everything after the list. The
+    lines of a list have one level, so "4 Records" after "3.1" to "3.6" is not part of it. A table
+    of contents looks the same, but its titles come again later: `_drop_table_of_contents`.
     """
     seen: Counter[str] = Counter(_contents_key(b.text) for b in blocks if _is_numbered_heading(b))
     kept: list[Block] = []
-    for is_numbered, group in groupby(blocks, key=_is_numbered_heading):
+    for level, group in groupby(
+        blocks, key=lambda b: b.heading_level if _is_numbered_heading(b) else None
+    ):
         run = list(group)
         come_again = sum(seen[_contents_key(b.text)] > 1 for b in run)
-        is_list = is_numbered and len(run) >= MIN_HEADINGS_IN_A_ROW_FOR_LIST
+        is_list = level is not None and len(run) >= MIN_HEADINGS_IN_A_ROW_FOR_LIST
         if is_list and come_again * 2 < len(run):
             run = [Block(b.text, b.page, None) for b in run]
         kept.extend(run)
@@ -400,50 +403,82 @@ def _is_section_line(block: Block) -> bool:
 
 
 def _drop_section_contents(blocks: list[Block]) -> list[Block]:
-    """Remove a run of section lines with no text between them near the front of the document.
+    """Remove a run of section lines that come again later.
 
     It is the table of contents. Kept, its last entry would become the section of everything up
-    to the first real heading, and answers would cite the wrong section.
+    to the first real heading, and answers would cite the wrong section. The contents often word
+    a title differently, so the section numbers are compared, and most of them is enough.
     """
+    seen: Counter[str] = Counter(_section_sign_number(b) for b in blocks if _is_section_line(b))
     kept: list[Block] = []
     for is_section, group in groupby(blocks, key=_is_section_line):
         run = list(group)
-        at_front = (run[0].page or 0) <= MAX_TOC_PAGE
-        if not (is_section and at_front and len(run) >= MIN_HEADINGS_IN_A_ROW_FOR_LIST):
-            kept.extend(run)
+        if is_section and len(run) >= MIN_HEADINGS_IN_A_ROW_FOR_LIST:
+            come_again = sum(seen[_section_sign_number(b)] > 1 for b in run)
+            if come_again * 2 > len(run):
+                continue
+        kept.extend(run)
     return kept
+
+
+def _section_sign_number(block: Block) -> str:
+    """ "489.24(a)" for "§489.24(a) - Applicability"."""
+    match = SECTION_SIGN_NUMBER.match(block.text)
+    return match.group(1) if match else block.text
 
 
 def _drop_table_of_contents(blocks: list[Block]) -> list[Block]:
-    """Remove table-of-contents entries that have no dot leaders.
+    """Remove a table of contents that has no dot leaders, for the reason given above.
 
-    A numbered heading near the front of the document that appears again later is a contents
-    entry, not a section. We drop it and the short lines after it (its wrapped title).
+    It is a run of lines that all come again later: numbered headings, and the short text left
+    where a title wrapped. In a file of several policies the heading "1 Purpose" comes again
+    too, but the text under it does not, and that ends the run. So what is dropped here can
+    always be found further on.
     """
-    seen: Counter[str] = Counter(_contents_key(b.text) for b in blocks if _is_numbered_heading(b))
+    headings: Counter[str] = Counter(
+        _contents_key(b.text) for b in blocks if _is_numbered_heading(b)
+    )
+    everything = "".join(letters_and_digits(b.text) for b in blocks)
+    position = 0  # in `everything`, where the block after this one starts
     kept: list[Block] = []
-    in_toc_entry = False
+    run: list[Block] = []
     for block in blocks:
-        key = _contents_key(block.text)
-        if _is_numbered_heading(block) and seen[key] > 1 and (block.page or 0) <= MAX_TOC_PAGE:
-            seen[key] -= 1
-            in_toc_entry = True
-        elif in_toc_entry and block.heading_level is None:
-            in_toc_entry = len(block.text) <= MAX_TOC_CONTINUATION_CHARS
-            if not in_toc_entry:
-                kept.append(block)
+        words = letters_and_digits(block.text)
+        position += len(words)
+        if _is_numbered_heading(block):
+            headings[_contents_key(block.text)] -= 1
+            comes_again = headings[_contents_key(block.text)] > 0
         else:
-            in_toc_entry = False
-            kept.append(block)
-    return kept
+            comes_again = (
+                bool(run) and _may_be_contents(block) and everything.find(words, position) >= 0
+            )
+        if comes_again:
+            run.append(block)
+            continue
+        if len(run) < MIN_TOC_LINES:
+            kept.extend(run)
+        run = []
+        kept.append(block)
+    return kept  # nothing comes after the last block, so it has closed the last run
+
+
+def _may_be_contents(block: Block) -> bool:
+    """True for a short text that is no sentence: the rest of a title, or a whole entry."""
+    is_sentence = block.text.endswith(".") and not NUMBERED_HEADING.match(block.text)
+    return len(block.text) <= MAX_TOC_CONTINUATION_CHARS and not is_sentence
 
 
 def _contents_key(title: str) -> str:
-    """The start of a title, letters and digits only.
+    """The start of a title, enough to recognise it.
 
     A contents entry and its section can wrap at different words or use a different dash.
     """
-    return "".join(c for c in title.lower() if c.isalnum())[:CONTENTS_KEY_CHARS]
+    return letters_and_digits(title)[:CONTENTS_KEY_CHARS]
+
+
+def letters_and_digits(text: str) -> str:
+    """For comparing texts that differ in spaces, dashes or capitals."""
+    return "".join(character for character in text.lower() if character.isalnum())
 
 
 def _is_numbered_heading(block: Block) -> bool:
