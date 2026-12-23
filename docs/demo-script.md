@@ -1,16 +1,17 @@
 # Demo script: policy Q&A over public documents (5 to 7 minutes)
 
 **Recording and publishing are the owner's.** This is a script for a screen recording. Nobody
-has recorded it, and nothing here says where it may be posted. The lead's run of this script
-(week 4, Task 5, Step 4) records what each scene actually did; where a scene says "expected",
-that behaviour was not measured as written.
+has recorded it, and nothing here says where it may be posted. Every question was asked again on
+2026-12-22 or 23, during or after the week-5 changes; each scene says when. The model words an answer a
+little differently each time, so read the answer on screen before you talk about it.
 
 Rules for the recording: type only the questions below, word for word (each is quoted from
-`evals/*.yaml`); none mentions a patient. The corpus is 72 public documents, no patient data.
+`evals/*.yaml`); none mentions a patient. The corpus is 71 public documents, no patient data.
 Show the page at `http://127.0.0.1:8000` only; do not show the token values on screen.
 
-How behaviour is marked: **Measured** names the date, commit and run it came from.
-**Expected** means not measured as written.
+**Record in a guest window** (Chrome: click the profile picture, then the guest entry). With the Bitwarden
+extension on, its pop-up opens over the Ask button after the first question, because the token field is a
+password field, and clicks on the button do nothing (seen 2026-12-22). Enter in the question box works.
 
 ## Setup (off camera, or the first 30 seconds)
 
@@ -55,35 +56,33 @@ box; it stays in that tab only.
 ## Scene 1: a cited answer (manager token, about 1 minute)
 
 - **Type:** `I got married and changed my name, address and phone number. What do I have to tell HR, and how long do I have to bring in the paperwork?` (question g07, `evals/grown.yaml`)
-- **Point at:** the answer text with its numbered markers, then the Sources list below it. The labelled source is `umc-lv-hr-manual`.
-- **Lead's run 2026-12-21 (commit 2b242e1, 72 documents):** g07 as `manager` answered and cited `umc-lv-hr-manual` (report the changes to HR immediately; bring the legal documents within 30 days).
-- **Measured earlier:** 2026-12-21, commit 22c4f39, one run, live check by the lead: g07 as `manager` answered and cited `umc-lv-hr-manual`. The README run (2026-12-21, commit 061a68d, 3 runs of 48 questions) gives 100 of 114 answerable question-runs correct overall; it does not break out g07.
+- **Point at:** the answer text with its numbered markers, then the Sources list below it. Two things should be there: tell HR about all of the changes right away, and bring the legal papers within 30 days. The source is the HR manual of UMC in Las Vegas.
+- **Measured 2026-12-23 (commit `554ba9e`, asked once as `manager` in the container):** both halves in the answer, after 6 seconds. Asked on 2026-12-22 with the same retrieval (commit `2116b2a`), it was graded correct and supported. An earlier run that day missed "right away"; the cause is fixed (`docs/week-5-notes.md`).
 
 ## Scene 2: the citation opens the source (manager token, 30 seconds)
 
 - **Type:** nothing new; stay on Scene 1's answer.
 - **Point at:** click a numbered marker to jump to its source entry, then click the source link to open the document at its web address.
-- **Lead's run 2026-12-21 (commit 2b242e1):** every cited passage carried a `source_url`. The marker-to-source jump and the link are in the chat page code (`src/policyqa/static/index.html`); opening the link in a browser was not part of that run, so check it before recording.
+- **Checked 2026-12-22 in Chrome:** a marker jumps to its source and highlights it, "Show the passage" opens the exact text, and the HR manual's address answers with the PDF. It is a long file: have the page number from the source line ready.
 
 ## Scene 3: a correct refusal (manager token, 45 seconds)
 
 - **Type:** `How many days of paid bereavement leave does staff get when a family member dies?` (question g13, `evals/grown.yaml`)
-- **Point at:** the reply "I can't find that in the policies" and (expected, not recorded) an empty Sources list. Say that the corpus does not contain it, so the service says so instead of guessing.
-- **Lead's run 2026-12-21 (commit 2b242e1):** g13 as `manager` returned "I can't find that in the policies."
-- **Measured:** 2026-12-21, commit 061a68d, README run, 3 runs: all 10 unanswerable questions (g11, g12, g13 and the unanswerable ones in `seen` and `fresh`) were refused in every run, 30 of 30. g13 is one of them; its single result is not broken out separately.
+- **Point at:** the reply "I can't find that in the policies." with no sources under it. Say that the documents do not contain it, so the service says so instead of guessing.
+- **Measured 2026-12-22 (commit 0a7fe8c, the graded run):** refused, as were all 10 questions the documents do not answer. The page showed the sentence and no sources.
 
 ## Scene 4: the same question, two roles (front_desk token, then manager token, about 1.5 minutes)
 
 - **Type:** `I got married and changed my name, address and phone number. What do I have to tell HR, and how long do I have to bring in the paperwork?` (g07 again)
 - **Do:** ask it with the `front_desk` token first, then paste the `manager` token and ask again (Scene 1 already shows the manager result; re-ask so both appear in one take).
 - **Point at:** the Sources list. The HR manual is a `management` document, so a `front_desk` user's answer cannot draw on it.
-- **Measured (retrieval only):** 2026-12-21, commit 20c7251, one run per role, vector+rewrite: only g03 and g07 stop being found for `front_desk`; their labelled documents are `clinical` (g03) and `management` (g07). Every other question's found or not-found result was identical across roles.
-- **Lead's run 2026-12-21 (commit 2b242e1):** g07 as `front_desk` returned "I can't find that in the policies." (the management document is not visible to front desk), while as `manager` it answered with the HR manual.
+- **Measured 2026-12-23** (commit `7ccbcbf`, asked once on the running service): the front desk got "I can't find that in the policies." after 4 seconds. The manager's answer is the one of Scene 1.
 
-## Scene 5: a clinical document for the clinical role (clinical token, optional, 45 seconds)
+## Scene 5: a policy that says two things (manager token, 45 seconds)
 
-- **Type:** none from this script. The measured clinical-role question is g03, and its text mentions a patient, so it is not used in the recording. Skip this scene, or use a clinical-audience question from `evals/*.yaml` whose text mentions no patient, after the lead has run it once.
-- **Measured:** g03 as `clinical` answered and cited `cdc-opioid-pdf` (2026-12-21, commit 22c4f39, live check). Not demonstrated on screen.
+- **Type:** `I have a complaint about a rule my manager is enforcing. Can HR help me with it?` (question c09, `evals/conflicts.yaml`)
+- **Point at:** the two halves in the answer. HR may help settle the matter while it is informal, at any point; HR may not help the employee prepare or present the case. Both sentences are on page 2 of the University of Toledo's dispute policy, a few paragraphs apart. Say that a tool that reads only the best match could give one of them as the whole rule.
+- **Measured 2026-12-22 (commit 0a7fe8c, the graded run):** both halves reported, graded correct and supported, and right in the second reading too. Of the ten questions of this kind, eight were right in both. Asked again on the running service on 2026-12-23 (commit `7ccbcbf`): both halves again, after 9 seconds.
 
 ## Scene 6: the audit log (terminal, about 1 minute)
 
@@ -93,21 +92,20 @@ box; it stays in that tab only.
 make audit
 ```
 
-- **Point at:** one row per question asked: id, time, user, role, status and cited document ids. A full take that follows Scenes 1, 3 and 4 as written asks four questions and leaves four rows (g07 as manager, g13 as manager, g07 as front_desk, g07 as manager), each with its role. Say that this table is the one place question and answer text is kept, and that the service withholds an answer it cannot record.
-- **Lead's run 2026-12-21 (commit 2b242e1):** `make audit` showed one row per question asked, with the right user, role, status and cited ids.
-- **Measured earlier:** 2026-12-21, commit 22c4f39, live check: three questions as three roles left exactly three rows with status `answered` and the cited ids shown above; a request with no token got 401 and left no row.
+- **Point at:** one row per question asked: id, time, user, role, status and cited document ids. A full take of Scenes 1, 3, 4 and 5 asks five questions and leaves five rows (g07 as manager, g13 as manager, g07 as front_desk, g07 as manager, c09 as manager), each with its role. Say that this table is the one place question and answer text is kept, and that the service withholds an answer it cannot record.
+- **Checked 2026-12-22 on the page:** four questions left exactly four rows with the right user, role, status and sources; a fifth, over a limit set to four for the test, was turned away and left none. On 2026-12-21 a request with no token got 401 and left no row.
 - **Do not** scroll through the database directly or show the audit text beyond the first 80 characters that `make audit` prints.
 
 ## Scene 7: the eval and the scores (terminal and README, about 1 minute)
 
-- **Show (do not run on camera, it calls the API and costs about $2.40 a run):**
+- **Show (do not run on camera: it calls the API, costs about $7.50 for all 88 questions and takes a while):**
 
 ```
-make eval RUNS=3
+make eval
 ```
 
-- **Point at:** the "Scores" table in the README.
-- **Measured:** 2026-12-21, commit 061a68d, 72 documents (4103 chunks), 3 runs of 48 questions (38 answerable, 10 unanswerable): 100 of 114 answerable question-runs correct (87.7%), 1 wrong (0.9%), 3 partial (2.6%), 10 refused (8.8%), 30 of 30 unanswerable refused. The judge is a model; these are model-graded scores, not an audit by a person.
+- **Point at:** "Latest run" under "Scores" in the README: 45 of 48 answerable questions correct, 3 partly, none wrong; 10 of 10 unanswerable refused; on policies that contradict themselves, 10 of 10 by the judge and 8 of 10 in the second reading. Say that models did both gradings, in one run, and that nobody at a clinic has used it.
+- **Measured 2026-12-22**, commit 0a7fe8c, 71 documents.
 
 ## Closing line
 

@@ -198,3 +198,229 @@ send III.D: it is the first passage of its section, and the step only adds later
 before the run was to merge only with no wrong answer; the owner decided on 2026-12-22 to merge and to
 correct the reference, which now expects both statements. The table keeps the grade as given. Open:
 the app can report one side of a contradiction inside a single policy.
+
+# Policies that contradict themselves
+
+2026-12-22, branch `finish-open-items`. 71 documents, 4,070 chunks, role `manager`.
+
+## Cause and change
+
+f19 was wrong because UC Davis says two things about physician bills and search ranked only one of them
+high. Reading the library for more of the same gave 32 places where one policy states two different
+things, in 18 documents. Each got a staff question and two rewrites: 64 searches. Three changes:
+
+1. **Short policies are sent whole.** When at least two of the 12 passages come from the same policy of
+   at most 35,000 characters, the rest of it is sent too, for up to two policies (`WHOLE_POLICIES`).
+2. **One search result per policy.** Each passage used to be a search result of its own, with its
+   title, address and markup, about 230 tokens each. Passages are now grouped by policy in reading order.
+3. **The passage before each of the best three** is sent as well as the one after. g07 lost half a
+   rule when a passage boundary moved: item a of a list ended one passage and item b began the next.
+
+## Result, retrieval only
+
+Chosen on half of the 32, confirmed on the other half. "Usual" is every saved rewrite of the older
+questions.
+
+| | Before | After |
+| --- | --- | --- |
+| Both statements sent, half used to choose | 9 of 30 | 23 of 30 |
+| Both statements sent, other half | 21 of 34 | 30 of 34 |
+| Usual questions, labelled passage sent | 105 of 107 | 106 of 107 |
+| Characters sent per question | 18,707 | 32,054 |
+
+In the four misses of the second half, the 12 passages held only one passage of the policy, or none.
+
+Tried and dropped, on the half used to choose:
+
+| Setting | Both sent | Why not |
+| --- | --- | --- |
+| One passage is enough, not two | 28 of 30 | 47,560 characters a question |
+| At most one policy | 13 to 15 of 30 | misses too many |
+| At most three policies | 23 of 30 | no gain, up to 84,573 characters |
+| A budget of 40,000 to 60,000 characters | 17 to 21 of 30 | misses more for the same text |
+
+What the grouping saves, in average input tokens per question (token counting endpoint, 29 usual and 11
+conflict questions):
+
+| | Usual | Conflicts |
+| --- | --- | --- |
+| Before these changes | 10,222 | 9,760 |
+| Whole policies, one result per passage | 16,809 | 21,150 |
+| Whole policies, one result per policy | 13,036 | 16,183 |
+
+How often the passage just before a sent answer passage is sent too, where its section has one (the one
+after always was, 113 of 113):
+
+| Also send the passage before | Sent | Extra characters a question |
+| --- | --- | --- |
+| none | 70 of 93 | 0 |
+| the best 1 | 76 of 93 | 221 |
+| **the best 3** | 84 of 93 | 744 |
+| the best 5 | 85 of 93 | 1,447 |
+| all 12 | 93 of 94 | 4,287 |
+
+## Graded answers
+
+One run of 68 questions on the code of commit `0a7fe8c`, so with changes 1 and 2 but not 3. The model calls
+went through Anthropic's batch service at half price: $2.85, or $5.62 at list price. "Before" is the run
+at `3b2cadf` above. The corpus differs too: heading repair (below) and one document fewer.
+
+| Measure | Before | After | `conflicts.yaml` |
+| --- | --- | --- | --- |
+| Answerable correct | 47 of 48 | 45 of 48 | 10 of 10 |
+| Partial | 0 | 3 (f19, g07, g09) | 0 |
+| Wrong | 1 (f19) | 0 | 0 |
+| Unanswerable refused | 10 of 10 | 10 of 10 | none in the set |
+| Fully supported | 47 of 48 | 45 of 48 (not f01, f07, f12) | 9 of 10 (not c08) |
+| Input tokens per answer | 10,762 | 12,559 | 16,436 |
+| Answer-call cost per question | 5.3 cents | 6.1 cents | 8.2 cents |
+
+`conflicts.yaml` holds ten of the 32 and counts an answer as correct only when it reports both
+statements. c01, c04 and c08 are from the half used to choose the setting, the other seven are not.
+Without change 1, four of the ten were asked live before the run was stopped at its spending limit: two were
+correct (c01, c05) and two partial (c02, c03).
+
+The three partial answers:
+
+- **f19** reports the exclusion and the Medical Group's coverage but leaves out one UC Davis sentence,
+  that doctors giving emergency or medically necessary care in the hospital are covered.
+- **g07** missed "report immediately". Change 3 fixes the cause. Asked again with it: correct and
+  supported. The answer key now needs both halves of the rule.
+- **g09** said yes, then reported that a second CMS manual words the rule more strictly. That is in the
+  library ("before screening/stabilization", claims manual chapter 30, 40.4) and our reference did not
+  mention it. The reference now does, and the same saved answer is then graded correct. The table keeps
+  the first grade.
+
+The four unsupported answers each state a detail that is in a passage the model was sent but did not
+cite: two full names of departments (f01), a paragraph number (f07), a billing code (f12) and a phone
+number (c08).
+
+## Second reading
+
+The judge grades against our reference, so what the reference leaves out can slip past it. Two other model
+sessions (`claude-opus-5-6`) got each question, its answer and the 71 documents as text, but not the
+references or the grades. All 68 were read once; each complaint below was then checked in the documents.
+
+| | Judge | Second reading |
+| --- | --- | --- |
+| Right, 48 usual questions | 45 | 45 |
+| Right, 10 on contradictions | 10 | 8 |
+| Partly right | 3 (f19, g07, g09) | 4 (c02, f07, f12, n02) |
+| Wrong | 0 | 1 (c07) |
+| Refusals justified | 10 of 10 | 10 of 10 |
+
+Same grade on 50 of the 58 answers. The five it marked down:
+
+| | What is wrong | Was the passage sent? |
+| --- | --- | --- |
+| c07 | Says "the passage gives no phone number" for Toledo. The policy gives one. | No: 2 of that policy's 13 passages were |
+| f12 | Says Item 22 may not be left blank (claims manual chapter 26, 10.6). 10.4 says to leave it blank. | No |
+| n02 | Leaves out several messages CDC lists as essential for opioids, such as dose limits and the risk of addiction. | No |
+| c02 | Covers charity care only. Both hospitals also offer discounts and payment plans without interest. | Yes |
+| f07 | Turns "releases should be referred to" health information or legal into "if you are unsure". | Yes |
+
+c07 is the one to fix next. The app cannot tell a policy it was sent whole from one it was sent in part, so
+it reports what is missing from its passages as if that said something about the policy (ECS tech debt 332).
+
+## Heading repair
+
+Over the 53 PDFs. Left and right pages of a journal carry different headers, so neither was on half of
+all pages and both were read as headings; titles that wrap were cut at the first line; lists of codes
+were read as empty sections; a second contents page hid the HR manual's real headings.
+
+| | Before | Graded run | After the review below |
+| --- | --- | --- | --- |
+| Titles cut off at "of", "the" and the like | 61 | 2 | 2 |
+| Headings whose words are in no passage | 191 | 75 | 0 |
+| Source lines missing from the library, page headers and web pages included | 648 | 475 | 0 |
+| Opioid guideline passages named after a page header | 425 of 433 | 0 | 0 |
+| Sections found in the opioid guideline | page headers only | 1 | 20 |
+| Sections found in the HR manual | 3 | 51 | 52 |
+
+"Missing" means in no passage then and in one now. 1,731 of the 69,615 lines are still in none: 787
+revision notes, 131 page numbers, 116 lines of contents pages, and 697 page headers that repeat with a new
+number, menus, buttons and contents entries worded unlike their section.
+
+Not fixed (ECS tech debt 321). The text is in the library in each case, but the section shown with it is
+wrong or says little:
+
+- In the billing manual, 42 of 164 passages stand under a row of a table, such as "99 Other Place of
+  Service" or "04 Otolaryngology".
+- The HR manual's appendices share one title.
+- About 260 passages have only a label for a section, such as "B. Definitions:". The document's title is
+  always shown with it.
+- In a file with several policies, a title in normal capitals is found only if a table of contents names it.
+
+Some words also keep a stray space ("co- workers").
+
+## Code review
+
+Another model session read the changes since `main` and tried to break them, with the answering model
+faked and no API calls. After the first fixes it did so again with files a small clinic might have. The
+table holds its findings and those made while fixing them. These are fixed, each with a test that failed
+first; what is not fixed is above and after the table.
+
+| Found | Now |
+| --- | --- |
+| The limits counted finished rows. When a row could not be written, 12 of 12 questions passed a limit of 2 and the model would have been paid for each. A question with a NUL character did this at will. | The row comes first, and the question is asked only if it was written. NUL gets a 422. |
+| One silent database connection held up everyone, and `/healthz` with them. | Statements end after 10 seconds, connecting after 5, a stuck turn after 5. `/healthz` waits for nothing. |
+| One person could use up everyone's day: 30 an hour reaches 200 in under seven hours. | 50 a day for each person instead. |
+| Settings in `.env` never reached the container: first the limits, then `ANSWER_MODEL` and others. It ran on the defaults. | `compose.yaml` passes them all, and a test fails when one is missing. |
+| When the model service hung, a question waited up to half an hour (three tries of ten minutes), and 40 of them stopped the page and the checks too. | A try ends after 60 seconds, and questions have threads of their own. |
+| A schema update waited for every answer being written and held up all other searches meanwhile. | The search keeps no transaction open. |
+| Questions asked without an API key used up people's limits. Failed ones were free without end, though a rewrite may have been paid for. With both limits reached, the shorter wait was given. | The first do not count, failed ones are free only as many times as the limit again, and the longer wait is given. |
+| A rule taken for the rest of a title ("All clinic staff, volunteers and contractors") was in no passage. | A heading with nothing under it is text of the section around it. |
+| Short rules after a numbered heading that comes back were dropped as contents entries: 12 of 24 in a made-up file with several policies. | Contents are only a run of three or more lines that all come again later. |
+| A code list cut by a page break lost nine entries, and section 10.8.2 stood under "3 Consultation". | The entries are text, and a numbered section is never filed under a number that is not its parent. |
+| `LOG_LEVEL=DEBUG` printed the question, through the SDK's own log lines. | The level applies to this project's code only. |
+| A document was loaded again only when its words changed. `utmc-privacy-encounters` still had passages from before an earlier heading repair, without their sections (A) to (E), also in the graded run above. | The check covers the title, sections and pages too. |
+| Steps that two procedures in a file share ("Tell the charge nurse") were taken for a contents list and dropped from the first. | Entries of a contents list come again with text in between, not side by side. |
+| In a file with several policies, the title of the next one became the last words of the rule before it: "Keep reports for 30 years. VISITOR SIGN-IN". | A title in capitals right above section 1 names the sections below it. |
+| In a file numbered as Word does, "3. Children" was text of section 2.2. | It is a section if some such title in the file is followed by its own "3.1". |
+| An empty folder, which some systems leave where a drive was, counted as every policy deleted. | The run stops if none of the three folders is there. |
+| A line on half of the pages was taken for a page header wherever it stood: the same step in two lists, table cells, a header block with the policy's number and date. `cms-rural-chart` lost 23% of its text this way. | Only lines at the edge of a page count, never a list step. Each is kept once, at the end of the document. |
+| Price lists, phone lists and opening hours with dotted lines were dropped as a table of contents. | A page is contents only if most of its dotted lines name a title that comes again and a page of the file. |
+| On web pages only paragraphs, list items and table rows were read. Captions, small headings, warning boxes, questions that open on a click, plain `<div>` text and a second article were lost, and a page saved by an older Word lost signs such as ½ and °. | All text is read, in the encoding the file declares, except menus, scripts and buttons. |
+| Scanned pages inside a PDF were skipped without a word. | The log names them. |
+| PDFs that forbid copying or printing failed, with a message about a missing library. | They are read. One that needs a password to open is reported with what to do. |
+
+Known and not fixed: if the database connection dies without a word at the moment an outcome is written, that
+person gets no reply and the question counts (ECS tech debt 327). Not tried: PDFs from a scanner that adds
+the text it recognises. Of the 53 PDFs in the library, 38 were saved by Word.
+
+The dotted contents pages turned out to be useful as well. They name sections that have no other mark, so
+their titles are now headings, also in normal capitals. The opioid guideline has 20 sections instead of
+one, and three Medicare billing booklets have 11 to 19 instead of one or two.
+
+The library went from 4,070 to 4,160 passages: about 3,430 unchanged, 400 with the same text under another
+section or page, 330 new or cut differently. Seven answer keys (f12, g02, g03, g04, g10, n02, n07) named an
+old section and now name the new one. n07 also accepts a second passage that says the same. Saved searches,
+old library against new, same code:
+
+| | 4,070 passages | 4,160 passages |
+| --- | --- | --- |
+| Usual questions, labelled passage sent | 116 of 117 | 116 of 117 |
+| Both statements sent, all 64 conflict searches | 53 | 53 |
+| Characters sent per question, usual | 30,888 | 30,980 |
+
+For the 68 graded questions, the app as it is now (this library and change 3) sends the passages with the
+answer for all 58 answerable ones, up from 57 in the graded run, in 32,395 characters a question instead of
+30,983. For 14 questions more than 5% of the old text is gone. Ten of them were asked again with the same
+rewrites on 2026-12-23 (commit `7ccbcbf`, batch service, $0.40): c03, f05, f06, f07, f12, f22, g02, n02, n07
+and s05. All kept their grade, nine correct and one rightly refused. f07 is now fully supported, f12 still
+is not.
+
+Three of the ten had been marked down in the second reading. Held against those complaints, by the session
+that built this: f07 now sends staff to health information or legal, as the policy does. n02 names the risk
+of addiction but still not the dose limits. f12 still says to fill in Item 22 and not that 10.4 says to
+leave it blank.
+
+## Smaller changes
+
+- **An organisation's own documents** can be loaded from a folder: README "Your own documents".
+- **Question limits**, 50 a day for one person and 200 for everyone: README "Cost and limits".
+- **`uci-dress-code` is dropped** (tech debt 324). Its publisher took it down, so nobody could check an
+  answer at its source.
+- **Commands log to stderr** (tech debt 326), so `make ask ARGS=--json` can be parsed.
+- **Request bodies are capped at 16 KB** and an unknown error is logged by its class and place only, since
+  an error's own text can quote the question (tech debt 327).
