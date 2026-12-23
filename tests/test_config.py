@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pytest
+
 from policyqa.config import Settings
 
 
@@ -44,3 +46,10 @@ def test_access_tokens_default_to_empty_and_come_from_the_environment(monkeypatc
     assert Settings(_env_file=None).access_tokens == ""
     monkeypatch.setenv("ACCESS_TOKENS", "{}")
     assert Settings(_env_file=None).access_tokens == "{}"
+
+
+@pytest.mark.parametrize("name", ["answer_model", "questions_per_day", "access_tokens"])
+def test_a_blank_setting_is_the_default(monkeypatch, name):
+    """Compose hands a blank line of the .env file over as a blank value."""
+    monkeypatch.setenv(name.upper(), "")
+    assert getattr(Settings(_env_file=None), name) == Settings.model_fields[name].default

@@ -823,13 +823,13 @@ def test_a_negative_limit_stops_startup(monkeypatch, name):
         create_app(Recorder(make_answer()))
 
 
-def test_the_container_gets_the_limits_set_in_the_env_file() -> None:
-    """Compose hands over only what it names; a limit left out would silently be the default."""
+def test_the_container_gets_every_setting_of_the_env_file() -> None:
+    """Compose hands over only what it names; a setting left out would silently be the default."""
     compose = yaml.safe_load((Path(__file__).parent.parent / "compose.yaml").read_text())
     environment = compose["services"]["app"]["environment"]
-    fields = Settings.model_fields
-    for name in ("QUESTIONS_PER_PERSON_DAY", "QUESTIONS_PER_DAY"):
-        assert environment[name] == f"${{{name}:-{fields[name.lower()].default}}}"
+    handed_over = {name for name, value in environment.items() if value is None}
+    of_the_image = {"DATABASE_URL", "MANIFEST_PATH", "DATA_DIR", "EMBEDDING_CACHE_DIR"}
+    assert handed_over == {name.upper() for name in Settings.model_fields} - of_the_image
 
 
 def test_the_real_journal_commits_the_row_and_then_its_outcome(conn: psycopg.Connection) -> None:

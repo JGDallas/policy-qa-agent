@@ -26,11 +26,30 @@ services:
       - "127.0.0.1:8000:8000"
     environment:
       DATABASE_URL: postgresql://policyqa:policyqa@db:5432/policyqa
-      # Read from the host .env by compose; the file itself is not copied into the image.
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      ACCESS_TOKENS: ${ACCESS_TOKENS:-}
-      QUESTIONS_PER_PERSON_DAY: ${QUESTIONS_PER_PERSON_DAY:-50}
-      QUESTIONS_PER_DAY: ${QUESTIONS_PER_DAY:-200}
+      # A name without a value is handed over from the shell or the .env file here, and left out if
+      # neither has it. The file itself is not copied into the image.
+      ANTHROPIC_API_KEY:
+      ACCESS_TOKENS:
+      QUESTIONS_PER_PERSON_DAY:
+      QUESTIONS_PER_DAY:
+      AUDIT_RETENTION_DAYS:
+      LOG_LEVEL:
+      ANSWER_MODEL:
+      ANSWER_EFFORT:
+      REWRITE_MODEL:
+      RERANK_MODEL:
+      JUDGE_MODEL:
+      MODEL_PRICES:
+      EMBEDDING_MODEL:
+      EMBEDDING_DIM:
+      RETRIEVAL_MODE:
+      RETRIEVAL_CANDIDATES:
+      CONTEXT_PASSAGES:
+      FOLLOW_PASSAGES:
+      WHOLE_POLICIES:
+      # Not mounted here, so an ingest in the container stops. Without the setting it would go on
+      # and take those documents out of the library.
+      OWN_DOCUMENTS_DIR:
     volumes:
       - ./corpus:/app/corpus:ro
       - ./data:/app/data
