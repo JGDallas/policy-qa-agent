@@ -20,6 +20,7 @@ alone moves the score.
 import argparse
 import json
 import statistics
+import sys
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
@@ -303,7 +304,7 @@ def main(
         audiences = ROLE_AUDIENCES[args.role]
     modes = [m for m in MODES if args.mode is None or m in args.mode]
     settings = get_settings()
-    configure_logging(settings.log_level)
+    configure_logging(settings.log_level, sys.stderr)
     try:
         questions = load_questions(args.set)
     except ValueError as error:

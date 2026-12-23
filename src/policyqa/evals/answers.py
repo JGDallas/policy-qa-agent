@@ -21,6 +21,7 @@ import argparse
 import json
 import statistics
 import subprocess
+import sys
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import replace
@@ -464,7 +465,7 @@ def summary_header(
 def main(argv: list[str] | None = None, build: Build = build_real) -> int:
     args = build_parser().parse_args(argv)
     settings = get_settings()
-    configure_logging(settings.log_level)
+    configure_logging(settings.log_level, sys.stderr)
     paths = args.set or sorted(Path("evals").glob("*.yaml"))
     try:
         sets = [(p.stem, load_questions(p)) for p in paths]

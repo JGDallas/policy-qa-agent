@@ -8,6 +8,7 @@ Prints each problem and exits 1 if there are any.
 """
 
 import argparse
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -129,7 +130,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("path", type=Path)
     args = parser.parse_args(argv)
 
-    configure_logging(get_settings().log_level)
+    configure_logging(get_settings().log_level, sys.stderr)
     try:
         questions = load_questions(args.path)
     except ValueError as error:

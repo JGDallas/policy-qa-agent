@@ -16,6 +16,7 @@ confident sentence the policies do not support is the failure this service exist
 
 import argparse
 import json
+import sys
 import time
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass, replace
@@ -345,7 +346,7 @@ def main(argv: list[str] | None = None) -> int:
         help="also print the question and the rewrite it was searched with",
     )
     args = parser.parse_args(argv)
-    configure_logging(get_settings().log_level)
+    configure_logging(get_settings().log_level, sys.stderr)
     # Printed for the operator who typed the question, never logged: both are staff text.
     rewrites: list[str] = []
     try:

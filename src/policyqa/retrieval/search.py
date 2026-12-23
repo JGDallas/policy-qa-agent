@@ -176,7 +176,7 @@ def main(argv: list[str] | None = None) -> int:
         # Checked before connecting, so an empty question never needs the database.
         print("error: the question is empty", file=sys.stderr)
         return 2
-    configure_logging(get_settings().log_level)
+    configure_logging(get_settings().log_level, sys.stderr)
     with connect() as conn:
         passages = search(conn, get_embedder(), args.question, k=args.k)
     if args.json:

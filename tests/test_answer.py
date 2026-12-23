@@ -20,6 +20,7 @@ from policyqa.answer import (
     parse_message,
 )
 from policyqa.config import get_settings
+from policyqa.logs import configure_logging
 from policyqa.retrieval.retrieve import RetrievalDeps
 from policyqa.retrieval.search import Passage
 
@@ -283,7 +284,7 @@ def cli(monkeypatch):
     monkeypatch.setattr(answer_module, "connect", lambda: FakeConnection())
     monkeypatch.setattr(answer_module, "get_embedder", lambda: FakeEmbedder())
     monkeypatch.setattr(answer_module, "get_client", lambda: object())
-    monkeypatch.setattr(answer_module, "configure_logging", lambda level: None)
+    monkeypatch.setattr(answer_module, "configure_logging", lambda level, stream=None: None)
     monkeypatch.setattr(answer_module, "get_reranker", lambda: pytest.fail("no reranker needed"))
     monkeypatch.setattr(answer_module, "claude_rewriter", lambda client, model: lambda q: q)
 
@@ -338,6 +339,23 @@ def test_cli_json_is_one_last_line_without_scores(cli, monkeypatch, capsys):
         "source_url",
         "text",
     }
+
+
+def test_cli_json_stdout_parses_whole_because_log_lines_go_to_stderr(cli, monkeypatch, capsys):
+    root = logging.getLogger()
+    monkeypatch.setattr(root, "handlers", root.handlers)  # put back after the real call below
+    monkeypatch.setattr(root, "level", root.level)
+    monkeypatch.setattr(answer_module, "configure_logging", configure_logging)
+
+    def answer_and_log(conn, deps, client, question, audiences=("all",)):
+        answer_module.log.info("answered question")
+        return ANSWERED
+
+    monkeypatch.setattr(answer_module, "answer_question", answer_and_log)
+    assert main([QUESTION, "--json"]) == 0
+    out, err = capsys.readouterr()
+    assert json.loads(out)["status"] == "answered"
+    assert "answered question" in err
 
 
 def test_cli_text_shows_status_answer_and_only_the_cited_passages(cli, monkeypatch, capsys):
