@@ -621,9 +621,11 @@ def _has_sections(lines: list[str], strong: list[bool]) -> bool:
 
 
 def _is_below_a_name(lines: list[str], strong: list[bool], index: int) -> bool:
-    """True for "1. Purpose" below the name of a policy. A date and an owner may stand between."""
-    above = range(max(0, index - 3), index)
-    return any(strong[i] and not STRONG_DOTTED_NUMBER.match(lines[i]) for i in above)
+    """True for "1. Purpose" below the name of a policy. A date, an owner and an introduction may
+    stand between, but no other line that stands out.
+    """
+    above = next((lines[i] for i in range(index - 1, -1, -1) if strong[i]), "")
+    return bool(above) and not STRONG_DOTTED_NUMBER.match(above)
 
 
 def _is_short(line: str) -> bool:

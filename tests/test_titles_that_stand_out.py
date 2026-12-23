@@ -349,3 +349,44 @@ If the soap is empty, ask the front desk.
         "Supplies: > 3.2. Weekends",
         "Procedure:",
     ]
+
+
+def test_a_longer_introduction_may_stand_below_the_name_of_a_policy():
+    page = """
+**SPILLS**
+**1. Purpose**
+To be safe.
+**2. Records**
+In the log.
+**LOST KEYS**
+Every person who works here follows this policy without
+exception. If you are not sure what it means for you, ask
+the nurse in charge before you give a key to anybody, and
+write down the name.
+**1. Purpose**
+To be sure.
+**2. Records**
+In the binder.
+"""
+    assert [path for path, _ in sections(page)][-3:] == [
+        "LOST KEYS",
+        "LOST KEYS > 1. Purpose",
+        "LOST KEYS > 2. Records",
+    ]
+
+
+def test_bold_steps_below_a_section_are_not_the_sections_of_another_policy():
+    page = """
+**SPILLS**
+**1. Purpose**
+To be safe.
+**2. Procedure**
+Act at once.
+**1. Put on gloves**
+Use a new pair.
+**2. Wipe the floor**
+Use the blue wipes.
+**3. Records**
+In the log.
+"""
+    assert [path for path, _ in sections(page)][1:] == ["1. Purpose", "2. Procedure", "3. Records"]
