@@ -102,3 +102,19 @@ def test_a_folder_that_is_not_there_stops_the_run(tmp_path):
     """An unplugged drive must not look like "every policy was deleted"."""
     with pytest.raises(ValueError, match="OWN_DOCUMENTS_DIR"):
         own_documents(tmp_path / "gone")
+
+
+@pytest.mark.parametrize("left", [None, "Read me.pdf", "old/Leave.pdf"])
+def test_a_folder_without_any_of_the_three_stops_the_run(folder, left):
+    """Some systems leave an empty folder where a drive was, and that must not look like it too."""
+    root, put = folder
+    if left:
+        put(left)
+    with pytest.raises(ValueError, match="all, clinical or management"):
+        own_documents(root)
+
+
+def test_the_last_policy_can_still_be_removed(folder):
+    root, _ = folder
+    (root / "All").mkdir()
+    assert own_documents(root) == ([], [])

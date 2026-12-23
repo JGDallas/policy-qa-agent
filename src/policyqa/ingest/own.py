@@ -48,9 +48,12 @@ def own_documents(folder: Path) -> tuple[list[ManifestEntry], list[Problem]]:
     Who may read a policy is never guessed. A file outside the three folders is a problem, not a
     policy for everyone, and of two files with the same name neither is loaded.
     """
+    # An unplugged drive must not look like "every policy was deleted". It leaves no folder or, on
+    # some systems, an empty one.
     if not folder.is_dir():
-        # Not the same as an empty folder, which would remove every document from the library.
         raise ValueError(f"OWN_DOCUMENTS_DIR is set, but {folder} is not a folder")
+    if not any(inside.name.lower() in AUDIENCES for inside in folder.iterdir() if inside.is_dir()):
+        raise ValueError(f"{folder} has no folder all, clinical or management in it")
     by_id: dict[str, list[ManifestEntry]] = defaultdict(list)
     problems: list[Problem] = []
     for file in sorted(f for f in folder.rglob("*") if f.is_file()):
