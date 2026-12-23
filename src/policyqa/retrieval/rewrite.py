@@ -21,7 +21,7 @@ from policyqa.retrieval.retrieve import Rewriter
 
 log = get_logger(__name__)
 
-# A rewrite takes two or three seconds. After this long the search does without.
+# A rewrite takes two or three seconds. If two requests take this long, the search does without.
 REWRITE_SECONDS = 15
 
 REWRITE_PROMPT = """\
@@ -53,7 +53,7 @@ def claude_rewriter(
     def rewrite(question: str) -> str:
         start = time.perf_counter()
         try:
-            response = client.messages.create(
+            response = client.with_options(max_retries=1).messages.create(
                 model=model,
                 max_tokens=2000,
                 system=REWRITE_PROMPT,
