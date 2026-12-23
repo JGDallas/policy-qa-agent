@@ -108,15 +108,19 @@ Set `OWN_DOCUMENTS_DIR=my-policies` in `.env` (any folder will do, a shared driv
 `make ingest`, again after every change or on a schedule. The file name is the title staff see, so name
 files well. A changed file is read again, a moved one changes its audience, a deleted one is gone.
 
-- **PDF and HTML only.** Save a Word document as a PDF first. A scan holds no text to read: a PDF made
-  only of scans is reported as failed, and scanned pages between others are named in the log
-  (`scanned_pages`). A PDF that forbids copying or printing is read. One that needs a password to open is
-  reported as failed.
-- **One policy per file works best.** The section shown with an answer comes from numbered headings,
-  titles in capitals or, in a PDF, a table of contents with dotted lines and page numbers. In a file with
-  several policies, give each a title in capitals or have a contents page name it. Otherwise a rule can be
-  shown without its policy's name, or under the title before its own. The page is the one on which the
-  quoted passage starts.
+- **PDF and HTML only.** Save a Word document as a PDF first. A PDF that forbids copying or printing is
+  read. One that needs a password to open is reported as failed.
+- **No scans, if there is another way.** A scan is a picture without text: a PDF made only of scans is
+  reported as failed, and scanned pages between others are named in the log (`scanned_pages`). If the
+  scanner has added the text it recognised, that is read, but the section shown with an answer is often an
+  earlier one than the right one.
+- **One policy per file.** The file name is then the policy's name, whatever the file looks like. In a
+  file with several, each needs a title in capitals right above its section 1, or a contents page with
+  dotted lines and page numbers that names it. Otherwise a rule is shown without the name of its policy,
+  or under the one before. The log names most such files (`several_policies_in_one_file`).
+- **Sections** come from numbered headings ("2 Scope", "2.0 Scope", "2.1 Staff"; "2. Scope" only if the file
+  has a "2.1" as well, or it could be a step), titles in capitals, short labels with a colon ("Purpose:") or
+  a contents page. The page shown is the one on which the quoted passage starts.
 - **Nobody's access is guessed.** A file outside the three folders is not loaded, nor are two files with
   the same name, since one may be a copy somebody forgot in `all`. Each is logged as
   `own_document_problem` with what to do; the rest are loaded and the command ends with exit code 1.
@@ -326,13 +330,15 @@ longer cut (61 cut-off titles, now 2), journal page headers are no longer taken 
 of codes stay text. The withdrawn document was dropped, leaving 71 documents and 4,070 passages.
 "Scores" has the graded run.
 
-After that run another model session reviewed the code twice (`docs/week-5-notes.md`, "Code review", with
-what is fixed and what is not). The worst defects kept policy text out of the library without a word, so no
-search could find it: rules read as empty headings, a step that ends every page taken for a footer, steps
-that two procedures share, lists with dotted lines, and on web pages all text outside a paragraph, such as
-the CDC's notice that its HIV recommendations have changed. All 69,615 source lines were then checked. 1,731
-are in no passage: page headers and numbers, revision notes, contents entries, menus and buttons. The
-library went from 4,070 to 4,160 passages. After pulling, run `make ingest`.
+After that run other model sessions reviewed the code three times (`docs/week-5-notes.md`, "Code review" and
+"Third review", with what is fixed and what is not). The worst defects kept policy text out of the library
+without a word, so no search could find it: rules read as empty headings, a step that ends every page taken
+for a footer, steps that two procedures share, lists with dotted lines, and on web pages all text outside a
+paragraph, such as the CDC's notice that its HIV recommendations have changed. All 69,615 source lines were
+then checked. 1,729 are in no passage: page headers and numbers, revision notes, contents entries, menus and
+buttons. The third review tried made-up files of the kind a small clinic has. In 24% of them a rule was lost
+or shown under the wrong policy or section; after the fixes, in none of 24,000. The library went from 4,070 to
+4,163 passages. After pulling, run `make ingest`.
 
 ## Scores
 
@@ -374,7 +380,7 @@ the answer reports both statements. Three of the ten were used to choose the set
 - **The four unsupported answers** (f01, f07, f12, c08) each state a detail, such as a phone number, that is
   in a passage the model was sent but did not cite.
 - **What the model is sent changed after this run**: the passage-before step, and a repaired library (4,070
-  to 4,160 passages, see week 5). The passages with the answer are now sent for all 58 answerable
+  to 4,163 passages, see week 5). The passages with the answer are now sent for all 58 answerable
   questions, up from 57. Ten of the 14 whose text changed most were asked and graded again on 2026-12-23
   (commit `7ccbcbf`, $0.40). All kept their grade: nine correct, one rightly refused. Eight of the nine are
   fully supported, up from seven. The others were not graded again, except g07.
