@@ -49,6 +49,7 @@ def access_tokens(monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureReques
 def no_database_audit(monkeypatch: pytest.MonkeyPatch) -> None:
     """Tests that do not pass their own recorder must not reach the database."""
     monkeypatch.setattr("policyqa.api.record_in_own_connection", lambda entry: 0)
+    monkeypatch.setattr("policyqa.api.wait_in_own_connection", lambda window, place, user: None)
 
 
 def bearer(role: str) -> dict[str, str]:
@@ -716,3 +717,82 @@ def test_readyz_is_503_when_the_audit_table_is_missing(
 
     assert response.status_code == 503
     assert "Traceback" not in response.text
+
+
+# ---- limits ----
+
+
+def limited_client(monkeypatch, answerer: Recorder, recorder: AuditRecorder, wait) -> TestClient:
+    monkeypatch.setattr("policyqa.api.wait_in_own_connection", wait)
+    return TestClient(create_app(answerer, recorder), headers=bearer("clinical"))
+
+
+def test_a_person_over_the_hourly_limit_gets_a_429_and_nothing_is_asked_or_recorded(monkeypatch):
+    seen = []
+
+    def wait(window, place, user_id):
+        seen.append((window.total_seconds(), place, user_id))
+        return 125.2
+
+    monkeypatch.setenv("QUESTIONS_PER_PERSON_HOUR", "4")
+    get_settings.cache_clear()
+    answerer, recorder = Recorder(make_answer()), AuditRecorder()
+    client = limited_client(monkeypatch, answerer, recorder, wait)
+
+    response = client.post("/api/ask", json={"question": "may a visitor stay?"})
+
+    assert response.status_code == 429
+    assert response.headers["retry-after"] == "126"
+    assert response.json() == {
+        "detail": "You have reached the limit of 4 questions an hour. Try again in 3 minutes."
+    }
+    assert seen == [(3600, 3, "clinical-user")]
+    assert answerer.questions == [] and recorder.entries == []
+
+
+def test_the_daily_limit_comes_from_the_settings_too(monkeypatch):
+    monkeypatch.setenv("QUESTIONS_PER_DAY", "9")
+    get_settings.cache_clear()
+    client = limited_client(
+        monkeypatch,
+        Recorder(make_answer()),
+        AuditRecorder(),
+        lambda window, place, user_id: 60 if (place, user_id) == (8, None) else None,
+    )
+    response = client.post("/api/ask", json={"question": "may a visitor stay?"})
+    assert response.status_code == 429
+    assert "9 questions a day" in response.json()["detail"]
+
+
+def test_a_database_failure_while_checking_the_limit_is_a_503(monkeypatch):
+    def down(window, place, user_id):
+        raise psycopg.OperationalError("connection to secret-host failed")
+
+    answerer = Recorder(make_answer())
+    client = limited_client(monkeypatch, answerer, AuditRecorder(), down)
+    response = client.post("/api/ask", json={"question": "may a visitor stay?"})
+    assert (response.status_code, response.json()) == (503, LIBRARY_DOWN)
+    assert answerer.questions == []
+
+
+def test_a_question_keeps_its_place_until_it_is_recorded(monkeypatch):
+    """A second question sent while the first is being recorded must still see it."""
+    monkeypatch.setenv("QUESTIONS_PER_PERSON_HOUR", "1")
+    get_settings.cache_clear()
+    second = []
+
+    def record(entry: AuditEntry) -> int:
+        second.append(client.post("/api/ask", json={"question": "and another?"}).status_code)
+        return 1
+
+    client = TestClient(create_app(Recorder(make_answer()), record), headers=bearer("clinical"))
+    assert client.post("/api/ask", json={"question": "may a visitor stay?"}).status_code == 200
+    assert second == [429]
+
+
+@pytest.mark.parametrize("name", ["QUESTIONS_PER_PERSON_HOUR", "QUESTIONS_PER_DAY"])
+def test_a_negative_limit_stops_startup(monkeypatch, name):
+    monkeypatch.setenv(name, "-1")
+    get_settings.cache_clear()
+    with pytest.raises(ValueError, match=name.lower()):
+        create_app(Recorder(make_answer()))

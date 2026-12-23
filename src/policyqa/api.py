@@ -8,8 +8,9 @@ Usage:
          -H "Authorization: Bearer $TOKEN" \
          -d '{"question": "Can a family member stay after visiting hours?"}'
 
-Every question needs an access token (see policyqa.access) and spends model credit; the
-service also listens on this machine only (see compose.yaml).
+Every question needs an access token (see policyqa.access) and spends model credit, so there is a
+limit per person and per day (policyqa.limits). The service also listens on this machine only (see
+compose.yaml).
 """
 
 import time
@@ -36,6 +37,7 @@ from policyqa.audit import (
 )
 from policyqa.config import get_settings
 from policyqa.db import connect
+from policyqa.limits import Limiter, TooManyQuestions, wait_in_own_connection
 from policyqa.llm import MISSING_CREDENTIALS_TEXT, get_client
 from policyqa.logs import configure_logging, get_logger
 
@@ -202,6 +204,22 @@ def answer_or_http_error(
     return response
 
 
+def within_limits(limiter: Limiter, user: User, respond: Callable[[], dict]) -> dict:
+    """Run `respond`, or give a 429 if the person or the service has used up its questions.
+
+    A question that is turned away is not asked and leaves no audit row, only a log line.
+    """
+    try:
+        with limiter.place(user):
+            return respond()
+    except TooManyQuestions as error:
+        log.warning("question_limited", extra={"seconds": error.seconds})
+        raise HTTPException(429, str(error), headers={"Retry-After": str(error.seconds)}) from error
+    except psycopg.OperationalError as error:
+        log.warning("database unavailable", extra={"error": type(error).__name__})
+        raise HTTPException(503, LIBRARY_UNAVAILABLE) from error
+
+
 def create_app(answerer: Answerer | None = None, recorder: Recorder | None = None) -> FastAPI:
     """Build the app. Tests pass a fake answerer and recorder; the server passes nothing and
     gets the real ones (the recorder opens its own database connection).
@@ -216,6 +234,9 @@ def create_app(answerer: Answerer | None = None, recorder: Recorder | None = Non
         log.warning("no_access_tokens")
     answer_for = answerer if answerer is not None else _real_answerer()
     record_entry = recorder if recorder is not None else record_in_own_connection
+    limiter = Limiter(
+        settings.questions_per_person_hour, settings.questions_per_day, wait_in_own_connection
+    )
     app = FastAPI(title="Policy Q&A", docs_url=None, redoc_url=None)
     app.middleware("http")(log_request)
 
@@ -230,7 +251,10 @@ def create_app(answerer: Answerer | None = None, recorder: Recorder | None = Non
         except ValidationError as error:
             raise HTTPException(422, BAD_QUESTION) from error
         return await run_in_threadpool(
-            answer_or_http_error, answer_for, body.question, user, record_entry
+            within_limits,
+            limiter,
+            user,
+            lambda: answer_or_http_error(answer_for, body.question, user, record_entry),
         )
 
     @app.get("/healthz")

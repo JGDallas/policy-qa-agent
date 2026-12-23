@@ -8,7 +8,7 @@ Usage:
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import SecretStr
+from pydantic import NonNegativeInt, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -28,6 +28,10 @@ class Settings(BaseSettings):
     access_tokens: str = ""
     # How long audit_log rows are kept; `make audit-prune` deletes older ones.
     audit_retention_days: int = 90
+    # How many questions the service takes (policyqa.limits). 0 turns a limit off. The daily one is
+    # also the spending limit: at about 7 cents a question, 200 a day is at most about $14.
+    questions_per_person_hour: NonNegativeInt = 30
+    questions_per_day: NonNegativeInt = 200
     # Which retrieval stages to run (see policyqa.retrieval.retrieve.MODES).
     retrieval_mode: str = "vector+rewrite"
     # How many passages are handed to the model as context for an answer.
