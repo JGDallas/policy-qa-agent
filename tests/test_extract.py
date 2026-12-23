@@ -1,10 +1,10 @@
 import logging
-from io import BytesIO
+from collections.abc import Collection
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
-from pypdf import PdfReader, PdfWriter
+from pypdf import PdfWriter
+from pypdf.generic import RectangleObject
 
 from policyqa.ingest.chunk import chunk_blocks
 from policyqa.ingest.extract import (
@@ -98,10 +98,19 @@ def test_pdf_shortens_the_dots_of_a_price_list():
 WORDS = ["alpha", "bravo", "charlie", "delta"]
 
 
+def edges(pages: list[str]) -> list[str]:
+    """Pages with narrow margins: only the first and the last line of each stand in them."""
+    split = [page.splitlines() for page in pages]
+    return [
+        "\n".join(line if n in (1, len(lines)) else " " for n, line in enumerate(lines, start=1))
+        for lines in split
+    ]
+
+
 def test_pdf_keeps_a_repeated_footer_only_once():
     """Somebody may ask for the number at the bottom of every page, but once is enough."""
     pages = [f"Body about {word}.\nQuestions? Call extension 204" for word in WORDS]
-    assert blocks_from_pdf_pages(pages) == [
+    assert blocks_from_pdf_pages(pages, edges(pages)) == [
         Block("Body about alpha.", 1, None),
         Block("Body about bravo.", 2, None),
         Block("Body about charlie.", 3, None),
@@ -112,13 +121,130 @@ def test_pdf_keeps_a_repeated_footer_only_once():
 
 def test_pdf_header_does_not_come_between_two_pages_of_one_sentence():
     pages = [f"Dress code\nBadges are worn in {word}," for word in WORDS]
-    assert texts(blocks_from_pdf_pages(pages))[-1] == "Dress code"
+    assert texts(blocks_from_pdf_pages(pages, edges(pages)))[-1] == "Dress code"
+
+
+def test_pdf_a_footer_is_kept_with_the_last_page_it_stands_on():
+    """At the end of the file it would seem to be the date of the last policy."""
+    pages = [f"Rules for {word}.\nRevised May 2025" for word in WORDS] + ["LOCKERS\nBring a lock."]
+    assert blocks_from_pdf_pages(pages, edges(pages))[-3:] == [
+        Block("Revised May 2025", 4, None),
+        Block("LOCKERS", 5, 1),
+        Block("Bring a lock.", 5, None),
+    ]
+
+
+def test_pdf_a_line_that_does_not_stand_in_a_margin_is_no_footer():
+    """One medicine on each page: the last row of the table of doses was dropped as a footer."""
+    names = ["ACETAMINOPHEN", "CETIRIZINE", "IBUPROFEN", "LORATADINE"]
+    pages = [f"Clinic\n{name}\nGive by mouth, once.\n60-71 lbs 10 mL" for name in names]
+    margins = ["Clinic\n\n\n "] * 4
+    assert [path for path, text in passages(pages, margins) if "10 mL" in text] == names
+
+
+def test_pdf_a_number_right_above_the_page_number_is_kept():
+    """The last row of a table: one tablet for children, two for adults."""
+    pages = ["Children\n1\n1", "Adults\n2\n2"]
+    assert texts(blocks_from_pdf_pages(pages, ["\n\n1", "\n\n2"])) == ["Children 1", "Adults 2"]
+
+
+@pytest.mark.parametrize("years", [("30", "3", "7"), ("2", "3")])
+def test_pdf_last_lines_that_differ_in_a_number_are_not_one_footer(years):
+    """They were: "30 years" was in no passage, and "7 years" stood under the last policy. On two
+    pages a number may go up by one without being a page number."""
+    names = ["SHARPS INJURIES", "REFRIGERATOR LOG", "REFILLS"]
+    pages = [f"{n}\nKept for {y} years." for n, y in zip(names, years, strict=False)]
+    assert passages(pages, edges(pages)) == [tuple(page.split("\n")) for page in pages]
+
+
+def test_pdf_section_titles_at_the_top_of_a_page_are_not_one_header():
+    """ "2 Records" on one page and "3 Records" on the next are not page numbers."""
+    pages = [
+        "SPILLS\n1 Policy\nUse the kit.",
+        "2 Records\nKept for 3 years.",
+        "LOST KEYS\n1 Policy\nTell us.\n2 Fees\nNone.",
+        "3 Records\nKept for 1 year.",
+    ]
+    assert passages(pages, edges(pages))[1] == ("SPILLS > 2 Records", "Kept for 3 years.")
+
+
+def test_pdf_a_section_that_starts_at_the_top_of_two_pages_is_not_a_header():
+    """Two policies, two pages each."""
+    pages = [
+        "SPILLS\n1 Policy\nUse the kit.",
+        "2 Records\nKept for 3 years.",
+        "LOST KEYS\n1 Policy\nTell us.",
+        "2 Records\nKept for 1 year.",
+    ]
+    assert passages(pages, edges(pages))[1::2] == [
+        ("SPILLS > 2 Records", "Kept for 3 years."),
+        ("LOST KEYS > 2 Records", "Kept for 1 year."),
+    ]
+
+
+def test_pdf_a_name_that_starts_with_a_number_can_be_a_header():
+    pages = [f"24 Hour Clinic\nBody about {word}." for word in WORDS]
+    blocks = blocks_from_pdf_pages(pages, edges(pages))
+    assert blocks[-1] == Block("24 Hour Clinic", 4, None)
+
+
+def test_pdf_header_of_a_file_with_two_pages_is_dropped():
+    """The rest of the procedure would stand under the name of the clinic."""
+    pages = [
+        "RIVERSIDE CLINIC\n1 Procedure\nWash the wound.",
+        "RIVERSIDE CLINIC\nTell the manager.",
+    ]
+    assert passages(pages, edges(pages)) == [
+        ("1 Procedure", "Wash the wound.\n\nTell the manager.\n\nRIVERSIDE CLINIC")
+    ]
+
+
+def test_pdf_header_below_the_page_number_is_dropped():
+    pages = [f"Page {n} of 2\nRiverside Clinic\nRules for {w}." for n, w in enumerate("ab", 1)]
+    margins = [f"Page {n} of 2\nRiverside Clinic\n " for n in (1, 2)]
+    assert texts(blocks_from_pdf_pages(pages, margins)) == [
+        "Rules for a.",
+        "Rules for b.",
+        "Riverside Clinic",
+    ]
+
+
+def test_pdf_page_numbers_that_start_again_with_every_policy_are_dropped():
+    """Or a rule that goes on overleaf would read "Records are kept for 2 7 years"."""
+    pages = [f"Rules for {word}.\n{number}" for word, number in zip(WORDS, "1212", strict=True)]
+    assert texts(blocks_from_pdf_pages(pages, edges(pages))) == [f"Rules for {w}." for w in WORDS]
+
+
+def test_pdf_a_step_that_has_the_number_of_its_page_is_not_a_footer():
+    """The third step of sections 1 to 4, each at the bottom of a page. They were in no passage."""
+    pages = [f"{n} In {word}\nBe quick.\n{n}.3 Tell the nurse" for n, word in enumerate(WORDS, 1)]
+    assert [text for _, text in passages(pages, edges(pages))] == [
+        f"Be quick.\n\n{n}.3 Tell the nurse" for n in range(1, 5)
+    ]
+
+
+def test_pdf_page_numbers_that_start_with_the_chapter_are_dropped():
+    pages = [f"Rules for {word}.\nChapter 7.{n}" for n, word in enumerate(WORDS, start=1)]
+    assert texts(blocks_from_pdf_pages(pages, edges(pages))) == [
+        *[f"Rules for {word}." for word in WORDS],
+        "Chapter 7.4",
+    ]
+
+
+def test_pdf_a_number_at_the_edge_that_cannot_be_the_page_is_kept():
+    """A price list printed with narrow margins, one price on each line."""
+    pages = [
+        f"Copies of {w}\n{price}" for w, price in zip(WORDS, ("25", "40", "15", "9"), strict=True)
+    ]
+    held = " ".join(text for _, text in passages(pages, edges(pages)))
+    assert held.split()[3::4] == ["25", "40", "15", "9"]
 
 
 def test_pdf_drops_a_header_that_says_nothing_new():
     pages = [f"DRESS CODE\nBody about {word}." for word in WORDS]
     pages[0] = "Acme Health\nThis dress code is for all staff.\nBody about alpha."
-    assert not [text for text in texts(blocks_from_pdf_pages(pages)) if "DRESS" in text]
+    blocks = blocks_from_pdf_pages(pages, edges(pages))
+    assert not [text for text in texts(blocks) if "DRESS" in text]
 
 
 def test_pdf_revision_note_at_the_end_of_every_page_still_marks_the_end_of_a_title():
@@ -126,14 +252,16 @@ def test_pdf_revision_note_at_the_end_of_every_page_still_marks_the_end_of_a_tit
         f"Body about {word}.\n20.{n} - Services Given\nIn {word}\n(Rev. 1, Issued: 01-01-24)"
         for n, word in enumerate(WORDS, start=1)
     ]
-    assert [b.text for b in blocks_from_pdf_pages(pages) if b.heading_level] == [
+    blocks = blocks_from_pdf_pages(pages, edges(pages))
+    assert [b.text for b in blocks if b.heading_level] == [
         f"20.{n} - Services Given In {word}" for n, word in enumerate(WORDS, start=1)
     ]
 
 
 def test_pdf_header_that_is_kept_is_not_a_section():
     pages = [f"ACME HEALTH CLINIC\nBody about {word}." for word in WORDS]
-    assert [b for b in blocks_from_pdf_pages(pages) if b.heading_level is not None] == []
+    blocks = blocks_from_pdf_pages(pages, edges(pages))
+    assert [b for b in blocks if b.heading_level is not None] == []
 
 
 def test_pdf_drops_all_lines_of_a_header_and_a_footer():
@@ -141,7 +269,8 @@ def test_pdf_drops_all_lines_of_a_header_and_a_footer():
         f"Acme Health\n\nPolicy {n}-3\nBody about {word}.\n\nInternal use\nPage {n} of 4\n"
         for n, word in enumerate(WORDS, start=1)
     ]
-    result = texts(blocks_from_pdf_pages(pages))
+    margins = [f"Acme Health\n\nPolicy {n}-3\n\n\nInternal use\nPage {n} of 4" for n in range(1, 5)]
+    result = texts(blocks_from_pdf_pages(pages, margins))
     assert [text for text in result if "about" in text] == [f"Body about {w}." for w in WORDS]
     assert [text for text in result if "about" not in text] == [
         "Acme Health",
@@ -156,12 +285,13 @@ def test_pdf_keeps_a_step_that_repeats_inside_the_pages():
     step = "a. Confirm the order for the specimen."
     pages = [f"Patient Identification {n}\nIn {word}:\n{step}" for n, word in enumerate(WORDS)]
     pages = [f"{page}\nb. Label it, {word}." for page, word in zip(pages, WORDS, strict=True)]
-    assert sum(step in text for text in texts(blocks_from_pdf_pages(pages))) == 4
+    assert sum(step in text for text in texts(blocks_from_pdf_pages(pages, margins=pages))) == 4
 
 
-def test_pdf_drops_page_number_lines():
-    pages = ["Some text.\nPage 2 of 9"]
-    assert texts(blocks_from_pdf_pages(pages)) == ["Some text."]
+@pytest.mark.parametrize("page", ["Leave\nPage 2 of 9\nAsk first.", "Leave\nAsk first.\nPage 2"])
+def test_pdf_drops_page_number_lines(page):
+    """Some forms have them in a box together with the subject and the date."""
+    assert texts(blocks_from_pdf_pages([page])) == ["Leave Ask first."]
 
 
 def test_pdf_blocks_carry_page_numbers_and_heading_levels():
@@ -256,6 +386,12 @@ def test_html_small_headings_and_headings_in_a_box_open_no_section():
         "Never near an open flame.",
         "Use 2 liters.",
     ]
+
+
+@pytest.mark.parametrize("link", ["tel:+15550100", "mailto:desk@example.org"])
+def test_html_phone_number_or_address_in_a_footer_is_no_menu(link):
+    html = f'<body><p>Sign in.</p><footer><a href="{link}">Call or write</a></footer></body>'
+    assert texts(blocks_from_html(html)) == ["Sign in.", "Call or write"]
 
 
 def test_html_title_in_the_header_of_an_article_is_a_heading():
@@ -395,9 +531,9 @@ def test_pdf_table_of_contents_entries_without_dot_leaders_are_dropped():
     assert texts(blocks_from_pdf_pages([toc, "\n".join(body)])) == body
 
 
-def passages(pages: list[str]) -> list[tuple[str, str]]:
+def passages(pages: list[str], margins: list[str] | None = None) -> list[tuple[str, str]]:
     """What a search can find: the section path and the text of each passage."""
-    chunks = chunk_blocks(blocks_from_pdf_pages(pages), "Policy")
+    chunks = chunk_blocks(blocks_from_pdf_pages(pages, margins), "Policy")
     return [(chunk.section_path, chunk.text) for chunk in chunks]
 
 
@@ -461,6 +597,22 @@ def test_pdf_a_policy_without_a_title_in_capitals_is_not_filed_under_the_one_bef
     assert not [text for _, text in found if text != text.strip()]
 
 
+def test_pdf_policies_whose_sections_are_numbered_1_0_are_filed_under_their_title():
+    names = ["SPILLS", "VISITORS", "LOST KEYS"]
+    page = "\n".join(f"{n}\n1.0 Purpose\nWhy {n}.\n2.0 Records\nKeep {n}." for n in names)
+    assert [section for section, _ in passages([page])] == [
+        f"{name} > {section}" for name in names for section in ("1.0 Purpose", "2.0 Records")
+    ]
+
+
+def test_pdf_parts_of_a_section_numbered_1_0_are_filed_under_it():
+    page = "1.0 Records\nTwo years.\n1.1 Sign the log\n2.0 Procedure\n2.1 At the desk\nLock it."
+    assert passages([page]) == [
+        ("1.0 Records", "Two years.\n\n1.1 Sign the log"),
+        ("2.0 Procedure > 2.1 At the desk", "Lock it."),
+    ]
+
+
 def test_pdf_a_title_named_by_the_contents_stands_even_if_it_is_not_right_above_the_sections():
     contents = "Contents\nSPILLS ........ 2\nSHARPS INJURIES ........ 3\nVISITOR SIGN-IN ........ 4"
     spills = "SPILLS\n1 Purpose\nTo keep the floor dry.\n2 Records\nWrite it in the log."
@@ -504,12 +656,106 @@ def test_pdf_steps_that_two_procedures_share_are_not_a_contents_list():
     ]
 
 
+CALL, FORM = "She calls the exposure line.\n", "Use the blue form.\n"
+
+
+@pytest.mark.parametrize(("after_1_2", "after_1_3"), [(CALL, ""), ("", FORM), (CALL, FORM)])
+def test_pdf_shared_steps_stay_in_the_first_procedure_if_the_second_has_remarks(
+    after_1_2, after_1_3
+):
+    """They were dropped as a contents list, with the title "2 Records" that comes after them. No
+    entry of a contents list has a sentence under it, and none stand side by side later on."""
+    fall = (
+        "1 What to do\n1.1 Call for help\n1.2 Tell the charge nurse\n"
+        "1.3 Fill in an incident report\n2 Records\nThe form is kept for 7 years."
+    )
+    needle = (
+        f"1 What to do\n1.1 Wash the wound\n1.2 Tell the charge nurse\n{after_1_2}"
+        f"1.3 Fill in an incident report\n{after_1_3}2 Records\nThe log is kept for 5 years."
+    )
+    assert passages([fall, needle])[:2] == [
+        (
+            "1 What to do",
+            "1.1 Call for help\n\n1.2 Tell the charge nurse\n\n1.3 Fill in an incident report",
+        ),
+        ("2 Records", "The form is kept for 7 years."),
+    ]
+
+
+def test_pdf_shared_steps_right_before_the_next_section_stay_in_the_first_procedure():
+    steps = ["1.1 Call the patient", "1.2 Wash your hands", "1.3 Sign the log"]
+    first = "\n".join(["1 Visits", "Be on time.", *steps, "2 Records", "Two years."])
+    with_remarks = "\n".join(f"{step}\nSee the poster." for step in steps)
+    assert passages([first, f"1 Calls\nBe kind.\n{with_remarks}\n2 Hours\nNone."])[:2] == [
+        ("1 Visits", "\n\n".join(["Be on time.", *steps])),
+        ("2 Records", "Two years."),
+    ]
+
+
+def test_pdf_ten_steps_that_two_procedures_share_are_not_a_contents_list():
+    steps = "\n".join(f"1.{n} {word}" for n, word in enumerate(["Rinse", "Dry"] * 5, start=1))
+    pages = [f"1 {title}\nBe quick.\n{steps}\n2 Records\nNone." for title in ("Falls", "Burns")]
+    assert [text.count("Rinse") for _, text in passages(pages)] == [5, 0, 5, 0]
+
+
+def test_pdf_shared_steps_stay_if_only_some_of_them_come_again_side_by_side():
+    steps = ["1.1 Call the patient", "1.2 Wash your hands", "1.3 Sign the log"]
+    pages = [
+        "1 Visits\nBe on time.",
+        "\n".join([*steps, "2 Records", "Kept for two years"]),
+        "\n".join(["1 Calls", "Be kind.", *steps[:2], "Use soap.", steps[2], "2 Hours", "None."]),
+    ]
+    assert passages(pages)[0] == ("1 Visits", "\n\n".join(["Be on time.", *steps]))
+
+
+def test_pdf_a_long_contents_list_is_dropped_even_if_a_sentence_introduces_it():
+    titles = [f"{n} {word}" for n, word in enumerate(["Care", "Costs"] * 5, start=1)]
+    contents = "\n".join(["This manual has ten parts.", *titles])
+    body = "\n".join(f"{title}\nRules." for title in titles)
+    assert passages([contents, body])[0] == ("Policy", "This manual has ten parts.")
+
+
+def test_pdf_a_long_contents_list_is_dropped_even_if_a_section_has_no_text():
+    """Its title and the next stand side by side in the text as well."""
+    titles = [f"{n} {word}" for n, word in enumerate(["Care", "Costs"] * 6, start=1)]
+    body = [f"{title}\nRules." for title in titles]
+    body[4] = titles[4]
+    assert passages(["\n".join(titles), "\n".join(body)])[0] == ("1 Care", "Rules.")
+
+
+def test_pdf_contents_list_with_an_entry_that_ends_with_a_full_stop_is_dropped():
+    """It is not a sentence next to the steps of a procedure."""
+    titles = [
+        "1 Purpose",
+        "2 Scope",
+        "3 Training",
+        "4 Requests (ADR)",
+        "5 Fees",
+        "6 Forms",
+        "7 Keys",
+    ]
+    contents = "\n".join(titles).replace("(ADR)", "(ADR).")
+    found = passages([contents, "\n".join(f"{title}\nRules." for title in titles)])
+    assert found == [("Policy", "4 Requests (ADR)."), *[(title, "Rules.") for title in titles]]
+
+
+def test_pdf_contents_list_is_dropped_if_every_section_has_one_part():
+    """ "1 Purpose" and "1.1 Staff" stand side by side in the text as well."""
+    contents = "1 Purpose\n1.1 Staff\n2 Records\n2.1 Paper"
+    body = "This is new.\n1 Purpose\n1.1 Staff\nAll of us.\n2 Records\n2.1 Paper\nKeep it."
+    assert passages([contents, body]) == [
+        ("Policy", "This is new."),
+        ("1 Purpose > 1.1 Staff", "All of us."),
+        ("2 Records > 2.1 Paper", "Keep it."),
+    ]
+
+
 def test_pdf_two_headings_in_a_row_are_not_a_contents_list():
     """Another policy may have a sentence between the same two."""
-    needles = "2 Procedure\n2.1 Reporting\nTell us about needles."
+    needles = "2 Procedure\n2.1 Reporting\n\u2022 Tell us about needles"
     badges = "2 Procedure\nFor all staff.\n2.1 Reporting\nTell us about badges."
     assert passages([needles, badges]) == [
-        ("2 Procedure > 2.1 Reporting", "Tell us about needles."),
+        ("2 Procedure > 2.1 Reporting", "\u2022 Tell us about needles"),
         ("2 Procedure", "For all staff."),
         ("2 Procedure > 2.1 Reporting", "Tell us about badges."),
     ]
@@ -569,18 +815,49 @@ STEPS = ["1. Put on gloves", "2. Cover the spill", "3. Throw the towel away"]
             ["2.1 Small", *STEPS[:2], "2.2 Large", "Call us.", "3. Records", "Keep them."],
             ["2.1 Small", "2.2 Large", "3. Records"],
         ),
-        # "3. Records" could be the third step here. The titles after it are found again.
+        # "3. Records" could be the third step here, but no other section 3 comes after it.
         (
-            [
-                "2.1 Small",
-                *STEPS[:2],
-                "3. Records",
-                "3.1 Paper",
-                "Keep it.",
-                "4. Questions",
-                "Ask.",
-            ],
-            ["2.1 Small", "3.1 Paper", "4. Questions"],
+            ["2.1 Small", *STEPS[:2], "3. Records", "Keep them.", "4. Questions", "Ask us."],
+            ["2.1 Small", "3. Records", "4. Questions"],
+        ),
+        (
+            ["2.1 Small", *STEPS[:2], "3. Records", "3.1 Paper", "Keep it."],
+            ["2.1 Small", "3. Records", "3.1 Paper"],
+        ),
+        (
+            ["2.1 Small", *STEPS[:2], "3. Records", "Two lists:", "1. Falls", "2. Burns"],
+            ["2.1 Small", "3. Records"],
+        ),
+        (
+            ["2.1 Small", *STEPS[:2], "3. Records", "1. Sign the log", "2. File it"],
+            ["2.1 Small", "3. Records"],
+        ),
+        # The third step has a remark. The section with its number is still to come, or section 2
+        # goes on.
+        (
+            ["2.1 Small", *STEPS, "Use the red bin.", "3. Records", "Keep them."],
+            ["2.1 Small", "3. Records"],
+        ),
+        (
+            ["2.1 Small", *STEPS, "Use the red bin.", "4. Wash", "2.2 Large", "Call us."],
+            ["2.1 Small", "2.2 Large"],
+        ),
+        (
+            ["2.1 Small", *STEPS, "In a bag.", "4. Wash", "5. Dry", "3. Records", "Keep them."],
+            ["2.1 Small", "3. Records"],
+        ),
+        # The last steps of the last section.
+        (["2.1 Small", *STEPS], ["2.1 Small"]),
+        (["2.1 Small", *STEPS, "4. Wash your hands"], ["2.1 Small"]),
+        # The last step of the last section, right before the next policy in the file.
+        (
+            ["2.1 Small", *STEPS, "VISITORS", "1. Policy", "Ask for the badge."],
+            ["2.1 Small", "VISITORS", "1. Policy"],
+        ),
+        # A remark in capitals does not make the next step the first section of a policy.
+        (
+            ["2.1 Small", *STEPS, "NO BLEACH", "4. Wash", "With soap.", "3. Records", "Keep them."],
+            ["2.1 Small", "NO BLEACH", "3. Records"],
         ),
     ],
 )
@@ -589,6 +866,57 @@ def test_pdf_steps_of_a_list_are_not_titles_in_a_file_that_numbers_titles_the_sa
 ):
     blocks = blocks_from_pdf_pages(["\n".join(["1. Scope", "All rooms.", "2. Spills", *lines])])
     assert [b.text for b in blocks if b.heading_level] == ["1. Scope", "2. Spills", *titles]
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        [],
+        [*STEPS, "4. Wash your hands"],
+        [*STEPS[:2], "2.1 Large", "Call us."],
+    ],
+)
+def test_pdf_a_title_with_nothing_under_it_is_not_a_step(lines):
+    """No list comes before it, or one that went further, or a section has begun since."""
+    page = ["1. Scope", *STEPS[:1], "2. Dry the floor", "2. Spills", "Be quick.", *lines]
+    page += ["3. Reserved", "4. Records", "4.1 Paper", "Keep it."]
+    assert passages(["\n".join(page)])[-1] == ("4. Records > 4.1 Paper", "Keep it.")
+
+
+def test_pdf_a_step_with_the_words_of_an_earlier_title_is_a_step_if_its_section_goes_on():
+    page = [
+        *(
+            "1. Scope",
+            "1.1 Who",
+            "All.",
+            "2. Sign the log",
+            "Daily.",
+            "VISITORS",
+            "1. Policy",
+            "Ask.",
+        ),
+        *(
+            "2. Badges",
+            "2.1 Day",
+            "Blue.",
+            "1. Write the name",
+            "2. Sign the log",
+            "2.2 Night",
+            "Red.",
+        ),
+    ]
+    assert passages(["\n".join(page)])[-2:] == [
+        ("2. Badges > 2.1 Day", "Blue. 1. Write the name 2. Sign the log"),
+        ("2. Badges > 2.2 Night", "Red."),
+    ]
+
+
+def test_pdf_a_section_goes_on_from_its_part_if_its_title_was_not_recognised():
+    page = [
+        *("1. Scope", "1.1 Who", "All staff.", "2. Records of the clinic, on paper."),
+        *("2.1 Charts", "Seven years.", "3. Forms", "Use the blue ones."),
+    ]
+    assert passages(["\n".join(page)])[-1] == ("3. Forms", "Use the blue ones.")
 
 
 def test_pdf_a_step_that_goes_on_in_the_next_line_is_not_a_title():
@@ -616,10 +944,53 @@ def test_pdf_the_next_policy_in_a_file_starts_with_the_same_numbered_title():
 
 
 @pytest.mark.parametrize(
+    ("below_the_title", "policy"),
+    [("\n", "REFRIGERATOR LOG > "), ("\nMay 2026\nOwner: Dana\n", ""), ("\f", "")],
+)
+def test_pdf_the_next_policy_in_a_file_starts_at_1_under_its_title_in_capitals(
+    below_the_title, policy
+):
+    """Its first section has another name here. The whole policy was text of "3. Records". If the
+    title does not stand right above, the policy at least does not get the name of the first."""
+    sharps = (
+        "SHARPS INJURIES\n1. Purpose\n1.1 Who\nAll.\n2. Procedure\nWash.\n3. Records\n30 years."
+    )
+    log = "1. Policy\nRead the thermometer.\n2. Records\nThree years."
+    found = passages(f"{sharps}\nREFRIGERATOR LOG{below_the_title}{log}".split("\f"))
+    assert found[-2:] == [
+        (f"{policy}1. Policy", "Read the thermometer."),
+        (f"{policy}2. Records", "Three years."),
+    ]
+
+
+def test_pdf_steps_under_a_word_in_capitals_do_not_start_a_policy():
+    page = [
+        *("1. Purpose", "1.1 Who", "All staff.", "2. Procedure", "Be quick.", "RIGHT AWAY"),
+        *("1. Wash the wound", "2. Tell the charge nurse", "3. Records", "Keep the log."),
+    ]
+    assert [section for section, _ in passages(["\n".join(page)])] == [
+        "1. Purpose > 1.1 Who",
+        "2. Procedure",
+        "RIGHT AWAY",
+        "3. Records",
+    ]
+
+
+def test_pdf_a_list_further_down_under_a_word_in_capitals_does_not_start_a_policy():
+    page = [
+        *("1. Purpose", "1.1 Who", "All staff.", "2. Procedure", "Be quick.", "RIGHT AWAY"),
+        *("Stop.", "Look.", "Ask.", "1. Wash the wound", "Use soap.", "2. Dry it", "3. Records"),
+    ]
+    found = passages(["\n".join([*page, "Keep the log."])])
+    assert [section for section, _ in found][2:] == ["RIGHT AWAY", "3. Records"]
+
+
+@pytest.mark.parametrize(
     "lines",
     [
         ["2 Spills", "2.1 Small spills", "Use a towel.", "3. Large spills", "Call for help."],
         ["1. Read this first", "1 Purpose", "Safety.", "2 Spills", "Use a towel."],
+        ["1. Read this first", "1 Purpose", "1.1 Staff", "All.", "2 Spills", "Use a towel."],
     ],
 )
 def test_pdf_a_numbered_list_is_text_in_a_file_without_such_titles(lines):
@@ -672,7 +1043,7 @@ def test_pdf_running_header_with_irregular_spacing_is_dropped():
         f"Policy 12-3    Title Here      Page {n}\nUnique body {word}."
         for n, word in enumerate(["a", "b", "c", "d"], start=1)
     ]
-    result = texts(blocks_from_pdf_pages(pages))
+    result = texts(blocks_from_pdf_pages(pages, edges(pages)))
     assert [text for text in result if "Title Here" in text] == ["Policy 12-3 Title Here Page 4"]
 
 
@@ -771,16 +1142,33 @@ def test_pdf_drops_a_header_that_differs_on_left_and_right_pages():
     for n in range(2, 10):
         header = f"{n} Weekly Report / Vol. 71" if n % 2 == 0 else f"Weekly Report / Vol. 71 {n}"
         pages.append(f"{header}\nBody of page {'abcdefghij'[n]}.")
-    blocks = blocks_from_pdf_pages(pages)
+    blocks = blocks_from_pdf_pages(pages, edges(pages))
     assert [b.page for b in blocks if "Weekly Report" in b.text] == [8, 9]  # one for each side
     assert [b for b in blocks if b.heading_level] == []
 
 
-def test_pdf_keeps_a_line_that_repeats_on_only_some_left_pages():
-    pages = [f"Body of page {word}." for word in "abcdefgh"]
-    pages[1] += "\nSee the consent form"
-    pages[3] += "\nSee the consent form"
-    assert sum("See the consent form" in text for text in texts(blocks_from_pdf_pages(pages))) == 2
+@pytest.mark.parametrize(
+    ("stands_on", "page_count", "is_footer"),
+    [
+        ({1, 2}, 4, True),  # half of all pages
+        ({1, 2}, 5, False),
+        ({2, 4, 6}, 7, True),  # all left pages
+        ({2, 4, 6}, 10, False),
+        ({3, 5, 7, 9}, 9, True),  # all right pages but the cover
+        ({5, 7, 9}, 9, False),
+        ({3, 5}, 5, False),
+    ],
+)
+def test_pdf_a_line_at_the_edge_is_a_footer_if_enough_pages_have_it(
+    stands_on, page_count, is_footer
+):
+    line = "See the consent form"
+    pages = [
+        f"Body of page {name}.\n{line if number in stands_on else 'End of ' + name}"
+        for number, name in enumerate("abcdefghij"[:page_count], start=1)
+    ]
+    result = texts(blocks_from_pdf_pages(pages, edges(pages)))
+    assert sum(line in text for text in result) == (1 if is_footer else len(stands_on))
 
 
 @pytest.mark.parametrize(
@@ -1120,6 +1508,47 @@ def test_pdf_title_printed_again_on_the_next_page_does_not_interrupt_its_section
     ]
 
 
+def test_pdf_title_printed_again_may_wrap():
+    title = "Reporting of Communicable Diseases\nto the County"
+    contents = "Reporting of Communicable Diseases to the County ........ 2\nFees ........ 4"
+    pages = [contents, f"{title}\nCall within a day.", f"{title}\nOr write.", "Fees\nNone."]
+    assert passages(pages)[0][1] == "Call within a day.\n\nOr write."
+
+
+def test_pdf_box_to_tick_at_the_top_of_a_page_is_kept():
+    assert texts(blocks_from_pdf_pages(["\u2610\nGloves\n\u2610\nMask"])) == [
+        "\u2610 Gloves \u2610 Mask"
+    ]
+
+
+def test_pdf_sentence_at_the_top_of_a_page_may_start_with_the_title_of_its_section():
+    title = "Reporting of Communicable Diseases to the County"
+    pages = [
+        f"{title} ........ 2\nFees ........ 4",
+        f"{title}\nCall within a day.",
+        f"{title} is the job of the nurse.",
+        "Fees\nNone.",
+    ]
+    assert passages(pages)[0] == (
+        title,
+        f"Call within a day.\n\n{title} is the job of the nurse.",
+    )
+
+
+def test_pdf_phone_numbers_on_a_contents_page_are_kept():
+    pages = [
+        "Scope ........ 2\nFees ........ 2\nFront desk ........ 555-0100",
+        "Scope\nAll.\nFees\n0.",
+    ]
+    assert passages(pages)[0] == ("Policy", "Front desk ... 555-0100")
+
+
+def test_pdf_a_price_list_is_kept_even_if_one_line_looks_like_a_contents_entry():
+    """Two visits, not page 2."""
+    pages = ["Copies ........ $5\nForms ........ $10\nVisits ........ 2", "VISITS\nTwo are free."]
+    assert passages(pages)[0] == ("Policy", "Copies ... $5 Forms ... $10 Visits ... 2")
+
+
 def test_pdf_title_of_another_section_at_the_top_of_a_page_is_text():
     pages = [
         "Dress Code ........ 2\nRefills ........ 4\nLockers ........ 5",
@@ -1137,40 +1566,108 @@ def test_pdf_title_of_another_section_at_the_top_of_a_page_is_text():
 @pytest.mark.parametrize("step", ["6. Write it in the chart.", "f) Sign the log.", "\u2022 Sign."])
 def test_pdf_last_step_of_every_procedure_is_not_a_footer(step):
     pages = [f"Procedure {name}\nWash your hands.\n{step}" for name in ("A", "B", "C", "D")]
-    assert "".join(texts(blocks_from_pdf_pages(pages))).count(step) == 4
+    assert "".join(texts(blocks_from_pdf_pages(pages, edges(pages)))).count(step) == 4
 
 
-def test_pdf_page_that_is_a_scan_is_reported(monkeypatch, caplog):
+def pdf_file(
+    path: Path,
+    *pages: dict[int, str],
+    pictures: Collection[int] = (),
+    turned: int = 0,
+    from_a_mac: bool = False,
+) -> Path:
+    """A PDF with lines of text at these heights, for each page: points from the top edge, or from
+    the bottom edge if negative. An inch has 72, a page 792, or 612 if it is turned on its side.
+    `pictures` are the numbers of the pages with a picture. A file `from_a_mac` has letters of size
+    1, which one matrix makes larger and another puts in their place.
+    """
+    kids = " ".join(f"{4 + 2 * n} 0 R" for n in range(len(pages)))
+    objects = [
+        "<</Type /Catalog /Pages 2 0 R>>",
+        f"<</Type /Pages /Kids [{kids}] /Count {len(pages)} /MediaBox [0 0 612 792]>>",
+        "<</Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray"
+        " /BitsPerComponent 8 /Length 1>> stream\n0\nendstream",
+    ]
+    font = "/Font <</F1 <</Type /Font /Subtype /Type1 /BaseFont /Helvetica>>>>"
+    for number, lines in enumerate(pages, start=1):
+        content = ""
+        for place, line in lines.items():
+            from_top = place if place > 0 else place + (612 if turned else 792)
+            matrix = f"0 1 -1 0 {from_top} 72" if turned else f"1 0 0 1 72 {792 - from_top}"
+            size = 140 if line == "DRAFT" else 12  # a watermark
+            if from_a_mac:
+                content += f"q {matrix} cm BT /F1 1 Tf {size} 0 0 {size} 0 0 Tm ({line}) Tj ET Q\n"
+            else:
+                content += f"BT /F1 {size} Tf {matrix} Tm ({line}) Tj ET\n"
+        picture = "/XObject <</Im1 3 0 R>>" if number in pictures else ""
+        objects += [
+            f"<</Type /Page /Parent 2 0 R /Rotate {turned} /Contents {4 + 2 * number - 1} 0 R"
+            f" /Resources <<{font} {picture}>>>>",
+            f"<</Length {len(content)}>> stream\n{content}endstream",
+        ]
+    file, starts = "%PDF-1.4\n", []
+    for number, text in enumerate(objects, start=1):
+        starts.append(f"{len(file):010} 00000 n \n")
+        file += f"{number} 0 obj {text} endobj\n"
+    count = len(objects) + 1
+    table = f"xref\n0 {count}\n0000000000 65535 f \n{''.join(starts)}"
+    end = f"trailer <</Root 1 0 R /Size {count}>>\nstartxref\n{len(file)}\n%%EOF"
+    path.write_text(file + table + end)
+    return path
+
+
+@pytest.mark.parametrize("from_a_mac", [False, True])
+@pytest.mark.parametrize("turned", [0, 90])
+def test_pdf_header_and_footer_are_told_by_their_place_on_the_page(tmp_path, turned, from_a_mac):
+    page = {46: "Riverside Clinic", 90: "Give by mouth.", 110: "60-71 lbs 10 mL", -40: "Orders"}
+    file = pdf_file(tmp_path / "orders.pdf", page, page, turned=turned, from_a_mac=from_a_mac)
+    assert texts(extract(file, "pdf")) == [
+        *["Give by mouth. 60-71 lbs 10 mL"] * 2,
+        "Riverside Clinic",
+        "Orders",
+    ]
+
+
+def test_pdf_margins_of_pages_that_were_cut_are_measured_from_the_new_edges(tmp_path):
+    page = {130: "Riverside Clinic", 190: "Give by mouth."}
+    writer = PdfWriter(clone_from=pdf_file(tmp_path / "orders.pdf", page, page))
+    for sheet in writer.pages:
+        sheet.cropbox = RectangleObject((0, 90, 612, 702))
+    writer.write(tmp_path / "cut.pdf")
+    blocks = extract(tmp_path / "cut.pdf", "pdf")
+    assert texts(blocks) == ["Give by mouth.", "Give by mouth.", "Riverside Clinic"]
+
+
+@pytest.mark.parametrize("from_a_mac", [False, True])
+def test_pdf_a_word_printed_across_every_page_is_no_title(tmp_path, from_a_mac):
+    """The rest of the page would stand under it."""
+    page = {400: "DRAFT", 100: "Wash your hands."}
+    file = pdf_file(tmp_path / "hygiene.pdf", page, page, from_a_mac=from_a_mac)
+    drafts = [block for block in extract(file, "pdf") if block.text == "DRAFT"]
+    assert drafts == [Block("DRAFT", 2, None)]
+
+
+def test_pdf_page_that_is_a_scan_is_reported(tmp_path, caplog):
     """Nobody would notice otherwise: the other pages of the file are answered from."""
-    text = SimpleNamespace(extract_text=lambda: "Wash your hands.", images=["logo"])
-    blank = SimpleNamespace(extract_text=lambda: " ", images=[])
-    scan = SimpleNamespace(extract_text=lambda: "", images=["scan"])
-    reader = SimpleNamespace(pages=[text, blank, scan, scan], is_encrypted=False)
-    monkeypatch.setattr("policyqa.ingest.extract.PdfReader", lambda path: reader)
+    text, blank, scan = {100: "Wash your hands."}, {}, {}
+    scan_with_a_typed_header = {46: "Riverside Clinic"}
+    pages = [text, blank, scan, scan_with_a_typed_header]
+    file = pdf_file(tmp_path / "hygiene.pdf", *pages, pictures=[1, 3, 4])
     with caplog.at_level(logging.WARNING):
-        assert texts(extract(Path("hygiene.pdf"), "pdf")) == ["Wash your hands."]
+        assert texts(extract(file, "pdf"))[0] == "Wash your hands."
     [record] = caplog.records
     assert (record.message, record.file, record.pages) == ("scanned_pages", "hygiene.pdf", [3, 4])
 
 
-ONE_LINE_PDF = b"""%PDF-1.4
-1 0 obj <</Type /Catalog /Pages 2 0 R>> endobj
-2 0 obj <</Type /Pages /Kids [3 0 R] /Count 1>> endobj
-3 0 obj <</Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Contents 4 0 R
-/Resources <</Font <</F1 5 0 R>>>>>> endobj
-4 0 obj <</Length 48>> stream
-BT /F1 12 Tf 20 100 Td (Wash your hands.) Tj ET
-endstream endobj
-5 0 obj <</Type /Font /Subtype /Type1 /BaseFont /Helvetica>> endobj
-trailer <</Root 1 0 R /Size 6>>
-startxref
-0
-%%EOF"""
+def test_pdf_with_only_scans_has_no_text_even_if_they_have_a_typed_header(tmp_path):
+    """Then the file is reported as failed. It used to count as loaded, with the header as text."""
+    page = {46: "Riverside Clinic"}
+    assert extract(pdf_file(tmp_path / "hygiene.pdf", page, page, pictures=[1, 2]), "pdf") == []
 
 
 def protected_pdf(path: Path, password: str) -> Path:
     """As office programs protect a file. An empty password only forbids copying or printing."""
-    writer = PdfWriter(clone_from=PdfReader(BytesIO(ONE_LINE_PDF)))
+    writer = PdfWriter(clone_from=pdf_file(path, {100: "Wash your hands."}))
     writer.encrypt(password, owner_password="for changing the settings", algorithm="AES-256")
     writer.write(path)
     return path

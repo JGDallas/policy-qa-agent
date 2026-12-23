@@ -4,17 +4,18 @@ A block is one paragraph, list item, table row or heading. Headings are marked w
 (1 is the outermost) so the chunker can build a section path such as "Chapter 13 > 60.1 Scope".
 """
 
+import math
 import re
 from collections import Counter, defaultdict
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from dataclasses import dataclass
-from itertools import groupby, pairwise
+from itertools import chain, groupby, pairwise
 from pathlib import Path
 from typing import Literal
 
 from bs4 import BeautifulSoup, NavigableString, Tag
 from bs4.element import PreformattedString
-from pypdf import PdfReader
+from pypdf import PageObject, PdfReader, Transformation
 
 from policyqa.logs import get_logger
 
@@ -27,15 +28,19 @@ MAX_LETTERED_HEADING_CHARS = 60
 MAX_DOTTED_HEADING_CHARS = 60
 MAX_SECTION_SIGN_CHARS = 100
 MIN_TOC_LINES = 3
+# Two procedures hardly have more steps in a row in common than this.
+MAX_SHARED_STEPS = 9
 # A document with this many numbered headings is "structured": its loose all-caps and label
 # lines are table headers and list lead-ins, not sections.
 MIN_NUMBERED_HEADINGS_FOR_STRUCTURE = 5
 MAX_HEADING_LEVEL = 4
-MIN_PAGES_FOR_FURNITURE_CHECK = 4
-# A line on half of all pages is a running header or footer. A line on only the left or only the
-# right pages has half as many pages to prove it, so it must be on nearly all of them.
+# An inch. Office programs keep that much free at the top and bottom of a page, for its header and
+# footer. Those of the 52 PDFs in the library stand within 64 points of the edge.
+MARGIN_POINTS = 72
+# A line in the margin of half of all pages is a running header or footer. A line on only the left
+# or only the right pages has half as many pages to prove it, so it must be on almost all of them.
 FURNITURE_SHARE = 0.5
-ONE_SIDE_FURNITURE_SHARE = 0.8
+ALMOST_ALL = 0.8
 # A title wraps onto three more lines at most ("20.5.4 - Coverage of ..." in the CMS manuals).
 MAX_TITLE_EXTRA_LINES = 3
 # Enough of a title to tell it from any other, and short enough to end before the first line does.
@@ -102,7 +107,9 @@ DOT_LEADER = re.compile(r"\s*(?:\.\s?){4,}\s*")
 CONTENTS_ENTRY = re.compile(rf"^(.+?){DOT_LEADER.pattern}(\d+)$")
 # "Page 3" or "Page 3 of 12", alone on a line.
 PAGE_NUMBER_LINE = re.compile(r"^page\s+\d+(?:\s+of\s+\d+)?$", re.IGNORECASE)
-DIGITS = re.compile(r"\d+")
+# A number that may be the page: "7", or the last part of "Chapter 2.7", but not the 2.
+MAYBE_PAGE = re.compile(r"\d+(?!\.?\d)")
+NOT_BLANK = re.compile(r"\S")
 
 # Page furniture that sits inside <main> on CDC and HHS pages: "Back to Top" links, an explanation
 # of the "last updated" date, and lines that are only buttons. They say nothing about policy.
@@ -161,14 +168,15 @@ def _outline_level(line: str) -> int | None:
     """The heading rules for lines with no final period or section sign."""
     numbered = NUMBERED_HEADING.match(line)
     if numbered:
-        parts = numbered.group(1).count(".") + 1
-        if parts == 1 and numbered.group(2):
+        number = numbered.group(1)
+        if "." not in number and numbered.group(2):
             return None  # "2. Dry hands" is a list item
         first_word = line[numbered.end(1) :].lstrip(". -\u2013\u2014").split(maxsplit=1)[0]
         if any(character.isdigit() for character in first_word):
             return None  # "771 G0010 - PS" is a billing-code row, not a section
         if _is_wrapped_sentence(line, numbered) or STREET_ADDRESS.match(line):
             return None
+        parts = number.removesuffix(".0").count(".") + 1  # "3.0 Records" has a part "3.1 Paper"
         return min(parts, MAX_HEADING_LEVEL)
     if ROMAN_HEADING.match(line) and _mostly_capitalised(line.split(maxsplit=1)[1]):
         return 1
@@ -234,53 +242,87 @@ def _is_label(line: str) -> bool:
     )
 
 
-def _furniture_keys(pages: list[str]) -> set[str]:
-    """Normalised lines that repeat across the pages: running headers and footers.
+# What a line has in common with the header of another page: its words, or its words around a number
+# and how far that number is from the number of the page.
+type _LineKey = tuple[str, int | None]
 
-    Digits are collapsed so "Chapter 13 - 5" and "Chapter 13 - 6" count as the same line.
-    A journal prints one header on its left pages and another on its right pages, so each side is
-    checked on its own as well. Fewer than four pages are too few to tell furniture from content.
+
+def _furniture(pages: list[list[str]], margins: list[list[str]]) -> list[dict[int, _LineKey]]:
+    """For each page, where the lines of its header and footer stand, and what they share with those
+    of other pages.
     """
-    furniture = _keys_on_share(pages, FURNITURE_SHARE)
-    for side in (pages[::2], pages[1::2]):
-        furniture |= _keys_on_share(side, ONE_SIDE_FURNITURE_SHARE)
-    return furniture
+    keys_on = [
+        {
+            position: _line_keys(line, page)
+            for position, (line, in_margin) in enumerate(zip(lines, margin, strict=True))
+            if in_margin
+        }
+        for page, (lines, margin) in enumerate(zip(pages, margins, strict=True), start=1)
+    ]
+    pages_with: dict[_LineKey, set[int]] = defaultdict(set)
+    for page, keys in enumerate(keys_on, start=1):
+        for key in chain(*keys.values()):
+            pages_with[key].add(page)
+    shared = {key for key, on in pages_with.items() if _is_furniture(key, on, len(pages))}
+    return [
+        {position: key for position, keys in page.items() for key in keys if key in shared}
+        for page in keys_on
+    ]
 
 
-def _keys_on_share(pages: list[str], share: float) -> set[str]:
-    """Keys of the lines that are on at least this share of the pages."""
-    if len(pages) < MIN_PAGES_FOR_FURNITURE_CHECK:
-        return set()
-    page_counts: Counter[str] = Counter()
-    for page in pages:
-        page_counts.update({_line_key(line) for line in page.splitlines() if line.strip()})
-    return {key for key, count in page_counts.items() if count >= share * len(pages)}
+def _is_furniture(key: _LineKey, stands_on: set[int], page_count: int) -> bool:
+    """True if a line in the margin of these pages is a running header or footer.
+
+    A journal prints one on its left pages and another on its right pages, so each side is checked
+    on its own as well.
+    """
+    words, distance = key
+    # On two pages a number may go up by chance: "kept for 2 years", "kept for 3 years".
+    if len(stands_on) < (2 if distance is None else 3):
+        return False
+    if NUMBERED_HEADING.match(words):  # "2 Records" may be the first line of two pages of four
+        return len(stands_on) >= ALMOST_ALL * page_count
+    left = sum(page % 2 == 0 for page in stands_on)
+    right = len(stands_on) - left
+    left_pages = page_count // 2
+    return (
+        len(stands_on) >= FURNITURE_SHARE * page_count
+        or left >= ALMOST_ALL * left_pages
+        or right >= ALMOST_ALL * (page_count - left_pages)
+    )
 
 
-def _line_key(line: str) -> str:
-    """A comparison key for a line: whitespace collapsed, digits replaced by '#'."""
-    return DIGITS.sub("#", " ".join(line.split()))
+def _line_keys(line: str, page: int) -> list[_LineKey]:
+    """A number that does not count the pages makes it another line: "60-71 lbs 5 mL" and "60-71 lbs
+    10 mL" are the last rows of two tables of doses, "2 Records" and "3 Records" are sections of two
+    policies.
+    """
+    if line.isdecimal() and int(line) <= page:
+        return [("#", None)]  # a page number, even if every policy starts again at 1
+    numbers = MAYBE_PAGE.finditer(line)
+    around = [(f"{line[: n.start()]}#{line[n.end() :]}", int(n[0]) - page) for n in numbers]
+    return [(line, None), *around]
 
 
-def _text_area(lines: list[str], furniture: set[str]) -> slice:
+def _text_area(lines: list[str], furniture: Collection[int]) -> slice:
     """The lines of a page between its header and its footer.
 
-    Those are the repeated lines that touch the edge of the page. Further in, a line that repeats is
-    text: a step that comes in two lists, or the same words in every row of a table.
+    Those touch the edge of the page. Further in, a line that repeats is text: a step that comes in
+    two lists, or the same words in every row of a table.
     """
 
-    def is_margin(line: str) -> bool:
+    def is_margin(position: int) -> bool:
+        line = lines[position]
         if REVISION_NOTE.match(line):
             return False  # it marks where a title ends
         if LIST_STEP.match(line) or BULLET_START.match(line):
             return False  # every procedure may end with the same step
-        is_furniture = not line or _line_key(line) in furniture
-        return is_furniture or bool(PAGE_NUMBER_LINE.match(line))
+        return not line or position in furniture or bool(PAGE_NUMBER_LINE.match(line))
 
     start, end = 0, len(lines)
-    while start < end and is_margin(lines[start]):
+    while start < end and is_margin(start):
         start += 1
-    while end > start and is_margin(lines[end - 1]):
+    while end > start and is_margin(end - 1):
         end -= 1
     return slice(start, end)
 
@@ -290,16 +332,19 @@ class _Contents:
     """What the dotted table of contents says. Numbered titles are left out: they need no help."""
 
     pages: set[int]  # where it stands itself
-    titles_on: dict[int, list[str]]  # page of the file -> `_contents_key` of each title there
+    titles_on: dict[int, list[str]]  # page of the file -> the titles there
     level: int  # 0 if every section is named, so all other headings are inside one; else 1
 
-    def names(self, block: Block) -> bool:
-        return _contents_key(block.text) in self.titles_on.get(block.page or 0, ())
+    def keys_on(self, page: int) -> list[str]:
+        return [_contents_key(title) for title in self.titles_on.get(page, ())]
 
-    def open_title(self, page: int) -> list[str]:
+    def names(self, block: Block) -> bool:
+        return _contents_key(block.text) in self.keys_on(block.page or 0)
+
+    def open_title(self, page: int) -> str:
         """The title of the section that goes on at the top of this page, if there is one."""
         earlier = [p for p in self.titles_on if p < page]
-        return self.titles_on[max(earlier)][-1:] if earlier else []
+        return self.titles_on[max(earlier)][-1] if earlier else ""
 
 
 def _read_contents(pages: list[list[str]]) -> _Contents:
@@ -333,9 +378,10 @@ def _read_contents(pages: list[list[str]]) -> _Contents:
     titles_on: dict[int, list[str]] = defaultdict(list)
     names_every_section = True
     for title, number in entries:
-        key, page = _contents_key(title), number + shift
-        if page in pages_with.get(key, ()) and not NUMBERED_HEADING.match(title):
-            titles_on[page].append(key)
+        page = number + shift
+        is_there = page in pages_with.get(_contents_key(title), ())
+        if is_there and not NUMBERED_HEADING.match(title):
+            titles_on[page].append(title)
         else:
             names_every_section = False
     return _Contents(own_pages, dict(titles_on), 0 if names_every_section else 1)
@@ -349,6 +395,17 @@ def _possible_titles(lines: list[str], position: int) -> Iterator[str]:
             return
         title.append(line)
         yield _join_title(title)
+
+
+def _lines_with_title(lines: list[str], title: str) -> int:
+    """How many lines at the top of a page are this title and nothing else.
+
+    Many handbooks print the title of a policy again on each of its pages.
+    """
+    for count, first_lines in enumerate(_possible_titles(lines, 0), start=1):
+        if title and _title_letters(first_lines) == _title_letters(title):
+            return count
+    return 0
 
 
 def _join_title(lines: list[str]) -> str:
@@ -371,28 +428,32 @@ def _has_dotted_contents(lines: list[str], titles: set[str], page_count: int) ->
     return len(real) * 2 > len(dotted)
 
 
-def blocks_from_pdf_pages(pages: list[str]) -> list[Block]:
-    """Build blocks from the text of each PDF page (page 1 is pages[0])."""
-    furniture = _furniture_keys(pages)
-    pages_lines = [[" ".join(line.split()) for line in page.splitlines()] for page in pages]
+def blocks_from_pdf_pages(pages: list[str], margins: list[str] | None = None) -> list[Block]:
+    """Build blocks from the text of each PDF page (page 1 is pages[0]).
+
+    `margins` are the same pages with nothing but the lines that stand in the top or bottom margin:
+    the others are blank. Without it, no line is taken for a header or footer.
+    """
+    pages_lines = [_clean_lines(page) for page in pages]
+    margins_lines = [_clean_lines(margin) for margin in margins or map(_without_letters, pages)]
+    furniture_on = _furniture(pages_lines, margins_lines)
     contents = _read_contents(pages_lines)
     pages_kept: list[list[str]] = []
-    margins: dict[str, Block] = {}
+    furniture_kept: dict[_LineKey, Block] = {}
     for page_number, lines in enumerate(pages_lines, start=1):
-        text_area = _text_area(lines, furniture)
-        for line in lines[: text_area.start] + lines[text_area.stop :]:
-            if not PAGE_NUMBER_LINE.match(line):
-                margins[_line_key(line)] = Block(line, page_number, None)
+        furniture = furniture_on[page_number - 1]
+        for position, key in furniture.items():
+            line = lines[position]
+            if not (line.isdecimal() or PAGE_NUMBER_LINE.match(line)):
+                furniture_kept[key] = Block(line, page_number, None)
         kept = [
             DOT_LEADER.sub(" ... ", line).strip()
-            for line in lines[text_area]
+            for line in lines[_text_area(lines, furniture)]
             if not PAGE_NUMBER_LINE.match(line)
             and not CONTENTS_TITLE.match(line)
-            and not (page_number in contents.pages and DOT_LEADER.search(line))
+            and not (page_number in contents.pages and CONTENTS_ENTRY.match(line))
         ]
-        # Many handbooks print the title of a policy again on each of its pages.
-        printed_again = _lines_of_named_title(kept, 0, contents.open_title(page_number))
-        pages_kept.append(kept[len(printed_again) :])
+        pages_kept.append(kept[_lines_with_title(kept, contents.open_title(page_number)) :])
     dotted_titles = _dotted_titles(pages_kept)
     blocks: list[Block] = []
     for page_number, lines in enumerate(pages_kept, start=1):
@@ -401,10 +462,21 @@ def blocks_from_pdf_pages(pages: list[str]) -> list[Block]:
     blocks = _drop_table_of_contents(_drop_section_contents(blocks))
     if not contents.titles_on:
         blocks = _with_policy_titles(blocks)
-    # Each header and footer line once, at the end, unless the text says the same. It may be the
-    # only place with a phone number or the date of the policy.
+    # Each header and footer line once, unless the text says the same. It may be the only place
+    # with a phone number or the date of the policy. After the last page it stands on, so that it
+    # is never filed under a policy it does not belong to.
     everything = "".join(letters_and_digits(b.text) for b in blocks)
-    return blocks + [m for m in margins.values() if letters_and_digits(m.text) not in everything]
+    blocks += [b for b in furniture_kept.values() if letters_and_digits(b.text) not in everything]
+    return sorted(blocks, key=lambda block: block.page or 0)
+
+
+def _clean_lines(page: str) -> list[str]:
+    return [" ".join(line.split()) for line in page.splitlines()]
+
+
+def _without_letters(text: str) -> str:
+    """The same lines, all blank."""
+    return NOT_BLANK.sub(" ", text)
 
 
 def _dotted_titles(pages: list[list[str]]) -> list[set[int]]:
@@ -412,30 +484,68 @@ def _dotted_titles(pages: list[list[str]]) -> list[set[int]]:
 
     Word numbers titles "3." and "3.1", and the steps of a list "3." as well. Only a file in which
     a line "3." is followed by a heading "3.1" has such titles. There a title goes on from the
-    number of the last section, while a list starts at 1 and goes on from its last step. A line that
-    fits both is taken for a step.
+    number of the last section, while a list starts at 1 and goes on from its last step.
     """
+    places = [
+        (page, at) for page, lines in enumerate(pages) for at, line in enumerate(lines) if line
+    ]
+    lines = [pages[page][at] for page, at in places]
     found: list[set[int]] = [set() for _ in pages]
     titles: set[str] = set()
     section = step = 0
     after_dotted_title = has_subsections = False
-    for page, lines in enumerate(pages):
-        for position, line in enumerate(lines):
-            if dotted := DOTTED_NUMBER.match(line):
-                number = int(dotted.group(1))
-                is_next_step = step > 0 and number == step + 1
-                is_next_title = number == section + 1 or line in titles
-                if is_next_title and not is_next_step and _could_be_title(lines, position):
-                    found[page].add(position)
-                    titles.add(line)
-                    section, step, after_dotted_title = number, 0, True
-                else:
-                    step = number
-            elif heading_level(line) and (numbered := NUMBERED_HEADING.match(line)):
-                has_subsections |= after_dotted_title and numbered.group(1) == f"{section}.1"
-                section = int(numbered.group(1).split(".")[0])
-                step, after_dotted_title = 0, False
+    for index, (page, at) in enumerate(places):
+        line = lines[index]
+        if dotted := DOTTED_NUMBER.match(line):
+            number = int(dotted.group(1))
+            is_title = (
+                number == section + 1
+                or line in titles
+                or (number == 1 and _starts_a_policy(lines, index))
+            )
+            if step and number == step + 1:
+                is_title = is_title and _is_after_the_list(lines, index, number, section)
+            if is_title and _could_be_title(pages[page], at):
+                found[page].add(at)
+                titles.add(line)
+                section, step, after_dotted_title = number, 0, True
+            else:
+                step = number
+        elif heading_level(line) and (numbered := NUMBERED_HEADING.match(line)):
+            has_subsections |= after_dotted_title and numbered.group(1) == f"{section}.1"
+            section = int(numbered.group(1).split(".")[0])
+            step, after_dotted_title = 0, False
     return found if has_subsections else [set() for _ in pages]
+
+
+def _starts_a_policy(lines: list[str], index: int) -> bool:
+    """True for a line "1. Policy" under a title in capitals. A date and an owner may stand between
+    them. A list of steps may stand there too, and then its second step comes next.
+    """
+    is_step = index + 1 < len(lines) and lines[index + 1].startswith("2.")
+    return not is_step and any(map(_is_all_caps_title, lines[max(0, index - 3) : index]))
+
+
+def _is_after_the_list(lines: list[str], index: int, number: int, section: int) -> bool:
+    """For a line that could be the next step of a list or the next title: is it the title?
+
+    A title has something of its own below, not the next step or the name of the next policy, and
+    no other line has its number after the steps that might follow. A step may have text below too,
+    but then the title is still to come, or the `section` goes on that the list is in.
+    """
+    below = lines[index + 1] if index + 1 < len(lines) else ""
+    if not below or below.startswith(f"{number + 1}.") or _is_all_caps_title(below):
+        return False
+    last_step = number
+    for line in lines[index + 1 :]:
+        if numbered := NUMBERED_HEADING.match(line):
+            first, *rest = map(int, numbered.group(1).split("."))
+            if rest:
+                return first != section
+            if first != last_step + 1:
+                return first != number
+            last_step = first
+    return True
 
 
 def _could_be_title(lines: list[str], position: int) -> bool:
@@ -459,7 +569,7 @@ def _page_blocks(
             blocks.append(Block(" ".join(paragraph), page_number, None))
             paragraph.clear()
 
-    titles = contents.titles_on.get(page_number, [])
+    titles = contents.keys_on(page_number)
     for line, level in _with_heading_levels(lines, titles, contents.level, dotted_titles):
         if not line:
             close_paragraph()
@@ -599,7 +709,8 @@ def _with_policy_titles(blocks: list[Block]) -> list[Block]:
     starts = [
         position
         for position, block in enumerate(blocks)
-        if _is_numbered_heading(block) and NUMBERED_HEADING.match(block.text).group(1) == "1"
+        if _is_numbered_heading(block)
+        and NUMBERED_HEADING.match(block.text).group(1) in ("1", "1.0")
     ]
     titles = {
         start - 1
@@ -683,31 +794,53 @@ def _drop_table_of_contents(blocks: list[Block]) -> list[Block]:
         if comes_again:
             run.append(block)
             continue
-        if not _is_contents_list(run, later=everything[position:]):
+        around = [*kept[-1:], block]
+        if not _is_contents_list(run, around, later=everything[position:]):
             kept.extend(run)
         run = []
         kept.append(block)
     return kept  # nothing comes after the last block, so it has closed the last run
 
 
-def _is_contents_list(run: list[Block], later: str) -> bool:
+def _is_contents_list(run: list[Block], around: list[Block], later: str) -> bool:
     """True if these lines, which all come again, have other text in between when they do.
 
-    The steps that two procedures share come again side by side. Dropping them would take them
-    out of the first procedure.
+    Two procedures may share some steps, and dropping them would take them out of the first one.
+    But those come again side by side, or a sentence stands right above or below them: `around`.
     """
-    lines = [letters_and_digits(block.text) for block in run]
-    side_by_side = sum(line + following in later for line, following in pairwise(lines))
-    return len(run) >= MIN_TOC_LINES and side_by_side * 2 < len(run)
+    entries: list[list[Block]] = []
+    for block in run:
+        if _is_numbered_heading(block):
+            entries.append([])
+        entries[-1].append(block)
+    side_by_side = sum(
+        letters_and_digits("".join(block.text for block in [*entry, *following])) in later
+        for entry, following in pairwise(entries)
+        # "1.1 Staff" may stand right below "1 Purpose" in the text as well.
+        if following[0].heading_level <= entry[0].heading_level
+    )
+    pages = {block.page for block in run}
+    in_a_procedure = any(
+        block.page in pages
+        and block.text.endswith(".")
+        and not NUMBERED_HEADING.match(block.text)  # another entry
+        for block in around
+    )
+    if in_a_procedure and len(entries) <= MAX_SHARED_STEPS:
+        return False
+    return len(run) >= MIN_TOC_LINES and side_by_side * 10 < len(entries)
 
 
 def _contents_key(title: str) -> str:
-    """The start of a title, enough to recognise it.
-
-    A contents entry and its section can wrap at different words, use a different dash or write
-    "&" for "and".
+    """The start of a title, enough to recognise it. A contents entry and its section can wrap at
+    different words.
     """
-    return letters_and_digits(title.replace("&", "and"))[:CONTENTS_KEY_CHARS]
+    return _title_letters(title)[:CONTENTS_KEY_CHARS]
+
+
+def _title_letters(title: str) -> str:
+    """The same if the title is written with another dash, or "&" for "and"."""
+    return letters_and_digits(title.replace("&", "and"))
 
 
 def letters_and_digits(text: str) -> str:
@@ -750,7 +883,11 @@ def _is_outside_the_text(tag: Tag) -> bool:
     """True for scripts, icons and menus."""
     if tag.name not in HTML_MENU_TAGS:
         return tag.name in HTML_REMOVED_TAGS or tag.get("role") == "navigation"
-    links = "".join(link.get_text() for link in tag.find_all(["a", "button"]))
+    links = "".join(
+        link.get_text()
+        for link in tag.find_all(["a", "button"])
+        if not str(link.get("href")).startswith(("tel:", "mailto:"))  # a phone number, an address
+    )
     return len(letters_and_digits(links)) * 2 > len(letters_and_digits(tag.get_text()))
 
 
@@ -790,6 +927,29 @@ def _html_text(tag: Tag) -> str:
     return " ".join(tag.get_text(" ").split())
 
 
+def _read_page(page: PageObject) -> tuple[str, str]:
+    """The text of a page, and the same lines with only what stands in the top or bottom margin.
+
+    Letters over an inch high count as margin too: a word such as DRAFT printed across the page.
+    """
+    turned = page.rotation % 180 != 0
+    box = page.cropbox
+    start, end = (box.left, box.right) if turned else (box.bottom, box.top)
+    everything: list[str] = []
+    margin: list[str] = []
+
+    def look(text: str, around: list[float], own: list[float], _font: object, size: float) -> None:
+        _, _, c, d, x, y = Transformation(own).transform(Transformation(around)).ctm
+        place = x if turned else y
+        is_huge = size * math.hypot(c, d) > MARGIN_POINTS
+        in_margin = is_huge or min(place - start, end - place) < MARGIN_POINTS
+        everything.append(text)
+        margin.append(text if in_margin else _without_letters(text))
+
+    page.extract_text(visitor_text=look)
+    return "".join(everything), "".join(margin)
+
+
 def extract(path: Path, format: Literal["pdf", "html"]) -> list[Block]:
     """Read a fetched file and return its blocks. An unreadable PDF raises; the caller logs it."""
     if format == "pdf":
@@ -797,14 +957,18 @@ def extract(path: Path, format: Literal["pdf", "html"]) -> list[Block]:
         # A file that only forbids copying or printing opens with an empty password.
         if reader.is_encrypted and not reader.decrypt(""):
             raise ValueError("It needs a password to open. Save a copy without one.")
-        pages = reader.pages
-        texts = [page.extract_text() or "" for page in pages]
+        pages = [_read_page(page) for page in reader.pages]
+        has_text = [text.split() != margin.split() for text, margin in pages]
         scans = [
             number
-            for number, (page, text) in enumerate(zip(pages, texts, strict=True), start=1)
-            if not text.strip() and page.images
+            for number, page in enumerate(reader.pages, start=1)
+            if not has_text[number - 1] and page.images
         ]
         if scans:  # only a warning, because it may be a cover
             log.warning("scanned_pages", extra={"file": path.name, "pages": scans})
-        return blocks_from_pdf_pages(texts)
+            if not any(has_text):
+                return []
+        return blocks_from_pdf_pages(
+            [text for text, _ in pages], margins=[margin for _, margin in pages]
+        )
     return blocks_from_html(path.read_bytes())  # the page itself says how it is encoded

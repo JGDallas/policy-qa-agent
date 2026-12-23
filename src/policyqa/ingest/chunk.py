@@ -99,14 +99,15 @@ class _Heading:
     page: int | None
 
     def number(self) -> str | None:
-        """ "10.8" for "10.8 - Specialty Codes". None if the title has no section number.
+        """ "10.8" for "10.8 - Specialty Codes", "3" for "3.0 Records". None if the title has no
+        section number.
 
         A number that does not fit the level is something else: "5 Moments for Hand Hygiene".
         """
         match = SECTION_NUMBER.match(self.title)
-        if match and min(match.group(1).count(".") + 1, MAX_HEADING_LEVEL) == self.level:
-            return match.group(1)
-        return None
+        number = match.group(1).removesuffix(".0") if match else ""
+        fits = min(number.count(".") + 1, MAX_HEADING_LEVEL) == self.level
+        return number if number and fits else None
 
     def can_hold(self, inner: "_Heading") -> bool:
         """True if a section that starts with `inner` is part of this one."""

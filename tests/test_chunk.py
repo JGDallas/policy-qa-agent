@@ -120,6 +120,11 @@ def test_a_heading_with_nothing_under_it_is_kept_when_its_section_only_has_the_s
     assert paths_and_texts(blocks) == [("Falls", "Do not move the patient.\n\nMove the patient")]
 
 
+def test_a_passage_of_such_headings_has_a_page():
+    blocks = [Block("2.1 Keep the door locked", 3, 2), Block("2.2 Count the drugs", 3, 2)]
+    assert [chunk.page for chunk in chunk_blocks(blocks, TITLE)] == [3]
+
+
 def test_a_heading_that_is_printed_twice_with_nothing_under_it_is_kept_once():
     """The second time it is in capitals, as titles often are after a contents list."""
     never = heading("NEVER RECAP NEEDLES", 1)
@@ -151,6 +156,11 @@ def test_a_numbered_section_is_never_filed_under_another_number():
         "1 Medical Care",
         "10.8.3 Suppliers",
     ]
+
+
+def test_a_part_of_another_section_is_not_filed_under_one_numbered_3_0():
+    blocks = [heading("3.0 Records", 1), body("Kept."), heading("4.1 Paper", 2), body("Blue.")]
+    assert paths_and_texts(blocks) == [("3.0 Records", "Kept."), ("4.1 Paper", "Blue.")]
 
 
 def test_a_numbered_section_stays_under_a_heading_that_has_no_section_number():
