@@ -5,6 +5,7 @@ from policyqa.ingest.extract import (
     Block,
     blocks_from_html,
     blocks_from_pdf_pages,
+    extract,
     heading_level,
 )
 
@@ -209,12 +210,158 @@ def test_html_div_table_rows_with_aria_roles_join_cells():
     assert texts(blocks_from_html(html)) == ["Item | Value"]
 
 
+def test_html_keeps_text_that_is_in_no_paragraph():
+    """A small heading or a caption can say who a rule is for."""
+    html = """
+        <main><h2>Leave</h2><h5>Part-time staff only</h5><p>Two days a year.</p>
+        <table><caption>Full-time staff</caption><tr><th>1 year</th><td>10 days</td></tr></table>
+        <dl><dt>Lost badge</dt><dd>Front desk</dd></dl>
+        <details><summary>May we leave a message?</summary><p>Yes.</p></details>
+        <div>Call <b>before 7 am</b> on the day.</div><div>A note is needed.</div></main>
+    """
+    assert texts(blocks_from_html(html)) == [
+        "Leave",
+        "Part-time staff only",
+        "Two days a year.",
+        "Full-time staff",
+        "1 year | 10 days",
+        "Lost badge",
+        "Front desk",
+        "May we leave a message?",
+        "Yes.",
+        "Call before 7 am on the day.",
+        "A note is needed.",
+    ]
+
+
+def test_html_small_headings_and_headings_in_a_box_open_no_section():
+    """Nothing says where such a section ends, so the rest of the page would be filed under it."""
+    html = """
+        <main><h2>Oxygen</h2><h5>See also</h5><p>The price list.</p>
+        <aside><h3>Warning</h3>Never near an open flame.</aside><p>Use 2 liters.</p></main>
+    """
+    result = blocks_from_html(html)
+    assert [b.text for b in result if b.heading_level is not None] == ["Oxygen"]
+    assert texts(result)[1:] == [
+        "See also",
+        "The price list.",
+        "Warning",
+        "Never near an open flame.",
+        "Use 2 liters.",
+    ]
+
+
+def test_html_title_in_the_header_of_an_article_is_a_heading():
+    html = "<main><header><h1>Opioid safety</h1></header><p>Offer naloxone.</p></main>"
+    assert blocks_from_html(html)[0] == Block("Opioid safety", None, 1)
+
+
+def test_html_text_around_a_paragraph_stays_in_order():
+    html = "<main><div>Before<p>Inside.</p>After<!-- a note to the web team --></div></main>"
+    assert texts(blocks_from_html(html)) == ["Before", "Inside.", "After"]
+
+
+def test_html_file_without_any_markup_is_read():
+    assert texts(blocks_from_html("Sign in at the front desk.")) == ["Sign in at the front desk."]
+
+
+def test_html_items_with_the_same_words_are_all_kept():
+    html = "<main><div>Same day</div><div>Same day</div><ul><li>Yes</li><li>Yes</li></ul></main>"
+    assert texts(blocks_from_html(html)) == ["Same day", "Same day", "Yes", "Yes"]
+
+
+def test_html_list_item_with_a_list_inside_is_one_block():
+    html = "<main><ul><li>Bring <ul><li>a photo ID</li><li>the form</li></ul></li></ul></main>"
+    assert texts(blocks_from_html(html)) == ["Bring a photo ID the form"]
+
+
+def test_html_keeps_a_warning_box_and_drops_a_menu():
+    html = """
+        <main><aside><h2>On this page</h2><a href="#a">Doses and storage</a></aside>
+        <p>Use 2 liters.</p><aside>Never near an open flame. <a href="x">More</a></aside></main>
+    """
+    assert texts(blocks_from_html(html)) == ["Use 2 liters.", "Never near an open flame. More"]
+
+
+def test_html_page_that_is_one_big_form_is_read():
+    """Older intranet systems wrap the whole page in a form."""
+    html = """
+        <body><form><select><option>English</option></select>
+        <h1>Visitors</h1><p>Sign in.</p></form></body>
+    """
+    assert texts(blocks_from_html(html)) == ["Visitors", "Sign in."]
+
+
+def test_html_only_the_article_of_a_page_is_read():
+    html = "<body><ul><li>Lunch menu</li></ul><article><p>Shoes.</p></article></body>"
+    assert texts(blocks_from_html(html)) == ["Shoes."]
+
+
+def test_html_menu_that_is_no_nav_element_is_dropped():
+    html = '<body><div role="navigation"><p>Staff site</p></div><p>Sign in.</p></body>'
+    assert texts(blocks_from_html(html)) == ["Sign in."]
+
+
+def test_html_heading_made_of_several_elements_is_one_heading():
+    html = "<main><h2><div>Late</div><div>arrivals</div></h2></main>"
+    assert blocks_from_html(html) == [Block("Late arrivals", None, 2)]
+
+
+def test_html_page_with_several_articles_is_read_to_the_end():
+    html = "<body><article><p>Shoes.</p></article><article><p>Phones.</p></article></body>"
+    assert texts(blocks_from_html(html)) == ["Shoes.", "Phones."]
+
+
+def test_html_header_and_footer_of_a_plain_page_are_kept_unless_they_are_menus():
+    html = """
+        <body><header><a href="/">Home</a> <a href="/f">Forms</a></header>
+        <header><h1>Visitors</h1>Effective May 1</header><p>Sign in.</p>
+        <footer>Approved by Dr. Lee</footer></body>
+    """
+    result = texts(blocks_from_html(html))
+    assert result == ["Visitors", "Effective May 1", "Sign in.", "Approved by Dr. Lee"]
+
+
+def test_html_table_used_for_the_layout_of_a_page_keeps_its_headings():
+    html = """
+        <body><table><tr><td>Staff site</td><td><h2>Visitors</h2><p>Sign in.</p>
+        <table><tr><td>Monday</td><td>9 to 5</td></tr></table></td></tr></table></body>
+    """
+    result = blocks_from_html(html)
+    assert texts(result) == ["Staff site", "Visitors", "Sign in.", "Monday | 9 to 5"]
+    assert result[1].heading_level == 2
+
+
+def test_html_file_saved_by_an_older_word_keeps_its_symbols(tmp_path):
+    """Read as UTF-8 it would say "Give \ufffd tablet"."""
+    html = """
+        <html><head><meta http-equiv=Content-Type content="text/html; charset=windows-1252"></head>
+        <body><p>Keep at 36\u00b0F to 46\u00b0F. Give \u00bd tablet.</p></body></html>
+    """
+    path = tmp_path / "medicine.html"
+    path.write_bytes(html.encode("windows-1252"))
+    assert texts(extract(path, "html")) == ["Keep at 36\u00b0F to 46\u00b0F. Give \u00bd tablet."]
+
+
 def test_html_drops_back_to_top_and_last_updated_boilerplate():
     html = (
         "<main><p>Real content.</p><p>Back to Top</p>"
         "<p>This page was last updated on some date.</p></main>"
     )
     assert texts(blocks_from_html(html)) == ["Real content."]
+
+
+def test_html_drops_the_buttons_of_a_page_and_keeps_its_dates():
+    html = """
+        <main><p>Real content.</p><div><button>View Larger</button> <a>Download</a></div>
+        <div>Facebook LinkedIn Twitter Syndicate</div><div>Updated: October 7, 2026</div>
+        <div>Download the consent form and sign it.</div></main>
+    """
+    assert texts(blocks_from_html(html)) == [
+        "Real content.",
+        "Updated: October 7, 2026",
+        "Download the consent form and sign it.",
+    ]
 
 
 def test_pdf_loose_headings_become_text_in_a_numbered_document():
@@ -766,3 +913,9 @@ def test_pdf_title_of_another_section_at_the_top_of_a_page_is_text():
         "Dress Code",
         "Badges are worn. For fees, see\n\nLockers and the price list.",
     )
+
+
+@pytest.mark.parametrize("step", ["6. Write it in the chart.", "f) Sign the log.", "\u2022 Sign."])
+def test_pdf_last_step_of_every_procedure_is_not_a_footer(step):
+    pages = [f"Procedure {name}\nWash your hands.\n{step}" for name in ("A", "B", "C", "D")]
+    assert "".join(texts(blocks_from_pdf_pages(pages))).count(step) == 4

@@ -12,7 +12,8 @@ from itertools import groupby
 from pathlib import Path
 from typing import Literal
 
-from bs4 import BeautifulSoup, Tag
+from bs4 import BeautifulSoup, NavigableString, Tag
+from bs4.element import PreformattedString
 from pypdf import PdfReader
 
 MAX_HEADING_CHARS = 120
@@ -65,6 +66,8 @@ SECTION_SIGN_HEADING = re.compile(
 # "§489.20(l)" alone on a line: a section with no title.
 BARE_SECTION_HEADING = re.compile(r"^§\s*\d+\.\d+(?:\([a-z0-9]+\))+$")
 SECTION_SIGN_NUMBER = re.compile(r"^§\s*(\d+\.\d+(?:\([a-z0-9]+\))*)")
+# "6. Write it in the chart.", "b) Sign the log.": one step of a list.
+LIST_STEP = re.compile(r"^\(?(?:\d{1,2}|[a-z])[.)]\s")
 # A bullet character at the start of a line begins a new paragraph.
 BULLET_START = re.compile(r"^[\u2022\u25cf\u25aa\u25e6\u25a0]")
 # "(Rev. 12832; Issued: 09-12-24; ...)": CMS revision note at the start of a line; not policy text.
@@ -97,17 +100,27 @@ CONTENTS_ENTRY = re.compile(rf"^(.+?){DOT_LEADER.pattern}(\d+)$")
 PAGE_NUMBER_LINE = re.compile(r"^page\s+\d+(?:\s+of\s+\d+)?$", re.IGNORECASE)
 DIGITS = re.compile(r"\d+")
 
-# Page furniture that sits inside <main> on CDC and HHS pages: "Back to Top" links and the
-# "last updated / last reviewed" footer. They say nothing about policy.
+# Page furniture that sits inside <main> on CDC and HHS pages: "Back to Top" links, an explanation
+# of the "last updated" date, and lines that are only buttons. They say nothing about policy.
 HTML_BOILERPLATE = re.compile(
-    r"^(back to top|this page was last updated|the information on this page was last reviewed)",
+    r"^(back to top|this page was last updated|the information on this page was last reviewed"
+    r"|(sources and page info( print share)?|facebook linkedin twitter syndicate|content source"
+    r"|about this page|(view larger )?download|\u00d7)$)",
     re.IGNORECASE,
 )
 
-HTML_REMOVED_TAGS = ["script", "style", "nav", "header", "footer", "aside", "form"]
-HTML_TEXT_TAGS = ["p", "li", "blockquote", "pre", "tr"]
+HTML_REMOVED_TAGS = ["script", "style", "noscript", "template", "svg", "select", "nav"]
+# Removed if most of their words are links: a menu. If not, they may hold a warning or a date.
+HTML_MENU_TAGS = ["header", "footer", "aside"]
+HTML_TEXT_TAGS = ["p", "li", "blockquote", "pre"]
+# Markup inside a sentence. Any other element starts a new block.
+HTML_INLINE_TAGS = {
+    *("a", "abbr", "b", "big", "br", "button", "cite", "code", "em", "font", "i", "ins", "kbd"),
+    *("label", "mark", "q", "s", "small", "span", "strike", "strong", "sub", "sup", "time", "u"),
+}
 # Some sites build tables from <div role="row"> instead of <table>; read them the same way.
 ARIA_CELL_ROLES = ["cell", "rowheader", "columnheader", "gridcell"]
+# An h5 or h6 is text: it is often the title of a box, and nothing says where the box ends.
 HTML_HEADING_TAGS = {"h1": 1, "h2": 2, "h3": 3, "h4": 4}
 
 
@@ -253,6 +266,8 @@ def _text_area(lines: list[str], furniture: set[str]) -> slice:
     def is_margin(line: str) -> bool:
         if REVISION_NOTE.match(line):
             return False  # it marks where a title ends
+        if LIST_STEP.match(line) or BULLET_START.match(line):
+            return False  # every procedure may end with the same step
         is_furniture = not line or _line_key(line) in furniture
         return is_furniture or bool(PAGE_NUMBER_LINE.match(line))
 
@@ -617,22 +632,52 @@ def _is_numbered_heading(block: Block) -> bool:
     return block.heading_level is not None and bool(NUMBERED_HEADING.match(block.text))
 
 
-def blocks_from_html(html: str) -> list[Block]:
-    """Build blocks from a web page: headings h1-h4, and paragraphs, list items, table rows."""
+def blocks_from_html(html: str | bytes) -> list[Block]:
+    """Build blocks from a web page: its headings, paragraphs, list items, table rows and all other
+    text, such as the caption of a table or a line in a plain <div>.
+    """
     soup = BeautifulSoup(html, "html.parser")
-    for tag in soup.find_all(HTML_REMOVED_TAGS):
+    for tag in soup.find_all(_is_outside_the_text):
         tag.decompose()
-    root = soup.find("main") or soup.find("article") or soup.body or soup
+    main_parts = soup.find_all("main") or soup.find_all("article")
+    root = main_parts[0] if len(main_parts) == 1 else soup.body or soup
+    strings = [
+        string
+        for string in root.find_all(string=True)
+        if string.strip() and not isinstance(string, PreformattedString)  # such as a comment
+    ]
     blocks: list[Block] = []
-    for tag in root.find_all(_is_block_tag):
-        if tag.find_parent(_is_text_tag):
-            continue  # its text is already part of the enclosing list item or row
-        text = _html_text(tag)
-        if not text or HTML_BOILERPLATE.match(text):
-            continue
-        level = HTML_HEADING_TAGS.get(tag.name)
-        blocks.append(Block(text, None, level))
+    # By identity, because two list items with the same words are equal.
+    for _, group in groupby(strings, key=lambda string: id(_element_of_block(string))):
+        run = list(group)
+        element = _element_of_block(run[0])
+        level = None if element.find_parent("aside") else HTML_HEADING_TAGS.get(element.name)
+        is_whole = level is not None or _is_text_tag(element)
+        text = _html_text(element) if is_whole else " ".join(" ".join(run).split())
+        if not HTML_BOILERPLATE.match(text):
+            blocks.append(Block(text, None, level))
     return blocks
+
+
+def _is_outside_the_text(tag: Tag) -> bool:
+    """True for scripts, icons and menus."""
+    if tag.name not in HTML_MENU_TAGS:
+        return tag.name in HTML_REMOVED_TAGS or tag.get("role") == "navigation"
+    links = "".join(link.get_text() for link in tag.find_all(["a", "button"]))
+    return len(letters_and_digits(links)) * 2 > len(letters_and_digits(tag.get_text()))
+
+
+def _element_of_block(string: NavigableString) -> Tag:
+    """The element whose text belongs together with this string.
+
+    That is the outermost list item, paragraph or table row around it, else its heading, else the
+    closest element that is more than markup inside a sentence.
+    """
+    around = list(string.parents)
+    whole = [tag for tag in around if _is_text_tag(tag)]
+    headings = [tag for tag in around if tag.name in HTML_HEADING_TAGS]
+    others = [tag for tag in around if tag.name not in HTML_INLINE_TAGS]
+    return [*whole[-1:], *headings, *others][0]
 
 
 def _is_row(tag: Tag) -> bool:
@@ -640,12 +685,13 @@ def _is_row(tag: Tag) -> bool:
 
 
 def _is_text_tag(tag: Tag) -> bool:
-    """Elements whose whole text becomes one block (paragraph, list item, table row...)."""
-    return tag.name in HTML_TEXT_TAGS or _is_row(tag)
+    """Elements whose whole text becomes one block: a paragraph, a list item, a table row.
 
-
-def _is_block_tag(tag: Tag) -> bool:
-    return tag.name in HTML_HEADING_TAGS or _is_text_tag(tag)
+    A row with a heading or a table inside is no row of data. Old sites lay out a page that way.
+    """
+    if _is_row(tag):
+        return not tag.find([*HTML_HEADING_TAGS, "table"])
+    return tag.name in HTML_TEXT_TAGS
 
 
 def _html_text(tag: Tag) -> str:
@@ -662,4 +708,4 @@ def extract(path: Path, format: Literal["pdf", "html"]) -> list[Block]:
     if format == "pdf":
         reader = PdfReader(path)
         return blocks_from_pdf_pages([page.extract_text() or "" for page in reader.pages])
-    return blocks_from_html(path.read_text(encoding="utf-8", errors="replace"))
+    return blocks_from_html(path.read_bytes())  # the page itself says how it is encoded
