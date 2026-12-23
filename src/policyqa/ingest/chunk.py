@@ -5,7 +5,6 @@ section path such as "Chapter 13 > 60.1 - Incident To" so an answer can cite whe
 """
 
 import re
-from collections.abc import Callable
 from dataclasses import dataclass
 from itertools import groupby
 
@@ -117,6 +116,10 @@ class _Heading:
         return ours is None or theirs is None or theirs.startswith(f"{ours}.")
 
 
+def _same_words(one: str, other: str) -> bool:
+    return letters_and_digits(one) == letters_and_digits(other)
+
+
 @dataclass(frozen=True)
 class _Placed:
     """A text and the headings above it, outermost first."""
@@ -125,11 +128,12 @@ class _Placed:
     block: Block
 
 
-def _place(blocks: list[Block], is_needed: Callable[[str], bool]) -> list[_Placed]:
+def _place(blocks: list[Block]) -> list[_Placed]:
     """Put each text under its headings.
 
-    A heading with nothing under it becomes text of the section around it if `is_needed` says
-    so. It may be a rule that only looks like a heading ("2.1 Keep the door locked").
+    A heading with nothing under it becomes text of the section around it, unless that section
+    has it already. It may be a rule or a step that only looks like a heading ("2.1 Tell the
+    nurse"), and then it counts in every procedure that has it.
     """
     placed: list[_Placed] = []
     open_headings: list[tuple[_Heading, int]] = []  # and how much was placed when it opened
@@ -137,8 +141,11 @@ def _place(blocks: list[Block], is_needed: Callable[[str], bool]) -> list[_Place
     def close_until(heading: _Heading | None) -> None:
         while open_headings and not (heading and open_headings[-1][0].can_hold(heading)):
             closed, placed_before = open_headings.pop()
-            if len(placed) == placed_before and is_needed(closed.title):
-                around = tuple(outer for outer, _ in open_headings)
+            around = tuple(outer for outer, _ in open_headings)
+            if len(placed) == placed_before and not any(
+                item.headings == around and _same_words(item.block.text, closed.title)
+                for item in placed
+            ):
                 placed.append(_Placed(around, Block(closed.title, closed.page, None)))
 
     for block in blocks:
@@ -152,24 +159,6 @@ def _place(blocks: list[Block], is_needed: Callable[[str], bool]) -> list[_Place
     return placed
 
 
-def _not_yet_in(placed: list[_Placed]) -> Callable[[str], bool]:
-    """A check that is true for a title whose words are in none of these texts or their headings.
-
-    It is true only once per title, because the caller then places it.
-    """
-    titles = dict.fromkeys(heading.title for item in placed for heading in item.headings)
-    held = [letters_and_digits(text) for text in [*(i.block.text for i in placed), *titles]]
-
-    def check(title: str) -> bool:
-        words = letters_and_digits(title)
-        if any(words in text for text in held):
-            return False
-        held.append(words)
-        return True
-
-    return check
-
-
 def chunk_blocks(blocks: list[Block], doc_title: str) -> list[Chunk]:
     """Split a document's blocks into chunks, each tagged with its section path.
 
@@ -178,11 +167,10 @@ def chunk_blocks(blocks: list[Block], doc_title: str) -> list[Chunk]:
     headings) is filed under `doc_title`.
 
     Every heading ends up in some chunk, in its path or in its text, so that no line of a policy
-    is out of reach of a search. The entries of a contents list already are in one.
+    is out of reach of a search.
     """
-    is_needed = _not_yet_in(_place(blocks, lambda title: False))
     chunks: list[Chunk] = []
-    for headings, group in groupby(_place(blocks, is_needed), key=lambda item: item.headings):
+    for headings, group in groupby(_place(blocks), key=lambda item: item.headings):
         titles = [heading.title for heading in headings]
         path = PATH_JOINER.join(titles) if titles else doc_title
         innermost = titles[-1] if titles else None

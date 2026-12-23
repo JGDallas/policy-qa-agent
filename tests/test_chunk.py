@@ -95,27 +95,36 @@ def test_a_heading_with_nothing_under_it_is_text_of_the_section_around_it():
     ]
 
 
-def test_a_heading_with_nothing_under_it_is_left_out_when_a_passage_holds_its_words():
-    """The entries of a contents list: each is also a section, or a sentence says the same."""
+def test_a_step_that_several_procedures_share_is_in_the_passage_of_each():
+    """Otherwise the answer about needle sticks would leave out that the nurse must be told."""
+    tell = heading("Tell the charge nurse", 2)
     blocks = [
-        heading("Peer Review", 1),
-        heading("Hand Hygiene", 2),
-        heading("WASH YOUR HANDS", 1),
-        heading("Peer review:", 1),
-        body("Meet every month."),
-        heading("Hand hygiene", 1),
-        body("Always wash your hands."),
+        *(heading("Falls", 1), heading("Do not move the patient", 2), tell),
+        *(heading("Needle sticks", 1), heading("Wash the wound", 2), tell),
+        *(heading("Fainting", 1), heading("Move the patient", 2), tell, body("Call 555-0100.")),
     ]
     assert paths_and_texts(blocks) == [
-        ("Peer review:", "Meet every month."),
-        ("Hand hygiene", "Always wash your hands."),
+        ("Falls", "Do not move the patient\n\nTell the charge nurse"),
+        ("Needle sticks", "Wash the wound\n\nTell the charge nurse"),
+        ("Fainting", "Move the patient"),
+        ("Fainting > Tell the charge nurse", "Call 555-0100."),
     ]
+
+
+def test_a_heading_with_nothing_under_it_is_kept_when_its_section_only_has_the_same_words():
+    blocks = [
+        heading("Falls", 1),
+        body("Do not move the patient."),
+        heading("Move the patient", 2),
+    ]
+    assert paths_and_texts(blocks) == [("Falls", "Do not move the patient.\n\nMove the patient")]
 
 
 def test_a_heading_that_is_printed_twice_with_nothing_under_it_is_kept_once():
+    """The second time it is in capitals, as titles often are after a contents list."""
     never = heading("NEVER RECAP NEEDLES", 1)
-    blocks = [never, heading("SHARPS", 1), body("Use the box."), never]
-    assert [text for _, text in paths_and_texts(blocks)].count("NEVER RECAP NEEDLES") == 1
+    blocks = [body("Never recap needles"), heading("SHARPS", 1), body("Use the box."), never]
+    assert paths_and_texts(blocks) == [(TITLE, "Never recap needles"), ("SHARPS", "Use the box.")]
 
 
 def test_two_sections_in_a_row_with_the_same_title_stay_apart():

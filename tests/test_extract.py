@@ -6,6 +6,7 @@ import pytest
 
 from policyqa.ingest.chunk import chunk_blocks
 from policyqa.ingest.extract import (
+    DOTTED_NUMBER,
     Block,
     blocks_from_html,
     blocks_from_pdf_pages,
@@ -359,11 +360,13 @@ def test_html_drops_the_buttons_of_a_page_and_keeps_its_dates():
     html = """
         <main><p>Real content.</p><div><button>View Larger</button> <a>Download</a></div>
         <div>Facebook LinkedIn Twitter Syndicate</div><div>Updated: October 7, 2026</div>
+        <h2>Get Email Updates</h2><p>Staff get email updates about recalls.</p>
         <div>Download the consent form and sign it.</div></main>
     """
     assert texts(blocks_from_html(html)) == [
         "Real content.",
         "Updated: October 7, 2026",
+        "Staff get email updates about recalls.",
         "Download the consent form and sign it.",
     ]
 
@@ -424,9 +427,51 @@ def test_pdf_policies_with_the_same_headings_in_one_file_keep_all_their_rules():
     ]
 
 
+def test_pdf_steps_that_two_procedures_share_are_not_a_contents_list():
+    """They come again in one piece. Between the entries of a contents list there is text later."""
+    shared = ["2.2 Tell the charge nurse", "2.3 Fill in an incident report"]
+    procedures = [
+        ("Someone is on the floor.", "2.1 Do not move the patient", "Keep the form for 7 years."),
+        ("A used needle breaks the skin.", "2.1 Wash the wound", "Keep the log for 5 years."),
+    ]
+    pages = [
+        "\n".join(["1 When", when, "2 What to do", first, *shared, "3 Records", records])
+        for when, first, records in procedures
+    ]
+    assert passages(pages) == [
+        passage
+        for when, first, records in procedures
+        for passage in (
+            ("1 When", when),
+            ("2 What to do", "\n\n".join([first, *shared])),
+            ("3 Records", records),
+        )
+    ]
+
+
+def test_pdf_two_headings_in_a_row_are_not_a_contents_list():
+    """Another policy may have a sentence between the same two."""
+    needles = "2 Procedure\n2.1 Reporting\nTell us about needles."
+    badges = "2 Procedure\nFor all staff.\n2.1 Reporting\nTell us about badges."
+    assert passages([needles, badges]) == [
+        ("2 Procedure > 2.1 Reporting", "Tell us about needles."),
+        ("2 Procedure", "For all staff."),
+        ("2 Procedure > 2.1 Reporting", "Tell us about badges."),
+    ]
+
+
 def test_pdf_the_same_sentences_in_every_policy_of_a_file_are_not_a_contents_list():
     policy = "1 Purpose\nTo keep everyone safe.\n2 Scope\nThis applies to all staff."
     assert len(passages([policy, policy])) == 4
+
+
+def test_pdf_sentences_that_another_policy_has_too_stay_in_the_first_one():
+    first = "1 Purpose\nTo keep everyone safe.\n2 Scope\nAll staff."
+    second = "1 Purpose\nFor patients.\nTo keep everyone safe.\n2 Scope\nAlso cleaners.\nAll staff."
+    assert passages([first, second])[:2] == [
+        ("1 Purpose", "To keep everyone safe."),
+        ("2 Scope", "All staff."),
+    ]
 
 
 def test_pdf_a_section_continued_on_the_next_page_keeps_its_first_part():
@@ -436,6 +481,96 @@ def test_pdf_a_section_continued_on_the_next_page_keeps_its_first_part():
         (title, "Report every needlestick."),
         (f"{title} (continued)", "Meet every month."),
     ]
+
+
+def test_pdf_titles_numbered_as_word_does_are_headings():
+    """ "3. Children" after 2.2 is a section of its own, or its rules would stand under 2.2."""
+    page = [
+        *("1. Purpose", "To keep everyone safe.", "2. Visiting hours"),
+        *("2.1 Weekdays", "From 9 am to 7 pm.", "2.2 Weekends", "From 10 am to 4 pm."),
+        *("3. Children", "They come with an adult.", "4. ANIMALS", "Service animals only."),
+    ]
+    assert passages(["\n".join(page)]) == [
+        ("1. Purpose", "To keep everyone safe."),
+        ("2. Visiting hours > 2.1 Weekdays", "From 9 am to 7 pm."),
+        ("2. Visiting hours > 2.2 Weekends", "From 10 am to 4 pm."),
+        ("3. Children", "They come with an adult."),
+        ("4. ANIMALS", "Service animals only."),
+    ]
+
+
+STEPS = ["1. Put on gloves", "2. Cover the spill", "3. Throw the towel away"]
+
+
+@pytest.mark.parametrize(
+    ("lines", "titles"),
+    [
+        # A list starts at 1 and goes on from its own last step, a title from the last section.
+        (
+            ["2.1 Small", *STEPS, "3. Records", "Keep them.", "4. Questions", "Ask us."],
+            ["2.1 Small", "3. Records", "4. Questions"],
+        ),
+        (
+            ["2.1 Small", *STEPS[:2], "2.2 Large", "Call us.", "3. Records", "Keep them."],
+            ["2.1 Small", "2.2 Large", "3. Records"],
+        ),
+        # "3. Records" could be the third step here. The titles after it are found again.
+        (
+            [
+                "2.1 Small",
+                *STEPS[:2],
+                "3. Records",
+                "3.1 Paper",
+                "Keep it.",
+                "4. Questions",
+                "Ask.",
+            ],
+            ["2.1 Small", "3.1 Paper", "4. Questions"],
+        ),
+    ],
+)
+def test_pdf_steps_of_a_list_are_not_titles_in_a_file_that_numbers_titles_the_same_way(
+    lines, titles
+):
+    blocks = blocks_from_pdf_pages(["\n".join(["1. Scope", "All rooms.", "2. Spills", *lines])])
+    assert [b.text for b in blocks if b.heading_level] == ["1. Scope", "2. Spills", *titles]
+
+
+def test_pdf_a_step_that_goes_on_in_the_next_line_is_not_a_title():
+    page = [
+        *("1. Scope", "All rooms.", "2. Spills", "2.1 Small spills", "Use a towel."),
+        *("3. Large spills are left to the people who", "clean the building."),
+    ]
+    assert passages(["\n".join(page)])[-1] == (
+        "2. Spills > 2.1 Small spills",
+        "Use a towel. 3. Large spills are left to the people who clean the building.",
+    )
+
+
+def test_pdf_the_next_policy_in_a_file_starts_with_the_same_numbered_title():
+    pages = [
+        "1. Purpose\nSafety.\n2. Hours\n2.1 Weekdays\nFrom 9 to 7.",
+        "1. Purpose\nPrivacy.\n2. Calls\nAsk for the date of birth.",
+    ]
+    assert passages(pages) == [
+        ("1. Purpose", "Safety."),
+        ("2. Hours > 2.1 Weekdays", "From 9 to 7."),
+        ("1. Purpose", "Privacy."),
+        ("2. Calls", "Ask for the date of birth."),
+    ]
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        ["2 Spills", "2.1 Small spills", "Use a towel.", "3. Large spills", "Call for help."],
+        ["1. Read this first", "1 Purpose", "Safety.", "2 Spills", "Use a towel."],
+    ],
+)
+def test_pdf_a_numbered_list_is_text_in_a_file_without_such_titles(lines):
+    """Nothing here says that "3." is more than the third step."""
+    blocks = blocks_from_pdf_pages(["\n".join(lines)])
+    assert not [b.text for b in blocks if b.heading_level and DOTTED_NUMBER.match(b.text)]
 
 
 def test_pdf_numbered_rules_without_a_full_stop_are_text_of_their_section():
@@ -553,8 +688,9 @@ def test_pdf_bare_section_number_ending_a_list_of_citations_is_text():
 
 
 def test_pdf_run_of_section_lines_at_the_front_is_a_table_of_contents():
-    """The contents may word a title differently, so only the section numbers are compared."""
-    contents = "\n".join(f"§489.24({letter}) Standard: Rule {letter}" for letter in "abcde")
+    """The contents may word a title differently, so only the section numbers are compared. One
+    entry may even be missing further on."""
+    contents = "\n".join(f"§489.24({letter}) Standard: Rule {letter}" for letter in "abcdef")
     sections = [(f"§489.24({letter}) Rule {letter}", f"Do {letter}.") for letter in "abcde"]
     body = "\n".join(f"{title}\n{text}" for title, text in sections)
     pages = [contents, f"Surveyors visit the hospital.\n\n{body}"]
@@ -562,8 +698,9 @@ def test_pdf_run_of_section_lines_at_the_front_is_a_table_of_contents():
 
 
 def test_pdf_a_list_of_regulations_that_is_no_table_of_contents_is_kept():
+    """Even if one of them has a section as well."""
     rules = [f"§164.50{n} Privacy rule {n}" for n in range(1, 7)]
-    page = "\n".join([*rules, "", "Read them all."])
+    page = "\n".join([*rules, "", "Read them all.", "", rules[0], "Protect the records."])
     held = " ".join(f"{path} {text}" for path, text in passages([page]))
     assert all(rule in held for rule in rules)
 
@@ -697,6 +834,29 @@ def test_pdf_list_of_numbered_codes_stays_in_the_text_of_its_section():
     assert set(CODES) <= set(texts(blocks))
 
 
+def test_pdf_list_of_numbered_codes_stays_text_when_one_of_them_is_also_a_section():
+    page = "\n".join(
+        ["10.8 - Specialty Codes", "Use them.", *CODES, "End.", CODES[0], "Family care."]
+    )
+    blocks = blocks_from_pdf_pages([page])
+    assert [b.text for b in blocks if b.heading_level] == ["10.8 - Specialty Codes", CODES[0]]
+
+
+def test_pdf_four_numbered_titles_in_a_row_are_not_yet_a_list():
+    page = "1 Purpose\n2 Scope\n3 Definitions\n4 Records\nKeep the sheets."
+    assert passages([page])[-1] == ("4 Records", "Keep the sheets.")
+
+
+def test_pdf_contents_list_is_dropped_when_one_entry_is_worded_differently():
+    sections = [(f"{n} Topic {letter}", f"About {letter}.") for n, letter in enumerate("ABCDEF", 1)]
+    contents = ["1 Another name", *(title for title, _ in sections[1:])]
+    body = [line for section in sections for line in section]
+    assert passages(["\n".join(contents), "\n".join(body)]) == [
+        ("Policy", "1 Another name"),
+        *sections,
+    ]
+
+
 def test_pdf_list_of_numbered_lines_does_not_hide_the_real_headings():
     """A list of appendices must not make the document count as one with numbered sections."""
     page = "POLICY NO. 1 SCOPE\nWho it covers.\n\nAppendices:\nSee below.\n" + "\n".join(CODES)
@@ -725,7 +885,7 @@ def test_pdf_blank_line_separates_two_titles_in_capitals():
 def test_pdf_long_contents_list_is_dropped():
     """The longest CMS chapter in the corpus has eleven pages of contents."""
     contents = [f"{n}0 - Topic {chr(64 + n)}" for n in range(1, 12)]
-    bodies = [f"{title}\nBody text about it." for title in contents]
+    bodies = [f"{title}\nText about {title[-7:]}." for title in contents]
     blocks = blocks_from_pdf_pages(contents + bodies)
     assert [b.page for b in blocks if b.heading_level] == list(range(12, 23))
 

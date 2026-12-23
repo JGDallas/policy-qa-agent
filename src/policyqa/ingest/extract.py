@@ -8,7 +8,7 @@ import re
 from collections import Counter, defaultdict
 from collections.abc import Iterator
 from dataclasses import dataclass
-from itertools import groupby
+from itertools import groupby, pairwise
 from pathlib import Path
 from typing import Literal
 
@@ -26,8 +26,6 @@ MAX_LETTERED_HEADING_CHARS = 60
 # "3.2. Scope" is a heading; "411.404. Under these regulations, there is a presumption..." is not.
 MAX_DOTTED_HEADING_CHARS = 60
 MAX_SECTION_SIGN_CHARS = 100
-# The rest of a wrapped contents entry is short; a longer block is real text, so we keep it.
-MAX_TOC_CONTINUATION_CHARS = 150
 MIN_TOC_LINES = 3
 # A document with this many numbered headings is "structured": its loose all-caps and label
 # lines are table headers and list lead-ins, not sections.
@@ -50,6 +48,8 @@ MIN_HEADINGS_IN_A_ROW_FOR_LIST = 5
 # code such as "71X 052X" is not a heading). A lone
 # number followed by a dot ("1. Wash hands") is a list item, so group 2 catches that dot.
 NUMBERED_HEADING = re.compile(r"^(\d{1,3}(?:\.\d{1,3})*)(\.?)(?:\s+|\s*[-\u2013\u2014]\s*)[A-Z]")
+# "3. Children": a title in a file that numbers its sections "2." and "2.1", see `_dotted_titles`.
+DOTTED_NUMBER = re.compile(r"^(\d{1,2})\.(?=\s+[A-Z])")
 # "42 CFR 482 and below for...", "86 FR 30048)": a legal citation that a PDF line break left at
 # the start of a line. It is the middle of a sentence, never a section number.
 LEGAL_CITATION = re.compile(
@@ -109,7 +109,7 @@ DIGITS = re.compile(r"\d+")
 HTML_BOILERPLATE = re.compile(
     r"^(back to top|this page was last updated|the information on this page was last reviewed"
     r"|(sources and page info( print share)?|facebook linkedin twitter syndicate|content source"
-    r"|about this page|(view larger )?download|\u00d7)$)",
+    r"|about this page|(view larger )?download|get email updates|\u00d7)$)",
     re.IGNORECASE,
 )
 
@@ -374,7 +374,7 @@ def blocks_from_pdf_pages(pages: list[str]) -> list[Block]:
     furniture = _furniture_keys(pages)
     pages_lines = [[" ".join(line.split()) for line in page.splitlines()] for page in pages]
     contents = _read_contents(pages_lines)
-    blocks: list[Block] = []
+    pages_kept: list[list[str]] = []
     margins: dict[str, Block] = {}
     for page_number, lines in enumerate(pages_lines, start=1):
         text_area = _text_area(lines, furniture)
@@ -390,7 +390,11 @@ def blocks_from_pdf_pages(pages: list[str]) -> list[Block]:
         ]
         # Many handbooks print the title of a policy again on each of its pages.
         printed_again = _lines_of_named_title(kept, 0, contents.open_title(page_number))
-        blocks.extend(_page_blocks(kept[len(printed_again) :], page_number, contents))
+        pages_kept.append(kept[len(printed_again) :])
+    dotted_titles = _dotted_titles(pages_kept)
+    blocks: list[Block] = []
+    for page_number, lines in enumerate(pages_kept, start=1):
+        blocks.extend(_page_blocks(lines, page_number, contents, dotted_titles[page_number - 1]))
     blocks = _demote_loose_headings(_numbered_lists_to_text(blocks), contents)
     blocks = _drop_table_of_contents(_drop_section_contents(blocks))
     # Each header and footer line once, at the end, unless the text says the same. It may be the
@@ -399,7 +403,46 @@ def blocks_from_pdf_pages(pages: list[str]) -> list[Block]:
     return blocks + [m for m in margins.values() if letters_and_digits(m.text) not in everything]
 
 
-def _page_blocks(lines: list[str], page_number: int, contents: _Contents) -> list[Block]:
+def _dotted_titles(pages: list[list[str]]) -> list[set[int]]:
+    """For each page, where the lines such as "3. Children" stand that are titles, not steps.
+
+    Word numbers titles "3." and "3.1", and the steps of a list "3." as well. Only a file in which
+    a line "3." is followed by a heading "3.1" has such titles. There a title goes on from the
+    number of the last section, while a list starts at 1 and goes on from its last step. A line that
+    fits both is taken for a step.
+    """
+    found: list[set[int]] = [set() for _ in pages]
+    titles: set[str] = set()
+    section = step = 0
+    after_dotted_title = has_subsections = False
+    for page, lines in enumerate(pages):
+        for position, line in enumerate(lines):
+            if dotted := DOTTED_NUMBER.match(line):
+                number = int(dotted.group(1))
+                is_next_step = step > 0 and number == step + 1
+                is_next_title = number == section + 1 or line in titles
+                if is_next_title and not is_next_step and _could_be_title(lines, position):
+                    found[page].add(position)
+                    titles.add(line)
+                    section, step, after_dotted_title = number, 0, True
+                else:
+                    step = number
+            elif heading_level(line) and (numbered := NUMBERED_HEADING.match(line)):
+                has_subsections |= after_dotted_title and numbered.group(1) == f"{section}.1"
+                section = int(numbered.group(1).split(".")[0])
+                step, after_dotted_title = 0, False
+    return found if has_subsections else [set() for _ in pages]
+
+
+def _could_be_title(lines: list[str], position: int) -> bool:
+    """True if a line "3. Children" would be a heading as "3 Children" and does not go on below."""
+    goes_on = position + 1 < len(lines) and lines[position + 1][:1].islower()
+    return not goes_on and heading_level(DOTTED_NUMBER.sub(r"\1", lines[position])) is not None
+
+
+def _page_blocks(
+    lines: list[str], page_number: int, contents: _Contents, dotted_titles: set[int]
+) -> list[Block]:
     """The blocks of one page.
 
     Lines are joined into paragraphs; a blank line, a heading, a bullet or the page end closes one.
@@ -413,7 +456,7 @@ def _page_blocks(lines: list[str], page_number: int, contents: _Contents) -> lis
             paragraph.clear()
 
     titles = contents.titles_on.get(page_number, [])
-    for line, level in _with_heading_levels(lines, titles, contents.level):
+    for line, level in _with_heading_levels(lines, titles, contents.level, dotted_titles):
         if not line:
             close_paragraph()
         elif level is not None and not _ends_a_list(line, paragraph):
@@ -428,13 +471,14 @@ def _page_blocks(lines: list[str], page_number: int, contents: _Contents) -> lis
 
 
 def _with_heading_levels(
-    lines: list[str], titles: list[str], title_level: int
+    lines: list[str], titles: list[str], title_level: int, dotted_titles: set[int]
 ) -> list[tuple[str, int | None]]:
     """Each line with its heading level, revision notes removed and wrapped titles made whole.
 
-    `titles` are the keys of the titles that the table of contents names on this page. The level
-    comes from a title's first line, because a whole title may be longer than one line is allowed
-    to be and still count as a heading.
+    `titles` are the keys of the titles that the table of contents names on this page,
+    `dotted_titles` the positions of titles such as "3. Children". The level comes from a title's
+    first line, because a whole title may be longer than one line is allowed to be and still count
+    as a heading.
     """
     result: list[tuple[str, int | None]] = []
     position = 0
@@ -443,7 +487,7 @@ def _with_heading_levels(
         level: int | None = title_level
         if not title:
             title = [REVISION_NOTE.sub("", lines[position])]
-            level = heading_level(title[0])
+            level = 1 if position in dotted_titles else heading_level(title[0])
             if level is not None:
                 title += _rest_of_title(title[0], lines[position + 1 :])
         position += len(title)
@@ -598,24 +642,29 @@ def _drop_table_of_contents(blocks: list[Block]) -> list[Block]:
         if _is_numbered_heading(block):
             headings[_contents_key(block.text)] -= 1
             comes_again = headings[_contents_key(block.text)] > 0
-        else:
+        else:  # the rest of a title that wrapped; a sentence is no part of a contents list
             comes_again = (
-                bool(run) and _may_be_contents(block) and everything.find(words, position) >= 0
+                bool(run) and not block.text.endswith(".") and everything.find(words, position) >= 0
             )
         if comes_again:
             run.append(block)
             continue
-        if len(run) < MIN_TOC_LINES:
+        if not _is_contents_list(run, later=everything[position:]):
             kept.extend(run)
         run = []
         kept.append(block)
     return kept  # nothing comes after the last block, so it has closed the last run
 
 
-def _may_be_contents(block: Block) -> bool:
-    """True for a short text that is no sentence: the rest of a title, or a whole entry."""
-    is_sentence = block.text.endswith(".") and not NUMBERED_HEADING.match(block.text)
-    return len(block.text) <= MAX_TOC_CONTINUATION_CHARS and not is_sentence
+def _is_contents_list(run: list[Block], later: str) -> bool:
+    """True if these lines, which all come again, have other text in between when they do.
+
+    The steps that two procedures share come again side by side. Dropping them would take them
+    out of the first procedure.
+    """
+    lines = [letters_and_digits(block.text) for block in run]
+    side_by_side = sum(line + following in later for line, following in pairwise(lines))
+    return len(run) >= MIN_TOC_LINES and side_by_side * 2 < len(run)
 
 
 def _contents_key(title: str) -> str:
