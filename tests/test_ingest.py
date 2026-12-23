@@ -34,6 +34,26 @@ def test_a_withdrawn_entry_with_a_local_copy_is_loaded_and_is_not_a_failure(conn
     conn.commit()
 
 
+@pytest.mark.parametrize(
+    ("titles", "warned"),
+    [(["Purpose", "Records"], [["Purpose", "Records"]]), (["Purpose", "Fees"], [])],
+)
+def test_a_file_that_seems_to_hold_several_policies_is_named_in_the_log(
+    conn, tmp_path, caplog, titles, warned
+):
+    """Nothing tells whose "Records" those are. One title that comes again is not unusual."""
+    entry = ManifestEntry("kept", "Kept", "P", "https://example.org/k", "html")
+    sections = [f"<h2>{t}</h2><p>About {t}.</p>" for t in ["Purpose", "Records", *titles]]
+    (tmp_path / "kept.html").write_text(f"<html><body>{''.join(sections)}</body></html>")
+    with caplog.at_level(logging.WARNING):
+        for _ in range(2):  # until somebody splits the file, not only on the day it was new
+            ingest_entries(conn, [entry], tmp_path, FakeEmbedder(), set())
+    records = [r for r in caplog.records if r.getMessage() == "several_policies_in_one_file"]
+    assert [(r.doc_id, r.sections) for r in records] == [("kept", w) for w in warned] * 2
+    conn.execute("delete from documents where id = 'kept'")  # run_one committed it
+    conn.commit()
+
+
 class ExplodingEmbedder:
     def embed_passages(self, texts):
         raise AssertionError("an unchanged document must not be embedded again")

@@ -24,7 +24,7 @@ import psycopg
 
 from policyqa.config import get_settings
 from policyqa.db import connect
-from policyqa.ingest.chunk import Chunk, chunk_blocks
+from policyqa.ingest.chunk import Chunk, chunk_blocks, repeated_titles
 from policyqa.ingest.embed import Embedder, get_embedder, passage_text
 from policyqa.ingest.extract import extract
 from policyqa.ingest.fetch import ManifestEntry, fetch_all, load_manifest, make_client
@@ -56,6 +56,11 @@ def ingest_document(
     """
     path = entry.path(data_dir)
     chunks = chunk_blocks(extract(path, entry.format), entry.title)
+    if len(sections := repeated_titles(chunks)) > 1:
+        # An answer cites the file and the section, and here that does not say which policy.
+        log.warning(
+            "several_policies_in_one_file", extra={"doc_id": entry.id, "sections": sections}
+        )
     sha256 = content_sha256(entry.title, chunks)
     if document_is_current(conn, entry.id, sha256):
         if sync_metadata(conn, entry):

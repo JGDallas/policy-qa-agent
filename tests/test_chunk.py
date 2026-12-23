@@ -1,4 +1,4 @@
-from policyqa.ingest.chunk import MAX_CHARS, MIN_CHARS, chunk_blocks
+from policyqa.ingest.chunk import MAX_CHARS, MIN_CHARS, chunk_blocks, repeated_titles
 from policyqa.ingest.extract import Block
 
 TITLE = "Example Policy"
@@ -177,6 +177,29 @@ def test_a_numbered_section_stays_under_a_heading_that_has_no_section_number():
         "Part A > 4.1 Reporting",
         "5 Moments for Hand Hygiene > 1 Before Touching a Patient",
     ]
+
+
+def test_titles_that_come_again_in_another_place_are_found():
+    """A long section makes several passages and is still one place."""
+    long = body("a" * 1500)
+    blocks = [heading("Records", 1), long, long, heading("Medical Records", 1), long]
+    assert repeated_titles(chunk_blocks(blocks, TITLE)) == []
+    assert repeated_titles(chunk_blocks([*blocks, *blocks[:2]], TITLE)) == ["Records"]
+
+
+def test_text_without_a_section_does_not_count_as_a_repeated_section():
+    """It is filed under the title of the document, wherever it stands."""
+    untitled = [heading("", 0), body("Ask the desk.")]
+    blocks = [body("Welcome."), heading("Fees", 1), body("None."), *untitled]
+    assert paths_and_texts(blocks)[::2] == [(TITLE, "Welcome."), (TITLE, "Ask the desk.")]
+    assert repeated_titles(chunk_blocks(blocks, TITLE)) == []
+
+
+def test_a_section_without_the_name_of_its_policy_is_found_next_to_one_that_has_it():
+    records = [heading("1 Records", 1), body("Two years.")]
+    named = [heading("SPILLS", 0), *records, heading("LOST KEYS", 0), *records]
+    assert repeated_titles(chunk_blocks(named, TITLE)) == []
+    assert repeated_titles(chunk_blocks([*named, heading("", 0), *records], TITLE)) == ["1 Records"]
 
 
 def test_ordinals_run_from_zero_and_page_is_first_blocks_page():

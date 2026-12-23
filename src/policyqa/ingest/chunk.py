@@ -5,6 +5,7 @@ section path such as "Chapter 13 > 60.1 - Incident To" so an answer can cite whe
 """
 
 import re
+from collections import Counter
 from dataclasses import dataclass
 from itertools import groupby
 
@@ -178,3 +179,16 @@ def chunk_blocks(blocks: list[Block], doc_title: str) -> list[Chunk]:
         for piece in _section_chunks([item.block for item in group]):
             chunks.append(Chunk(len(chunks), path, innermost, piece.page, piece.text))
     return chunks
+
+
+def repeated_titles(chunks: list[Chunk]) -> list[str]:
+    """The sections of which nobody can tell which policy they belong to, in a file with several:
+    "Records" stands in more than one place, and the name of the policy is missing above it.
+    """
+    titled = (chunk.section_path for chunk in chunks if chunk.section_title)
+    places = Counter(path for path, _ in groupby(titled))
+    return [
+        path
+        for path, times in places.items()
+        if times > 1 or any(other.endswith(PATH_JOINER + path) for other in places)
+    ]
