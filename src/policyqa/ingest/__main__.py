@@ -35,13 +35,14 @@ from policyqa.logs import configure_logging, get_logger
 log = get_logger(__name__)
 
 
-def content_sha256(chunks: list[Chunk]) -> str:
+def content_sha256(title: str, chunks: list[Chunk]) -> str:
     """Hash what would be loaded, not the file. Some HTML pages change bytes on every fetch
     (timestamps, tokens) while saying the same thing; hashing the file would re-embed them
     on every run. Sections and pages count too, or a better way to find headings would never
-    reach a document whose words stay the same.
+    reach a document whose words stay the same, and so does the title, which is embedded with
+    every passage.
     """
-    content = json.dumps([(chunk.section_path, chunk.page, chunk.text) for chunk in chunks])
+    content = json.dumps([title, *((c.section_path, c.page, c.text) for c in chunks)])
     return hashlib.sha256(content.encode("utf-8")).hexdigest()
 
 
@@ -55,7 +56,7 @@ def ingest_document(
     """
     path = entry.path(data_dir)
     chunks = chunk_blocks(extract(path, entry.format), entry.title)
-    sha256 = content_sha256(chunks)
+    sha256 = content_sha256(entry.title, chunks)
     if document_is_current(conn, entry.id, sha256):
         if sync_metadata(conn, entry):
             log.info("metadata_updated", extra={"doc_id": entry.id})

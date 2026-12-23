@@ -1,11 +1,13 @@
 import json
 import logging
+from dataclasses import replace
 
 import pytest
 from conftest import FakeEmbedder
 
 from policyqa.ingest import __main__ as ingest_main
-from policyqa.ingest.__main__ import ingest_entries
+from policyqa.ingest.__main__ import content_sha256, ingest_entries
+from policyqa.ingest.chunk import Chunk
 from policyqa.ingest.fetch import ManifestEntry
 
 
@@ -59,6 +61,18 @@ def test_a_changed_audience_updates_the_row_without_re_embedding(conn, tmp_path,
     )
     conn.execute("delete from documents where id = 'kept'")  # run_one committed it
     conn.commit()
+
+
+def test_everything_that_is_stored_or_embedded_counts_as_content():
+    chunk = Chunk(0, "1 Purpose", "1 Purpose", 3, "Keep it safe.")
+    others = [
+        replace(chunk, section_path="2 Purpose"),
+        replace(chunk, page=4),
+        replace(chunk, text="Keep it."),
+    ]
+    hashes = [content_sha256("Keys", [c]) for c in (chunk, *others)]
+    hashes.append(content_sha256("Badges", [chunk]))  # each passage is embedded with the title
+    assert len(set(hashes)) == 5
 
 
 def test_a_document_with_the_same_words_but_other_sections_is_loaded_again(conn, tmp_path):
