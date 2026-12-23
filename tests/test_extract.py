@@ -49,16 +49,106 @@ def texts(blocks: list[Block]) -> list[str]:
 
 
 def test_pdf_drops_table_of_contents_dot_leaders():
-    pages = ["Scope .... 3\nPurpose ........ 4\n\nReal body text here."]
-    assert texts(blocks_from_pdf_pages(pages)) == ["Real body text here."]
+    pages = ["Scope .... 1\nPurpose ........ 2\n\nSCOPE\nAll staff.", "PURPOSE\nTo be safe."]
+    assert texts(blocks_from_pdf_pages(pages)) == ["SCOPE", "All staff.", "PURPOSE", "To be safe."]
 
 
-def test_pdf_drops_a_footer_repeated_on_half_the_pages():
-    words = ["alpha", "bravo", "charlie", "delta"]
-    pages = [f"Body about {word}.\nAcme Health Confidential" for word in words]
+def test_pdf_drops_a_contents_entry_that_is_worded_differently_in_the_text():
+    pages = [
+        "Scope & Aim .... 1\nPurpose ........ 2\nFees ........ 2\n\nSCOPE AND AIM\nAll staff.",
+        "PURPOSE\nTo be safe.\n\nFEES\nNone.",
+    ]
+    assert not [text for text in texts(blocks_from_pdf_pages(pages)) if "&" in text]
+
+
+@pytest.mark.parametrize(
+    "dotted",
+    [
+        "New visit ................ $150\nMissed visit ............. $35",
+        # Each name is a heading further on, but the numbers are not pages.
+        "Front Desk ............... 101\nBilling .................. 204",
+        # These numbers could be pages, but the names are no headings.
+        "Boxes of gloves .......... 2\nThermometers ............. 1",
+        "Filling in a school, camp or sports physical form for a child .... 2",
+        "(2) Laboratory. These rules apply to clinics . . . . The clinic gives basic tests.",
+    ],
+)
+def test_pdf_keeps_dotted_lines_that_are_not_a_table_of_contents(dotted):
+    pages = [f"{dotted}\n\nFRONT DESK\nOpens at 8.", "BILLING\nOpens at 9."]
+    everything = " ".join(texts(blocks_from_pdf_pages(pages)))
+    for line in dotted.splitlines():
+        assert " ".join(line.replace(".", " ").split()) in " ".join(
+            everything.replace(".", " ").split()
+        )
+
+
+def test_pdf_shortens_the_dots_of_a_price_list():
+    blocks = blocks_from_pdf_pages([f"Missed visit {'.' * 60} $35"])
+    assert texts(blocks) == ["Missed visit ... $35"]
+
+
+WORDS = ["alpha", "bravo", "charlie", "delta"]
+
+
+def test_pdf_keeps_a_repeated_footer_only_once():
+    """Somebody may ask for the number at the bottom of every page, but once is enough."""
+    pages = [f"Body about {word}.\nQuestions? Call extension 204" for word in WORDS]
+    assert blocks_from_pdf_pages(pages) == [
+        Block("Body about alpha.", 1, None),
+        Block("Body about bravo.", 2, None),
+        Block("Body about charlie.", 3, None),
+        Block("Body about delta.", 4, None),
+        Block("Questions? Call extension 204", 4, None),
+    ]
+
+
+def test_pdf_header_does_not_come_between_two_pages_of_one_sentence():
+    pages = [f"Dress code\nBadges are worn in {word}," for word in WORDS]
+    assert texts(blocks_from_pdf_pages(pages))[-1] == "Dress code"
+
+
+def test_pdf_drops_a_header_that_says_nothing_new():
+    pages = [f"DRESS CODE\nBody about {word}." for word in WORDS]
+    pages[0] = "Acme Health\nThis dress code is for all staff.\nBody about alpha."
+    assert not [text for text in texts(blocks_from_pdf_pages(pages)) if "DRESS" in text]
+
+
+def test_pdf_revision_note_at_the_end_of_every_page_still_marks_the_end_of_a_title():
+    pages = [
+        f"Body about {word}.\n20.{n} - Services Given\nIn {word}\n(Rev. 1, Issued: 01-01-24)"
+        for n, word in enumerate(WORDS, start=1)
+    ]
+    assert [b.text for b in blocks_from_pdf_pages(pages) if b.heading_level] == [
+        f"20.{n} - Services Given In {word}" for n, word in enumerate(WORDS, start=1)
+    ]
+
+
+def test_pdf_header_that_is_kept_is_not_a_section():
+    pages = [f"ACME HEALTH CLINIC\nBody about {word}." for word in WORDS]
+    assert [b for b in blocks_from_pdf_pages(pages) if b.heading_level is not None] == []
+
+
+def test_pdf_drops_all_lines_of_a_header_and_a_footer():
+    pages = [
+        f"Acme Health\n\nPolicy {n}-3\nBody about {word}.\n\nInternal use\nPage {n} of 4\n"
+        for n, word in enumerate(WORDS, start=1)
+    ]
     result = texts(blocks_from_pdf_pages(pages))
-    assert all("Confidential" not in text for text in result)
-    assert any("Body about alpha" in text for text in result)
+    assert [text for text in result if "about" in text] == [f"Body about {w}." for w in WORDS]
+    assert [text for text in result if "about" not in text] == [
+        "Acme Health",
+        "Policy 4-3",
+        "Internal use",
+    ]
+
+
+def test_pdf_keeps_a_step_that_repeats_inside_the_pages():
+    """A header or footer touches the edge of the page. This step was in the list for inpatients
+    and again in the one for outpatients, on two of four pages, and was in no passage."""
+    step = "a. Confirm the order for the specimen."
+    pages = [f"Patient Identification {n}\nIn {word}:\n{step}" for n, word in enumerate(WORDS)]
+    pages = [f"{page}\nb. Label it, {word}." for page, word in zip(pages, WORDS, strict=True)]
+    assert sum(step in text for text in texts(blocks_from_pdf_pages(pages))) == 4
 
 
 def test_pdf_drops_page_number_lines():
@@ -241,7 +331,8 @@ def test_pdf_running_header_with_irregular_spacing_is_dropped():
         f"Policy 12-3    Title Here      Page {n}\nUnique body {word}."
         for n, word in enumerate(["a", "b", "c", "d"], start=1)
     ]
-    assert all("Title Here" not in text for text in texts(blocks_from_pdf_pages(pages)))
+    result = texts(blocks_from_pdf_pages(pages))
+    assert [text for text in result if "Title Here" in text] == ["Policy 12-3 Title Here Page 4"]
 
 
 @pytest.mark.parametrize(
@@ -338,7 +429,7 @@ def test_pdf_drops_a_header_that_differs_on_left_and_right_pages():
         header = f"{n} Weekly Report / Vol. 71" if n % 2 == 0 else f"Weekly Report / Vol. 71 {n}"
         pages.append(f"{header}\nBody of page {'abcdefghij'[n]}.")
     blocks = blocks_from_pdf_pages(pages)
-    assert not [b for b in blocks if "Weekly Report" in b.text]
+    assert [b.page for b in blocks if "Weekly Report" in b.text] == [8, 9]  # one for each side
     assert [b for b in blocks if b.heading_level] == []
 
 

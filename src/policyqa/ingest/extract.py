@@ -88,8 +88,10 @@ LABEL_SMALL_WORDS = {"of", "and", "the", "for", "to", "in", "on", "or", "a", "an
 ROMAN_HEADING = re.compile(r"^[IVX]+\.\s+\S")
 # "Purpose:" or "Scope of Policy:": a short label whose only colon is the last character.
 LABEL_HEADING = re.compile(r"^[A-Z][^:]*:$")
-# A table-of-contents line: four or more dots (or spaced dots) in a row.
-DOT_LEADER = re.compile(r"(?:\.\s?){4,}")
+# Four or more dots (or spaced dots) in a row, as in a table of contents or a price list.
+DOT_LEADER = re.compile(r"\s*(?:\.\s?){4,}\s*")
+# "3.2 Scope ........ 14": such a line of a table of contents, in groups its title and its page.
+CONTENTS_ENTRY = re.compile(rf"^(.+?){DOT_LEADER.pattern}(\d+)$")
 # "Page 3" or "Page 3 of 12", alone on a line.
 PAGE_NUMBER_LINE = re.compile(r"^page\s+\d+(?:\s+of\s+\d+)?$", re.IGNORECASE)
 DIGITS = re.compile(r"\d+")
@@ -240,30 +242,66 @@ def _line_key(line: str) -> str:
     return DIGITS.sub("#", " ".join(line.split()))
 
 
-def _is_dropped_line(line: str, furniture: set[str]) -> bool:
-    return bool(
-        DOT_LEADER.search(line)
-        or PAGE_NUMBER_LINE.match(line)
-        or CONTENTS_TITLE.match(line)
-        or _line_key(line) in furniture
-    )
+def _text_area(lines: list[str], furniture: set[str]) -> slice:
+    """The lines of a page between its header and its footer.
+
+    Those are the repeated lines that touch the edge of the page. Further in, a line that repeats is
+    text: a step that comes in two lists, or the same words in every row of a table.
+    """
+
+    def is_margin(line: str) -> bool:
+        if REVISION_NOTE.match(line):
+            return False  # it marks where a title ends
+        is_furniture = not line or _line_key(line) in furniture
+        return is_furniture or bool(PAGE_NUMBER_LINE.match(line))
+
+    start, end = 0, len(lines)
+    while start < end and is_margin(lines[start]):
+        start += 1
+    while end > start and is_margin(lines[end - 1]):
+        end -= 1
+    return slice(start, end)
+
+
+def _has_dotted_contents(lines: list[str], titles: set[str], page_count: int) -> bool:
+    """True if most of the dotted lines on a page belong to a table of contents.
+
+    The title of a contents entry comes again as a line of its own, and its number is a page of the
+    document. "Missed visit ........ $35" and a quotation with an ellipsis are policy text.
+    """
+    dotted = [line for line in lines if DOT_LEADER.search(line)]
+    entries = [match for line in dotted if (match := CONTENTS_ENTRY.match(line))]
+    real = [m for m in entries if _contents_key(m[1]) in titles and int(m[2]) <= page_count]
+    return len(real) * 2 > len(dotted)
 
 
 def blocks_from_pdf_pages(pages: list[str]) -> list[Block]:
     """Build blocks from the text of each PDF page (page 1 is pages[0])."""
     furniture = _furniture_keys(pages)
+    pages_lines = [[" ".join(line.split()) for line in page.splitlines()] for page in pages]
+    titles = {_contents_key(x) for lines in pages_lines for x in lines if not DOT_LEADER.search(x)}
     blocks: list[Block] = []
-    for page_number, page_text in enumerate(pages, start=1):
-        lines = [" ".join(raw_line.split()) for raw_line in page_text.splitlines()]
-        # Revision notes stay for now, even when they repeat: they mark where a title ends.
+    margins: dict[str, Block] = {}
+    for page_number, lines in enumerate(pages_lines, start=1):
+        text_area = _text_area(lines, furniture)
+        for line in lines[: text_area.start] + lines[text_area.stop :]:
+            if not PAGE_NUMBER_LINE.match(line):
+                margins[_line_key(line)] = Block(line, page_number, None)
+        is_contents = _has_dotted_contents(lines, titles, len(pages))
         kept = [
-            line
-            for line in lines
-            if REVISION_NOTE.match(line) or not _is_dropped_line(line, furniture)
+            DOT_LEADER.sub(" ... ", line).strip()
+            for line in lines[text_area]
+            if not PAGE_NUMBER_LINE.match(line)
+            and not CONTENTS_TITLE.match(line)
+            and not (is_contents and DOT_LEADER.search(line))
         ]
         blocks.extend(_page_blocks(kept, page_number))
     blocks = _demote_loose_headings(_numbered_lists_to_text(blocks))
-    return _drop_table_of_contents(_drop_section_contents(blocks))
+    blocks = _drop_table_of_contents(_drop_section_contents(blocks))
+    # Each header and footer line once, at the end, unless the text says the same. It may be the
+    # only place with a phone number or the date of the policy.
+    everything = "".join(letters_and_digits(b.text) for b in blocks)
+    return blocks + [m for m in margins.values() if letters_and_digits(m.text) not in everything]
 
 
 def _page_blocks(lines: list[str], page_number: int) -> list[Block]:
