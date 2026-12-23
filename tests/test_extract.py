@@ -1,8 +1,10 @@
 import logging
+from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from pypdf import PdfReader, PdfWriter
 
 from policyqa.ingest.chunk import chunk_blocks
 from policyqa.ingest.extract import (
@@ -1143,9 +1145,41 @@ def test_pdf_page_that_is_a_scan_is_reported(monkeypatch, caplog):
     text = SimpleNamespace(extract_text=lambda: "Wash your hands.", images=["logo"])
     blank = SimpleNamespace(extract_text=lambda: " ", images=[])
     scan = SimpleNamespace(extract_text=lambda: "", images=["scan"])
-    reader = SimpleNamespace(pages=[text, blank, scan, scan])
+    reader = SimpleNamespace(pages=[text, blank, scan, scan], is_encrypted=False)
     monkeypatch.setattr("policyqa.ingest.extract.PdfReader", lambda path: reader)
     with caplog.at_level(logging.WARNING):
         assert texts(extract(Path("hygiene.pdf"), "pdf")) == ["Wash your hands."]
     [record] = caplog.records
     assert (record.message, record.file, record.pages) == ("scanned_pages", "hygiene.pdf", [3, 4])
+
+
+ONE_LINE_PDF = b"""%PDF-1.4
+1 0 obj <</Type /Catalog /Pages 2 0 R>> endobj
+2 0 obj <</Type /Pages /Kids [3 0 R] /Count 1>> endobj
+3 0 obj <</Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Contents 4 0 R
+/Resources <</Font <</F1 5 0 R>>>>>> endobj
+4 0 obj <</Length 48>> stream
+BT /F1 12 Tf 20 100 Td (Wash your hands.) Tj ET
+endstream endobj
+5 0 obj <</Type /Font /Subtype /Type1 /BaseFont /Helvetica>> endobj
+trailer <</Root 1 0 R /Size 6>>
+startxref
+0
+%%EOF"""
+
+
+def protected_pdf(path: Path, password: str) -> Path:
+    """As office programs protect a file. An empty password only forbids copying or printing."""
+    writer = PdfWriter(clone_from=PdfReader(BytesIO(ONE_LINE_PDF)))
+    writer.encrypt(password, owner_password="for changing the settings", algorithm="AES-256")
+    writer.write(path)
+    return path
+
+
+def test_pdf_that_only_forbids_copying_is_read(tmp_path):
+    assert texts(extract(protected_pdf(tmp_path / "leave.pdf", ""), "pdf")) == ["Wash your hands."]
+
+
+def test_pdf_that_needs_a_password_is_reported_with_what_to_do(tmp_path):
+    with pytest.raises(ValueError, match="needs a password"):
+        extract(protected_pdf(tmp_path / "leave.pdf", "a password"), "pdf")

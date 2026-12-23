@@ -793,7 +793,11 @@ def _html_text(tag: Tag) -> str:
 def extract(path: Path, format: Literal["pdf", "html"]) -> list[Block]:
     """Read a fetched file and return its blocks. An unreadable PDF raises; the caller logs it."""
     if format == "pdf":
-        pages = PdfReader(path).pages
+        reader = PdfReader(path)
+        # A file that only forbids copying or printing opens with an empty password.
+        if reader.is_encrypted and not reader.decrypt(""):
+            raise ValueError("It needs a password to open. Save a copy without one.")
+        pages = reader.pages
         texts = [page.extract_text() or "" for page in pages]
         scans = [
             number
