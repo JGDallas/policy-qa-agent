@@ -1,3 +1,7 @@
+import logging
+from pathlib import Path
+from types import SimpleNamespace
+
 import pytest
 
 from policyqa.ingest.chunk import chunk_blocks
@@ -919,3 +923,16 @@ def test_pdf_title_of_another_section_at_the_top_of_a_page_is_text():
 def test_pdf_last_step_of_every_procedure_is_not_a_footer(step):
     pages = [f"Procedure {name}\nWash your hands.\n{step}" for name in ("A", "B", "C", "D")]
     assert "".join(texts(blocks_from_pdf_pages(pages))).count(step) == 4
+
+
+def test_pdf_page_that_is_a_scan_is_reported(monkeypatch, caplog):
+    """Nobody would notice otherwise: the other pages of the file are answered from."""
+    text = SimpleNamespace(extract_text=lambda: "Wash your hands.", images=["logo"])
+    blank = SimpleNamespace(extract_text=lambda: " ", images=[])
+    scan = SimpleNamespace(extract_text=lambda: "", images=["scan"])
+    reader = SimpleNamespace(pages=[text, blank, scan, scan])
+    monkeypatch.setattr("policyqa.ingest.extract.PdfReader", lambda path: reader)
+    with caplog.at_level(logging.WARNING):
+        assert texts(extract(Path("hygiene.pdf"), "pdf")) == ["Wash your hands."]
+    [record] = caplog.records
+    assert (record.message, record.file, record.pages) == ("scanned_pages", "hygiene.pdf", [3, 4])

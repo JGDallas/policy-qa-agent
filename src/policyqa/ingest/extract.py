@@ -16,6 +16,10 @@ from bs4 import BeautifulSoup, NavigableString, Tag
 from bs4.element import PreformattedString
 from pypdf import PdfReader
 
+from policyqa.logs import get_logger
+
+log = get_logger(__name__)
+
 MAX_HEADING_CHARS = 120
 MAX_LABEL_CHARS = 40
 MAX_LETTERED_HEADING_CHARS = 60
@@ -706,6 +710,14 @@ def _html_text(tag: Tag) -> str:
 def extract(path: Path, format: Literal["pdf", "html"]) -> list[Block]:
     """Read a fetched file and return its blocks. An unreadable PDF raises; the caller logs it."""
     if format == "pdf":
-        reader = PdfReader(path)
-        return blocks_from_pdf_pages([page.extract_text() or "" for page in reader.pages])
+        pages = PdfReader(path).pages
+        texts = [page.extract_text() or "" for page in pages]
+        scans = [
+            number
+            for number, (page, text) in enumerate(zip(pages, texts, strict=True), start=1)
+            if not text.strip() and page.images
+        ]
+        if scans:  # only a warning, because it may be a cover
+            log.warning("scanned_pages", extra={"file": path.name, "pages": scans})
+        return blocks_from_pdf_pages(texts)
     return blocks_from_html(path.read_bytes())  # the page itself says how it is encoded
