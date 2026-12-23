@@ -38,12 +38,17 @@ def configure_logging(level: str = "INFO", stream: TextIO | None = None) -> None
     """Send every log line to `stream` (default stdout).
 
     Commands that print a result pass sys.stderr, so `... --json | jq` gets only the result.
+
+    A level below INFO is for this project's code only: at DEBUG the Anthropic SDK logs whole
+    requests, which hold the question and the passages.
     """
     handler = logging.StreamHandler(stream or sys.stdout)
     handler.setFormatter(JsonFormatter())
     root = logging.getLogger()
     root.handlers = [handler]
-    root.setLevel(level)
+    ours = logging.getLogger("policyqa")
+    ours.setLevel(level)
+    root.setLevel(max(ours.level, logging.INFO))
 
 
 def get_logger(name: str) -> logging.Logger:
