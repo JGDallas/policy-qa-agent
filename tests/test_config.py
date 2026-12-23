@@ -9,6 +9,7 @@ def test_defaults():
     assert settings.manifest_path == Path("corpus/manifest.yaml")
     assert settings.retrieval_mode == "vector+rewrite"
     assert settings.context_passages == 12
+    assert settings.own_documents_dir == ""  # off
 
 
 def test_environment_overrides_defaults(monkeypatch):

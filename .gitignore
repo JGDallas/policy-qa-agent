@@ -15,6 +15,9 @@ wheels/
 # Fetched documents: never committed (some are owned by their publishers)
 data/
 
+# An organisation's own policy files (OWN_DOCUMENTS_DIR): never committed
+my-policies/
+
 # Downloaded embedding model
 .cache/
 

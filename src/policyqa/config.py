@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     database_url: str = "postgresql://policyqa:policyqa@localhost:5433/policyqa"
     manifest_path: Path = Path("corpus/manifest.yaml")
     data_dir: Path = Path("data")
+    # A folder with an organisation's own policy files; see policyqa.ingest.own. Empty: none.
+    own_documents_dir: str = ""
     embedding_model: str = "BAAI/bge-small-en-v1.5"
     # Must match the vector(...) width in migrations/001_init.sql.
     embedding_dim: int = 384
