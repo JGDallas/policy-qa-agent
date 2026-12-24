@@ -349,17 +349,17 @@ wrong or says little:
 - The HR manual's appendices share one title.
 - About 260 passages have only a label for a section, such as "B. Definitions:". The document's title is
   always shown with it.
-- For titles that are not found, see "Third review" and "Fourth review".
+- For titles that are not found, see "Third review" to "Fifth review".
 
 Some words also keep a stray space ("co- workers").
 
 ## Code review
 
 Another model session read the changes since `main` and tried to break them, with the answering model
-faked and no API calls. After the first fixes it did so again with files a small clinic might have. A third
-and a fourth review have sections of their own. The table holds the findings of the first two and those made
-while fixing them. These are fixed, each with a test that failed
-first; what is not fixed is above and after the table.
+faked and no API calls. After the first fixes it did so again with files a small clinic might have. The third,
+fourth and fifth review have sections of their own. The table holds the findings of the first two and those made
+while fixing them. These are fixed, each with a test that failed first; what is not fixed is above and after the
+table.
 
 | Found | Now |
 | --- | --- |
@@ -399,7 +399,7 @@ The dotted contents pages turned out to be useful as well. They name sections th
 their titles are now headings, also in normal capitals. The opioid guideline has 20 sections instead of
 one, and three Medicare billing booklets have 11 to 19 instead of one or two.
 
-The library went from 4,070 to 4,126 passages, all four reviews included: about 3,380 unchanged, 380 with the
+The library went from 4,070 to 4,126 passages, all five reviews included: about 3,380 unchanged, 380 with the
 same text under another section or page, 360 new or cut differently. Seven answer keys (f12, g02, g03, g04,
 g10, n02, n07) named an old section and now name the new one. n07 also accepts a second passage that says the
 same. Saved searches, old library against new, same code:
@@ -415,7 +415,7 @@ answer for all 58 answerable ones, up from 57 in the graded run, in 32,018 chara
 30,983. For 14 questions more than 5% of the old text was gone after the first two reviews. Ten of them were
 asked again with the same rewrites on 2026-12-23 (commit `7ccbcbf`, batch service, $0.40): c03, f05, f06, f07,
 f12, f22, g02, n02, n07 and s05. All kept their grade, nine correct and one rightly refused. f07 is now fully
-supported, f12 still is not. The third and fourth reviews came after that. They left the same text for 52 of
+supported, f12 still is not. The other reviews came after that. They left the same text for 52 of
 the 68 questions and changed more than a few lines for 14 (c03, c06, f02, f06, f10, f12, f21, f24, g02, g11,
 g13, s05, s09, s10). These were not asked again, so no grade covers the app exactly as it is now.
 
@@ -466,7 +466,7 @@ the library the HR manual is the only file the log names.
 belongs. Words alone do not tell "2. Procedure", a title, from "2. Put on gloves", a step. So a page is now read
 with the place, the size and the font of its lines (`ingest/pdf_page.py`).
 
-| Files in which every rule stands in its place | Before the third review (`8681780`) | Before the fourth (`99fa015`) | Now (`4664e3f`) |
+| Files in which every rule stands in its place | Before the third review (`8681780`) | Before the fourth (`99fa015`) | After it (`4664e3f`) |
 | --- | --- | --- | --- |
 | 800 random policies, one to a file | 375 | 400 | 795 |
 | 1,252 files built to go wrong: several policies, scans, slides, tables, narrow margins | 755 | 843 | 1,101 |
@@ -512,6 +512,58 @@ Not fixed (ECS tech debt 321), most common first:
   in capitals or the last row of a table. It is kept once.
 - Some programs write a PDF whose letters nobody can read. Of five such files, four are refused. Of the last one the
   log names 10 of 16 pages, and the others are loaded as signs without meaning.
+
+## Fifth review: other ways to write a policy
+
+2026-12-24. The fourth review's files all look much alike. The fifth reviewer wrote a program for others: titles
+"1.", "1", "1.0", "I.", capitals or "Scope:", in bold, large or underlined letters, with parts "1.", "2.1" or "A.",
+bold labels, tables, contents lists, appendices, and titles somebody forgot to make bold. It found eight mistakes,
+some of them new since the fourth review. All are fixed. The figures are for 1,398 such files, written after
+the fixes and not used for them.
+
+| | Before the fourth review's changes | After them (`4664e3f`) | Now |
+| --- | --- | --- | --- |
+| Rules shown with the right section and part | 48% | 66% | 72% |
+| Files with a rule lost or under a wrong section | 781 | 438 | 264 |
+
+Now 4% of the 44,461 rules are under a wrong section and none is lost. Most of the other 24% are shown with the
+main section but not its part, or without a section. Eleven files are read worse than at `4664e3f`, one
+of them because its bold parts "1.", "2." look just like the bold titles "1.", "2." above them.
+
+What helps is the numbering. Over 2,798 files, with titles "1." that are bold or large and parts numbered "1.1",
+95 to 97% of the rules have the right section and 1% a wrong one. With parts "1." or "A." only 30 to 55% are
+shown with their part. README "Your own documents" says so.
+
+| Found | Now |
+| --- | --- |
+| A clinic's name that ends in a full stop ("Associates, P.A."), or an introduction with a bold line after it, made steps of the bold titles "1.", "2.". | They are titles. |
+| "Supplies:" or "NOTE:" ended the section it stands in. | It does not, and "2.2" after it belongs to section 2. |
+| One title left plain was tolerated, two in a row were not, nor a file in which all are plain. | Both are. |
+| "RECORDS" after "5. Gloves" was text of section 5. | It is a title if the numbers end there. |
+| In a file with several policies whose names are plain capitals, only the first had its sections. | All have. |
+| A title right below a table was a row of it. | It is a title if it is bolder than the row or goes on from the number above the table. |
+| A bold list of the sections without dotted lines was taken for the sections. | It is a list. |
+| A page with only a small picture was missing from the log. One damaged picture made the whole file fail. | The log names the page. The text is read. |
+
+The fixes had mistakes of their own, found by the library, by a second reading and by new files, and fixed too.
+Of 12,000 PDFs damaged at random, none is refused that was read before. All printed files of the fourth review
+that were right still are, 13 more with them: 1,900 of 2,052 from Chrome and 1,686 of 1,830 from a Mac. No passage
+of the library changed.
+
+Another session then checked only these fixes, with handbooks, contracts, minutes, job descriptions, lists of
+questions and other forms. It found two likely mistakes, both fixed: a bold row ended its table, and three
+numbered parts inside one section were taken for the sections of the file. It counts strictly: 2,533 of its 8,000
+files have a rule that is not under its own title or the one above, down from 2,777 before the fixes. In 31 the
+older version was better.
+
+Not fixed (ECS tech debt 321):
+
+- Labels in files whose titles are capitals or "I.", bold parts "1." below bold titles "1.", a first title above
+  numbered parts, and titles whose number stands in a column of its own.
+- A plain title in capitals, such as "COMPLAINTS", after three or four bold numbered ones is text of the last one.
+- "WARNING:" in bold in the last section takes the rules after it. The citation then names that line.
+- If only some steps of two lists are bold, the numbered titles after them can become text.
+- A numbered title with a bar in it, "1.0 PURPOSE | OBJETIVO", is taken for a row of a table.
 
 ## Smaller changes
 

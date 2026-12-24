@@ -122,7 +122,8 @@ files well. A changed file is read again, a moved one changes its audience, a de
 - **Make titles bold or larger than the text, and number them.** Sections come from numbered headings ("2
   Scope", "2. Scope", "2.1 Staff"), titles in capitals, short labels with a colon ("Purpose:") or a contents
   page. A plain "Purpose", "Section 3 - Records" or "3) Records" is not found, bold or not. If titles look
-  like the text, "2. Scope" may be taken for step 2 of a list. On a web page the sections are its headings.
+  like the text, "2. Scope" may be taken for step 2 of a list. Number the parts of section 2 "2.1", "2.2": with
+  "1." or "A." an answer often names only the section above. On a web page the sections are its headings.
   The page shown is the one on which the quoted passage starts.
 - **Nobody's access is guessed.** A file outside the three folders is not loaded, nor are two files with
   the same name, since one may be a copy somebody forgot in `all`. Each is logged as
@@ -333,16 +334,17 @@ longer cut (61 cut-off titles, now 2), journal page headers are no longer taken 
 of codes stay text. The withdrawn document was dropped, leaving 71 documents and 4,070 passages.
 "Scores" has the graded run.
 
-After that run other model sessions reviewed the code four times (`docs/week-5-notes.md`, from "Code review" to
-"Fourth review", with what is fixed and what is not). The worst defects kept policy text out of the library
+After that run other model sessions reviewed the code five times (`docs/week-5-notes.md`, from "Code review" to
+"Fifth review", with what is fixed and what is not). The worst defects kept policy text out of the library
 without a word, so no search could find it: rules read as empty headings, a step that ends every page taken
 for a footer, steps that two procedures share, lists with dotted lines, and on web pages all text outside a
 paragraph, such as the CDC's notice that its HIV recommendations have changed. All 69,615 source lines were
 then checked. 1,729 are in no passage: page headers and numbers, revision notes, contents entries, menus and
 buttons. The third review tried made-up files of the kind a small clinic has. In 24% of them a rule was lost
 or shown under the wrong policy or section; after the fixes, in none of 24,000. The fourth printed such files as
-PDFs. Every rule stood in its place in 400 of 800; now, with bold titles and tables recognised, in 795, and in
-all 800 when a Mac prints them. The library went from 4,070 to 4,126 passages. After pulling, run `make ingest`.
+PDFs. Every rule stood in its place in 400 of 800; now, with bold titles and tables recognised, in 798, and in
+all 800 when a Mac prints them. The fifth wrote policies in many more forms. A rule was lost or under a wrong
+section in 781 of 1,398; now in 264. The library went from 4,070 to 4,126 passages. After pulling, run `make ingest`.
 
 ## Scores
 
