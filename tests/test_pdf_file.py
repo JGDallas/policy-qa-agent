@@ -466,8 +466,19 @@ def test_pdf_rows_that_start_with_bold_words_are_not_titles(tmp_path):
         ("Helvetica", ["1\tStay calm", "**2\tCall 911**", "3\tWrite a report"]),
         (BOLD, ["2 Hours\t$40", "1.5 Hours\t$30", "1 Hour\t$20"]),
         (BOLD, ["1\tStay calm", "No.\t\tCall", "**1\t\tPolice: 911**", "**2\t\tFire: 911**"]),
+        ("Helvetica", ["5\tMasks", "1\tGloves", "**2\tPens**", "3\tAirways"]),
+        (BOLD, ["10\tGloves", "**4\tPens**", "3\tAirways"]),
+        (BOLD, ["5\tPens, given", "**\tonly by a nurse**", "3\tAirways", "4\tSyringes"]),
     ],
-    ids=["bold", "bold, with the next number", "another kind of number", "bold second table"],
+    ids=[
+        "bold",
+        "bold, with the next number",
+        "another kind of number",
+        "bold second table",
+        "bold, after a quantity",
+        "bold quantity",
+        "bold words in a cell",
+    ],
 )
 def test_pdf_row_that_differs_from_the_others_is_not_a_title(tmp_path, look, rows):
     """Its number does not go on from that of a title with the same look."""

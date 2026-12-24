@@ -917,10 +917,14 @@ def _with_next(blocks: list[Block]) -> Iterator[tuple[Block, Block]]:
 
 
 def _has_a_section(headings: list[tuple[Block, Block]]) -> bool:
-    """True if one of these headings, each with the block after it, has a sentence below. A single
-    heading may be the name of the policy, with an introduction.
+    """True if one of these headings, each with the block after it, has a sentence below, maybe
+    without its full stop. A single heading may be the name of the policy, with an introduction.
     """
-    return len(headings) > 1 and any(_is_sentence(below.text) for _, below in headings)
+    return len(headings) > 1 and any(
+        _is_sentence(below.text)
+        or (not FIRST_NUMBER.match(below.text) and _is_sentence(f"{below.text}."))
+        for _, below in headings
+    )
 
 
 def _are_sections(blocks: list[tuple[Block, Block]]) -> bool:
@@ -1258,7 +1262,8 @@ def _mark_tables(pages: list[PdfPage]) -> None:
     row: PdfLine | None = None
     numbers: set[tuple[str, bool]] = set()  # of the titles above, and whether they are bold
     for line, below in pairwise([*lines, PdfLine()]):
-        if row and not line.in_margin and _is_next_title(line, row, numbers):
+        starts_a_row = row and head and not line.in_margin and line.starts_a_row_below(head)
+        if starts_a_row and _is_next_title(line, row, numbers):
             head = row = None
         if head and line.is_row_below(head):
             row = line if line.starts_a_row_below(head) else row
@@ -1280,13 +1285,15 @@ def _is_next_title(line: PdfLine, row: PdfLine, numbers: set[tuple[str, bool]]) 
 
     It looks stronger than the row, or it has another kind of number, which goes on from one of the
     `numbers` above the table: "2.2 Weekends" after "2.1 Weekdays" and the rows 1 to 3. Somebody may
-    have made a row bold, though. Then its number goes on from the row above.
+    have made a row bold, though. Then its number goes on from the row above or from nothing, like a
+    quantity.
     """
     number, number_of_row = _first_number(line), _first_number(row)
     before = _number_before(number)
     if line.is_bold > row.is_bold or line.letter_size >= LARGER * row.letter_size:
         is_next_row = before and before == number_of_row
-        return not is_next_row or (before, line.is_bold) in numbers
+        goes_on = any(before == each for each, _ in numbers)
+        return (before, line.is_bold) in numbers or not (before and (is_next_row or not goes_on))
     is_other_kind = number.count(".") != number_of_row.count(".")
     return is_other_kind and any(before == each for each, _ in numbers)
 

@@ -866,3 +866,24 @@ def test_a_word_in_capitals_that_looks_like_the_text_is_not_a_title_below_three_
     page = "".join(f"**{n} Title {n}**\nDo it like this.\n" for n in range(1, 4))
     page += "HCPCS\nA table of codes."
     assert [path for path, _ in sections(page)] == ["1 Title 1", "2 Title 2", "3 Title 3"]
+
+
+def test_three_numbered_parts_are_not_the_outline_if_there_are_sections_above_them():
+    """A rule above them may have no full stop."""
+    page = "PURPOSE\nTo keep our staff safe from needlestick injuries\nPROCEDURE\n"
+    page += "**1. Use**\nDo not recap a needle.\n**2. Disposal**\nPut it in the box at once.\n"
+    page += "**3. Reporting**\nTell the supervisor the same day.\nRECORDS\nKept for six years."
+    paths = [path for path, _ in sections(page)]
+    assert paths[0] == "PURPOSE" and paths[-1] == "RECORDS"
+
+
+def test_bold_steps_without_a_full_stop_are_no_sections_above_plain_titles():
+    page = (
+        "EMERGENCY PLAN\nIn an emergency do this first:\n**1 Put the needle in the sharps box**\n"
+    )
+    page += (
+        "**2 Wash both hands with soap and water**\n**3 Call the poison center from the office**\n"
+    )
+    page += "".join(f"{n} Title {n}\nThe nurse does it like this.\n" for n in range(1, 5))
+    paths = [path for path, _ in sections(page)]
+    assert paths[-4:] == [f"{n} Title {n}" for n in range(1, 5)]
