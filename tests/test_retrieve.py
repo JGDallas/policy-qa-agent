@@ -292,6 +292,22 @@ def test_a_short_policy_with_two_of_the_best_passages_is_sent_whole(conn, corpus
     assert texts_of(found[2:]) == ["Badges are blue.", "Parking is free."]
 
 
+def test_every_passage_knows_how_many_its_document_has(conn, corpus):
+    """Found by either search, added as a neighbour or to complete the policy."""
+    load_policy(conn, "r-visits", [*VISITS, "Ask at the desk."])
+    entry = ManifestEntry("r-rules", "Title", "Test Org", "https://example.org/r", "html", LAB)
+    texts = ["Pets wait outside.", "Service dogs may enter."]
+    chunks = [Chunk(i, "Pets", "Pets", 1, text) for i, text in enumerate(texts)]
+    load_document(conn, entry, "sha", NOW, chunks, EMBEDDER.embed_passages(texts))
+    question = "visitors must leave stay overnight pets wait outside"
+    found = run(conn, "hybrid", question, k=3, follow=True, whole_policies=1)
+    assert {(p.document_id, p.document_passages) for p in found} == {
+        ("r-visits", 5),
+        ("r-rules", 2),
+    }
+    assert len(found) == 7
+
+
 def test_a_policy_with_only_one_of_the_best_passages_is_not_sent_whole(conn, corpus):
     load_policy(conn, "r-visits", VISITS)
     assert len(run(conn, "vector", "badges are blue", k=1, whole_policies=1)) == 1

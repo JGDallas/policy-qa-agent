@@ -1,5 +1,6 @@
 import json
 import logging
+from dataclasses import replace
 from types import SimpleNamespace
 
 import anthropic
@@ -9,6 +10,7 @@ from conftest import FakeEmbedder
 from policyqa import answer as answer_module
 from policyqa.answer import (
     DECLINED_TEXT,
+    EXCERPTS,
     NOT_FOUND_TEXT,
     SYSTEM_PROMPT,
     Answer,
@@ -125,6 +127,27 @@ def test_build_content_has_one_search_result_per_policy_then_the_question():
         "Section: Section 3 > Hours\nSynthetic policy text number 3."
     ]
     assert question == {"type": "text", "text": QUESTION}
+
+
+def titles(passages: list[Passage]) -> list[str]:
+    return [block["title"] for block in build_content(QUESTION, passages)[:-1]]
+
+
+def test_the_title_says_if_only_some_passages_of_a_policy_are_sent():
+    """Otherwise the model takes what is missing here for a gap in the policy itself."""
+    three_of_four = [replace(p, document_passages=4) for p in MIXED if p.document_id == "a"]
+    whole = replace(make_passage(3, "b"), document_passages=1)
+    assert titles([*three_of_four, whole]) == [f"Visitor Policy 5 {EXCERPTS}", "Visitor Policy 3"]
+
+
+def test_a_policy_sent_to_its_last_passage_is_not_marked():
+    assert titles([replace(p, document_passages=3) for p in MIXED if p.document_id == "a"]) == [
+        "Visitor Policy 5"
+    ]
+
+
+def test_the_model_is_told_what_the_mark_means():
+    assert EXCERPTS in SYSTEM_PROMPT
 
 
 def test_a_citation_names_the_passage_by_its_policy_and_its_place_in_it():

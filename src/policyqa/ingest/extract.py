@@ -61,6 +61,9 @@ MAX_SHARE_THAT_STANDS_OUT = 0.35
 MIN_TITLES_THAT_STAND_OUT = 3
 # So many titles in a row may look like the text, because somebody forgot to make them bold.
 MAX_TITLES_LIKE_THE_TEXT = 2
+# A title is a level above another if its letters are this much larger. Word's second and third
+# heading have 13 and 12 points. In a manual of the library, titles of one level have 14 and 13.
+NEXT_LEVEL = 1.08
 # This many headings in a row, with no text between them, is a list (of contents, or of codes).
 MIN_HEADINGS_IN_A_ROW_FOR_LIST = 5
 
@@ -113,6 +116,8 @@ UNFINISHED_TITLE = re.compile(
 )
 # "(B) A mock disaster drill; or": an item in a list, not a title.
 LIST_ITEM_END = re.compile(r"[;,]\s+(?:and|or)$")
+# A step of a list may be bold as well.
+NOT_IN_A_PLAIN_TITLE = (LIST_STEP, BULLET_START, LIST_ITEM_END, CONTENTS_TITLE)
 # "B. SECOND PART", "IV. PROCEDURE", "2. SCOPE": the marker shows that a new title starts here.
 OUTLINE_MARKER = re.compile(r"^(?:[A-Z]|[IVX]+|\d+)\.\s")
 # Words allowed to stay lower case in a label such as "Scope of Policy:".
@@ -367,14 +372,17 @@ def _text_area(lines: list[str], furniture: Collection[int]) -> slice:
 
 @dataclass(frozen=True)
 class _Contents:
-    """What the dotted table of contents says. Numbered titles are left out: they need no help."""
+    """The titles that need help to be found: those that the dotted table of contents names, without
+    the numbered ones, and those known by their look, see `_plain_titles`.
+    """
 
     pages: set[int]  # where it stands itself
-    titles_on: dict[int, list[str]]  # page of the file -> the titles there
-    level: int  # 0 if every section is named, so all other headings are inside one; else 1
+    # Page of the file -> the titles there and their levels. For those in the table it is 0 if every
+    # section is named, so all other headings are inside one; else 1. By their look: 1 to 4.
+    titles_on: dict[int, list[tuple[str, int]]]
 
-    def keys_on(self, page: int) -> list[str]:
-        return [_contents_key(title) for title in self.titles_on.get(page, ())]
+    def keys_on(self, page: int) -> dict[str, int]:
+        return {_contents_key(title): level for title, level in self.titles_on.get(page, ())}
 
     def names(self, block: Block) -> bool:
         return _contents_key(block.text) in self.keys_on(block.page or 0)
@@ -382,7 +390,7 @@ class _Contents:
     def open_title(self, page: int) -> str:
         """The title of the section that goes on at the top of this page, if there is one."""
         earlier = [p for p in self.titles_on if p < page]
-        return self.titles_on[max(earlier)][-1] if earlier else ""
+        return self.titles_on[max(earlier)][-1][0] if earlier else ""
 
 
 def _read_contents(pages: list[list[str]]) -> _Contents:
@@ -422,7 +430,10 @@ def _read_contents(pages: list[list[str]]) -> _Contents:
             titles_on[page].append(title)
         else:
             names_every_section = False
-    return _Contents(own_pages, dict(titles_on), 0 if names_every_section else 1)
+    level = 0 if names_every_section else 1
+    return _Contents(
+        own_pages, {page: [(title, level) for title in found] for page, found in titles_on.items()}
+    )
 
 
 def _possible_titles(lines: list[str], position: int) -> Iterator[str]:
@@ -467,19 +478,25 @@ def _has_dotted_contents(lines: list[str], titles: set[str], page_count: int) ->
 
 
 def blocks_from_pdf_pages(
-    pages: list[str], margins: list[str] | None = None, strong: list[str] | None = None
+    pages: list[str],
+    margins: list[str] | None = None,
+    strong: list[str] | None = None,
+    plain_titles: dict[int, list[tuple[str, int]]] | None = None,
 ) -> list[Block]:
     """Build blocks from the text of each PDF page (page 1 is pages[0]).
 
     `margins` are the same pages with nothing but the lines that stand in the top or bottom margin:
     the others are blank. Without it, no line is taken for a header or footer. In the same way,
-    `strong` has the lines that are bold or larger than the text.
+    `strong` has the lines that are bold or larger than the text. `plain_titles` are those that
+    `_plain_titles` finds on each page, with their levels. No other line is a title then.
     """
     pages_lines = [_clean_lines(page) for page in pages]
     margins_lines = [_clean_lines(margin) for margin in margins or ()]
     furniture_on = _furniture(pages_lines, margins_lines) if margins else [{} for _ in pages]
     strong_lines = [_clean_lines(page) for page in strong or map(_blank, pages)]
     contents = _read_contents(pages_lines)
+    if plain_titles:
+        contents = _Contents(contents.pages, plain_titles)
     pages_kept: list[list[str]] = []
     stand_out: list[list[bool]] = []
     furniture_kept: dict[_LineKey, Block] = {}
@@ -507,6 +524,13 @@ def blocks_from_pdf_pages(
     for page_number, lines in enumerate(pages_kept, start=1):
         titles, looks = dotted_titles[page_number - 1], stand_out[page_number - 1]
         blocks.extend(_page_blocks(lines, page_number, contents, titles, looks))
+    if plain_titles:
+        blocks = [
+            block
+            if block.stands_out and contents.names(block)
+            else Block(block.text, block.page, None)
+            for block in blocks
+        ]
     blocks = _drop_table_of_contents(_drop_section_contents(blocks))
     blocks = _demote_plain_numbers(blocks)
     blocks = _demote_loose_headings(_numbered_lists_to_text(blocks), contents)
@@ -725,9 +749,7 @@ def _page_blocks(
             paragraph.clear()
 
     titles = contents.keys_on(page_number)
-    for line, level, stands_out in _with_heading_levels(
-        lines, titles, contents.level, dotted_titles, stand_out
-    ):
+    for line, level, stands_out in _with_heading_levels(lines, titles, dotted_titles, stand_out):
         if not line:
             close_paragraph()
         elif level is not None and not _ends_a_list(line, paragraph):
@@ -742,16 +764,12 @@ def _page_blocks(
 
 
 def _with_heading_levels(
-    lines: list[str],
-    titles: list[str],
-    title_level: int,
-    dotted_titles: set[int],
-    stand_out: list[bool],
+    lines: list[str], titles: dict[str, int], dotted_titles: set[int], stand_out: list[bool]
 ) -> list[tuple[str, int | None, bool]]:
     """Each line with its heading level, revision notes removed and wrapped titles made whole, and
     whether it stands out.
 
-    `titles` are the keys of the titles that the table of contents names on this page,
+    `titles` are the keys and levels of the titles on this page that need help, see `_Contents`,
     `dotted_titles` the positions of titles such as "3. Children". The level comes from a title's
     first line, because a whole title may be longer than one line is allowed to be and still count
     as a heading.
@@ -759,8 +777,7 @@ def _with_heading_levels(
     result: list[tuple[str, int | None, bool]] = []
     position = 0
     while position < len(lines):
-        title = _lines_of_named_title(lines, position, titles)
-        level: int | None = title_level
+        title, level = _lines_of_named_title(lines, position, titles)
         if not title:
             title = [REVISION_NOTE.sub("", lines[position])]
             level = 1 if position in dotted_titles else heading_level(title[0])
@@ -771,15 +788,18 @@ def _with_heading_levels(
     return result
 
 
-def _lines_of_named_title(lines: list[str], position: int, titles: list[str]) -> list[str]:
-    """The lines from `position` on that are one of these titles, or no lines."""
+def _lines_of_named_title(
+    lines: list[str], position: int, titles: dict[str, int]
+) -> tuple[list[str], int | None]:
+    """The lines from `position` on that are one of these titles, and its level, or no lines."""
     for count, title in enumerate(_possible_titles(lines, position), start=1):
-        if _contents_key(title) in titles:
+        level = titles.get(_contents_key(title))
+        if level is not None:
             end = position + count
             is_whole = len(_contents_key(title)) < CONTENTS_KEY_CHARS
             rest = [] if is_whole else _rest_of_title(lines[end - 1], lines[end:])
-            return lines[position:end] + rest
-    return []
+            return lines[position:end] + rest, level
+    return [], None
 
 
 def _rest_of_title(first_line: str, following: list[str]) -> list[str]:
@@ -1319,9 +1339,9 @@ def _is_table_head(cells: list[str]) -> bool:
     )
 
 
-def _lines_that_stand_out(pages: list[PdfPage]) -> list[str] | None:
-    """The pages with only the lines that are bold or larger than the text, or None if so much of
-    the file is that the look says nothing.
+def _mark_lines_that_stand_out(pages: list[PdfPage]) -> None:
+    """They are bold or larger than the text. None does if so much of the file would that the look
+    says nothing.
     """
     letters: Counter[float] = Counter()
     sentences: Counter[float] = Counter()
@@ -1336,13 +1356,176 @@ def _lines_that_stand_out(pages: list[PdfPage]) -> list[str] | None:
     # Most of a file may be a table in smaller letters than its text.
     usual_size = max(usual_size, max(sentences, key=sentences.__getitem__, default=0.0))
 
-    def stands_out(line: PdfLine) -> bool:
-        return line.is_bold or line.letter_size >= LARGER * usual_size
+    lines = [line for page in pages for line in page.lines]
+    for line in lines:
+        line.is_larger = line.letter_size >= LARGER * usual_size
+    strong = [line for line in lines if line.is_bold or line.is_larger]
+    if sum(map(_letters_in, strong)) <= MAX_SHARE_THAT_STANDS_OUT * letters.total():
+        for line in strong:
+            line.stands_out = True
 
-    strong = sum(_letters_in(line) for page in pages for line in page.lines if stands_out(line))
-    if strong > MAX_SHARE_THAT_STANDS_OUT * letters.total():
-        return None
-    return [page.only(stands_out) for page in pages]
+
+@dataclass(frozen=True)
+class _PlainTitle:
+    """A line that stands out and may be a title such as "Purpose", with those it goes on in."""
+
+    page: int
+    lines: list[PdfLine]
+    below: PdfLine
+
+    @property
+    def text(self) -> str:
+        return _join_title([line.clean_text for line in self.lines])
+
+    @property
+    def size(self) -> float:
+        return self.lines[0].letter_size
+
+    def is_title(self) -> bool:
+        """False for a sentence, a step or the head of a table that somebody made bold."""
+        text, first_letter = self.text, next(filter(str.isalpha, self.text), "")
+        below = self.below.clean_text
+        goes_on = text.endswith(":") or (below[:1].islower() and not LIST_STEP.match(below))
+        return (
+            (first_letter.isupper() or re.match(r"\d+-[a-z]", text))  # "24-hour phone line"
+            and len(text) <= (MAX_LABEL_CHARS if goes_on else MAX_HEADING_CHARS)
+            and not text.endswith((".", ";", ","))
+            and not any(sign.search(text) for sign in NOT_IN_A_PLAIN_TITLE)
+            and not any(line.has_cells for line in self.lines)
+        )
+
+
+def _plain_titles(pages: list[PdfPage]) -> dict[int, list[tuple[str, int]]]:
+    """The titles such as "Purpose" on each page, and their levels: the larger, the higher.
+
+    Word prints its headings like that, with neither a number nor capitals. In a file with enough
+    titles of another kind there are none, because there such a line may be a warning or a name.
+    """
+    headers = _repeated_in_margin(pages)
+    found = [
+        title
+        for number, page in enumerate(pages, start=1)
+        for title in _lines_with_one_look(number, page, headers)
+        if title.is_title()
+    ]
+    if _has_titles_of_another_kind(pages, found, headers):
+        return {}
+    sizes = _sizes_of_levels(found)
+    upper = [title for title in found if _level(title, sizes) <= 2]
+    if [_level(title, sizes) for title in upper].count(1) == 1 == _level(upper[0], sizes):
+        found.remove(upper[0])  # the name of the only policy
+        sizes = sizes[1:]
+    titles_on: dict[int, list[tuple[str, int]]] = defaultdict(list)
+    for title in found:
+        first, *rest = title.lines
+        first.text = title.text
+        for line in rest:
+            line.text = ""
+        titles_on[title.page].append((first.text, min(_level(title, sizes), MAX_HEADING_LEVEL)))
+    return dict(titles_on)
+
+
+def _lines_with_one_look(number: int, page: PdfPage, headers: set[str]) -> Iterator[_PlainTitle]:
+    """The lines of a page that stand out. Those with little space in between go together, but a
+    line of the header stands alone.
+    """
+    lines: list[PdfLine] = []
+    for line in [*(line for line in page.lines if line.place), PdfLine()]:
+        if lines and not (
+            line.stands_out
+            and line.goes_on(lines[-1])
+            and not _is_header(line, headers)
+            and not _is_header(lines[-1], headers)
+        ):
+            yield _PlainTitle(number, lines, below=line)
+            lines = []
+        if line.stands_out:
+            lines.append(line)
+
+
+def _has_titles_of_another_kind(
+    pages: list[PdfPage], found: list[_PlainTitle], headers: set[str]
+) -> bool:
+    """True if the titles of a file are not the `found` ones, or if these are too few.
+
+    Titles with a number, in capitals or with a colon may look like the text. But if there are
+    more others in larger letters, they are something else: a footnote, a row of a table, a note.
+    """
+    found = [title for title in found if not _is_header(title.lines[0], headers)]
+    lines = [
+        line
+        for page in pages
+        for line in page.lines
+        if line.place
+        and not CONTENTS_TITLE.match(line.clean_text)
+        and not _is_header(line, headers)
+    ]
+    texts = [line.clean_text for line in lines]
+    if _dotted_titles_that_stand_out(texts, [line.stands_out for line in lines]):
+        return True
+    enough = MIN_TITLES_THAT_STAND_OUT
+    plain = [title for title in found if heading_level(title.text) is None]
+    # The lines on a cover follow each other.
+    above_text = [title for title in plain if not title.below.stands_out]
+    larger = sum(title.lines[0].is_larger for title in above_text)
+    # Not those with a number such as "1", which may be steps.
+    like_the_text = sum(
+        _is_all_caps_title(text) or _is_label(text) or (heading_level(text) or 0) > 1
+        for line, text in zip(lines, texts, strict=True)
+        if not line.stands_out and not line.in_margin
+    )
+    has_larger = larger >= enough and larger > like_the_text
+    others: set[str] = set()  # each once, because one may be the header of every page
+    parts = 0
+    for line, text in zip(lines, texts, strict=True):
+        level = heading_level(text)
+        if level is None or (not line.stands_out and (has_larger or line.in_margin)):
+            continue
+        if not line.stands_out or _is_all_caps_title(text) or _is_label(text):
+            others.add("".join(filter(str.isalpha, text)))
+        elif level == 1:
+            return True
+        else:
+            parts += 1  # "2.1 Weekdays"
+    if len(others) >= enough or len(above_text) < 2 * len(others):
+        return True
+    return len(plain) < max(enough, parts + 1) or _has_contents(pages)
+
+
+def _repeated_in_margin(pages: list[PdfPage]) -> set[str]:
+    """The letters of the lines that stand in the margin of more than one page."""
+    on_pages = Counter(
+        letters
+        for page in pages
+        for letters in {_letters(line) for line in page.lines if line.in_margin}
+    )
+    return {letters for letters, times in on_pages.items() if times > 1}
+
+
+def _is_header(line: PdfLine, headers: set[str]) -> bool:
+    return line.in_margin and _letters(line) in headers
+
+
+def _letters(line: PdfLine) -> str:
+    return "".join(filter(str.isalpha, line.clean_text))
+
+
+def _has_contents(pages: list[PdfPage]) -> bool:
+    """True if a table of contents names the titles."""
+    return bool(_read_contents([[line.clean_text for line in p.lines] for p in pages]).titles_on)
+
+
+def _sizes_of_levels(titles: list[_PlainTitle]) -> list[float]:
+    """How large the letters are on each level, the largest first."""
+    sizes: list[float] = []
+    for size in sorted((title.size for title in titles), reverse=True):
+        if not sizes or size * NEXT_LEVEL < sizes[-1]:
+            sizes.append(size)
+    return sizes
+
+
+def _level(title: _PlainTitle, sizes: list[float]) -> int:
+    return 1 + sum(title.size * NEXT_LEVEL < size for size in sizes)
 
 
 def _letters_in(line: PdfLine) -> int:
@@ -1358,6 +1541,8 @@ def extract(path: Path, format: Literal["pdf", "html"]) -> list[Block]:
             raise ValueError("It needs a password to open. Save a copy without one.")
         pages = [read_page(page) for page in reader.pages]
         _mark_tables(pages)
+        _mark_lines_that_stand_out(pages)
+        plain_titles = _plain_titles(pages)
         scans = [number for number, page in enumerate(pages, start=1) if page.is_scan]
         if scans:  # only a warning, because it may be a cover
             log.warning("scanned_pages", extra={"file": path.name, "pages": scans})
@@ -1366,6 +1551,7 @@ def extract(path: Path, format: Literal["pdf", "html"]) -> list[Block]:
         return blocks_from_pdf_pages(
             [page.text for page in pages],
             margins=[page.only(lambda line: line.in_margin) for page in pages],
-            strong=_lines_that_stand_out(pages),
+            strong=[page.only(lambda line: line.stands_out) for page in pages],
+            plain_titles=plain_titles,
         )
     return blocks_from_html(path.read_bytes())  # the page itself says how it is encoded

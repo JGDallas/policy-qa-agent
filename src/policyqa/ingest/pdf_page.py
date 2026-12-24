@@ -20,6 +20,8 @@ MARGIN_SHARE = 1 / 8
 # The lines of a taller header follow each other without a blank line in between. With one, the next
 # line would be at least twice its letter size away.
 LINE_SPACING = 1.9
+# The same inside a title. Word leaves more below each paragraph.
+TITLE_SPACING = 1.45
 # DRAFT, printed across the page.
 WATERMARK_POINTS = 30
 # A page is a scan if pictures cover this much of it, and it has fewer words than this.
@@ -28,6 +30,8 @@ SCAN_WORDS = 20
 # US letter, for a page that does not say how large it is: left, lower, right and upper edge.
 LETTER_PAPER = (0.0, 0.0, 612.0, 792.0)
 
+# Letters of the same size: a program may write 12 as 11.96.
+SAME_SIZE = 1.02
 # In letter heights: wider than a space between two words, and how exactly the texts of a column
 # stand below each other.
 GAP = 0.5
@@ -54,6 +58,8 @@ class PdfLine:
     letter_size: float = 0
     is_bold: bool = True  # has no letter that is not
     in_margin: bool = False  # may belong to a header, a footer or a watermark
+    is_larger: bool = False  # than the text of the file
+    stands_out: bool = False  # is bold or larger, in a file where most is not
     # The texts it is made of, and how far along the line each starts, in points.
     pieces: list[tuple[float, str]] = field(default_factory=list)
 
@@ -91,6 +97,23 @@ class PdfLine:
     def starts_a_row_below(self, head: "PdfLine") -> bool:
         """True if it has text in the first column too: it is not the second line of a cell."""
         return self.parts[0][0] < head.parts[1][0] - SAME_COLUMN * self.letter_size
+
+    @property
+    def clean_text(self) -> str:
+        return " ".join(self.text.split())
+
+    @property
+    def has_cells(self) -> bool:
+        """True if there is a gap between two words. "1.1   Weekdays" may have one."""
+        return sum(any(map(str.isalpha, text)) for _, text in self.parts) > 1
+
+    def goes_on(self, above: "PdfLine") -> bool:
+        """True for the second line of a title: the same look, and little space in between."""
+        if not (self.place and above.place and self.is_bold == above.is_bold) or self.has_cells:
+            return False
+        smaller, larger = sorted((self.letter_size, above.letter_size))
+        distance = self.place.from_top[0] - above.place.from_top[0]
+        return larger <= SAME_SIZE * smaller and 0 < distance <= TITLE_SPACING * larger
 
     def _is_at(self, start: float, column: float) -> bool:
         return abs(start - column) < SAME_COLUMN * self.letter_size

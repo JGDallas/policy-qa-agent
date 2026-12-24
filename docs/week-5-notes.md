@@ -504,7 +504,8 @@ tables and steps are no longer sections. No line was lost.
 
 Not fixed (ECS tech debt 321), most common first:
 
-- These titles are not sections, bold or not: "Purpose", "Section 3 - Records", "Policy 3: Records", "3) Records"
+- (Titles such as "Purpose" are found since then by their look, in 288 of 300 files with no other kind of title.)
+  These titles are not sections, bold or not: "Purpose", "Section 3 - Records", "Policy 3: Records", "3) Records"
   and those of slides ("When to wash"). Their text stands under the title before, or under the file's name. That is
   75 of the 123 files. In the others the policy's name is missing, see "Third review".
 - In a file whose titles look like its text, the first row of the table above still holds.
@@ -574,3 +575,31 @@ Not fixed (ECS tech debt 321):
 - **Commands log to stderr** (tech debt 326), so `make ask ARGS=--json` can be parsed.
 - **Request bodies are capped at 16 KB** and an unknown error is logged by its class and place only, since
   an error's own text can quote the question (tech debt 327).
+
+## Titles known by their look, and policies sent in part: measured
+
+2026-12-24. Two changes were waiting for a graded run: a policy of which only some passages are sent is marked
+"(excerpts)" for the model, and titles such as "Purpose" are found by their look. The 68 questions were asked again with
+both ($2.90, the same rewrites). The earlier run is that of 2026-12-22, before the library was repaired, so the
+difference does not come from these two changes alone. It is one run of each.
+
+| | 2026-12-22 | with both |
+| --- | --- | --- |
+| 48 questions with an answer | 45 correct, 3 partly | 48 correct |
+| 10 questions without one | 10 refused | 10 refused |
+| 10 questions about contradictions | 10 correct | 9 correct, 1 partly |
+| every claim stands in the cited passages | 54 of 58 | 50 of 58 |
+
+The answer that said a policy gives no phone number (c07) now names the policy to open. It leaves out a second contact
+and is the one graded partly. The price: five more answers have a detail that the passages they cite do not give. All five
+details stand in the library. Answers are 10% longer, and about 14 of them name a policy to open; before, it was one.
+
+An independent review of the title change then found files that it read worse than before. All of these are fixed, each
+with a test: a header on every page counted as a title, "1. Purpose" was missed below a bold header or after a bold
+"Contents", and three bold warnings replaced plain titles such as "PURPOSE". The library reads the same after these
+fixes as in the graded run. Of 2,000 random files, 578 have a rule that is lost or under a wrong title. Before the title
+change there were 649.
+
+Known limits: in a file with no other kind of title, a bold key word or name ("Do not freeze", "Dana Lee, RN") becomes a
+section. The same title in two sizes on one page is taken for text. In a file with larger names above plain titles such as
+"1 Purpose", only the names are sections.
