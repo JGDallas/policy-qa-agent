@@ -11,16 +11,16 @@ check says it is a hand check.
 numbers. All dates are 2026-12-21 (the ledger's date for the week's work).
 
 The raw result files (the role measurement in `.superpowers/sdd/`, the regression eval in
-`evals/runs/w4-regression-d6cb3f2/`) are not committed: they hold question and answer text and
+`evals/runs/w4-regression-adc98cb/`) are not committed: they hold question and answer text and
 sit in git-ignored folders. This file is the record; its numbers were copied from the lead's
 ledger and from those files.
 
 Commits named below are on the branch `week4/access-audit-handover`, which starts at
-`37d0d62` (week 3 merged, PR #3). The work is ECS tasks 184 to 189, one per plan task.
+`27ab0e4` (week 3 merged, PR #3). The work is ECS tasks 184 to 189, one per plan task.
 
 ## What was built, and why each choice
 
-### 1. Audiences on documents (task 184, `1791512`, `8f0bae0`)
+### 1. Audiences on documents (task 184, `ae585f6`, `a3d318e`)
 
 Every manifest entry carries `audience: all | clinical | management`
 (`src/policyqa/ingest/fetch.py:22`; any other value is refused by `load_manifest`,
@@ -68,7 +68,7 @@ guard beyond that: the manifest is committed, so a truncated manifest shows in `
 it were truncated by mistake and ingested, documents would go until the next ingest re-adds
 them, at the cost of re-embedding.
 
-### 2. Tokens and roles (task 185, `20c7251`)
+### 2. Tokens and roles (task 185, `b9c2a76`)
 
 `src/policyqa/access.py` holds the whole design.
 
@@ -109,7 +109,7 @@ them, at the cost of re-embedding.
 - **`make ask` (the local command-line tool) reads `all` documents only.** It is an operator
   debug tool run with database access, not a user path (lead's ruling).
 
-### 3. The audit log (task 186, `22c4f39`)
+### 3. The audit log (task 186, `4f591ca`)
 
 Every question from a signed-in user leaves one row in `audit_log` (`migrations/003_audit.sql`):
 user, role, time, question, status (`answered`, `not_found`, `declined` or `error`, enforced by
@@ -141,7 +141,7 @@ deployment item.
   status, error class, path, status code, milliseconds. `tests/test_api.py::test_logs_never_hold_the_question_or_the_answer`
   and `tests/test_audit.py` pin this.
 
-### 4. The PHI note and the page warning (task 187, `043368e`, `cfc025a`)
+### 4. The PHI note and the page warning (task 187, `3f8dcb0`, `f699bb7`)
 
 `docs/phi-design-note.md`, in one paragraph's worth: the system holds no PHI by design, and the
 only control against PHI entering is the sentence on the chat page ("Ask about policies only.
@@ -158,12 +158,12 @@ repository records none.
 
 **A review finding changed the system, not just the note:** the note first said the service was
 127.0.0.1-only while `compose.yaml` published the Postgres port on all interfaces with a fixed
-development password. The port is now bound to `127.0.0.1` (`compose.yaml:9`, commit `cfc025a`;
+development password. The port is now bound to `127.0.0.1` (`compose.yaml:9`, commit `f699bb7`;
 the lead recreated the database and checked it answers on 127.0.0.1:5433, 72 documents, the
 three audit rows kept). The cost if wrong: a tool connecting to the database from another host
 on the network stops working; none is known.
 
-### 5. The demo script and the offer draft (task 188, `2b242e1`, `d6cb3f2`, `e246ef2`)
+### 5. The demo script and the offer draft (task 188, `08ec9eb`, `adc98cb`, `776313a`)
 
 `docs/demo-script.md`: setup and seven scenes, one of them optional (the cited answer, the
 citation link, a correct refusal, the same question under two roles, a clinical document, the
@@ -181,7 +181,7 @@ worktree because the main checkout was on another session's branch.
 
 ## What the roles hide: measured
 
-Retrieval only, no answer calls. 2026-12-21, commit `20c7251`, 72 documents, mode
+Retrieval only, no answer calls. 2026-12-21, commit `b9c2a76`, 72 documents, mode
 `vector+rewrite`, **one run per file per role**, rewrite model `claude-opus-5-5`, $0.34.
 hit@8 means a passage from the labelled section was among the 8 passages returned.
 
@@ -205,7 +205,7 @@ read as `manager` so week-3 comparisons hold.
 
 ## Checks run on the running service
 
-**Live check** (2026-12-21, commit `22c4f39`, 72 documents, one run, service on
+**Live check** (2026-12-21, commit `4f591ca`, 72 documents, one run, service on
 `127.0.0.1:8000`, three tokens, one per role, in the git-ignored `.env`):
 
 | Question | Role | Result |
@@ -221,7 +221,7 @@ tokens in and 2,255 out, plus three rewrites). The first attempt sent a malforme
 `Authorization` header from a shell quoting mistake: all four requests got 401 and wrote no
 row, which is what the design says should happen.
 
-**Demo-script run** (2026-12-21, commit `2b242e1`, 72 documents, one run):
+**Demo-script run** (2026-12-21, commit `08ec9eb`, 72 documents, one run):
 
 | Scene | Question and role | Result |
 | --- | --- | --- |
@@ -237,11 +237,11 @@ about $0.09 with the rewrites.
 ## The regression eval
 
 `make eval`, role `manager`, **one run**, 48 questions (38 answerable, 10 unanswerable). 2026-12-21
-(UTC), commit `d6cb3f2`, 72 documents / 4,103 chunks, answer, rewrite and judge all
+(UTC), commit `adc98cb`, 72 documents / 4,103 chunks, answer, rewrite and judge all
 `claude-opus-5-5`, graded by the model. 0 errors. $2.35 (rewrite $0.20, answer $1.61, judge
 $0.53).
 
-| Measure | Week 4, 1 run (`d6cb3f2`) | Week 3, per run, 3 runs (`061a68d`) |
+| Measure | Week 4, 1 run (`adc98cb`) | Week 3, per run, 3 runs (`8670b0b`) |
 | --- | --- | --- |
 | Correct, of 38 | 34 | 32, 35, 33 |
 | Wrong | 0 | 1, 0, 0 |

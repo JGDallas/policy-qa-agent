@@ -16,7 +16,7 @@ one table, the first is the commit the run was made at.
 
 Week 2 ended with five answerable questions that `vector+rewrite` did not find in the top 8:
 s01, s06, f08, f11 and f19. Before changing anything, `make eval-misses` was run on them
-(2026-12-20, commit `6d89d29`, 30 documents / 2,182 chunks, one run, 5 rewrite calls, $0.024).
+(2026-12-20, commit `f218f38`, 30 documents / 2,182 chunks, one run, 5 rewrite calls, $0.024).
 The "deep rank" is the position of the labelled chunk when every chunk in the corpus is ordered
 by vector distance, so it shows whether a miss is near (9) or far (400).
 
@@ -41,13 +41,13 @@ Each was made after reading the labelled text. "The lead" in this file and in th
 
 | Question | Change | Why | Commit |
 | --- | --- | --- | --- |
-| f08 | second label, section 140.4 | states the same rule | `ba53941` |
-| s06 | second label, outpatient guide | states the rule for a clinic | `ba53941` |
-| f19 | second label (`uci-charity-care`, "II. SETTING") and a reference naming both hospitals | in the judge check the judge called the answer correct where the week-2 hand check had said partial: the answer is right for UCI Health, whose policy also covers physician fees, and the reference had not named the hospital | `586df31` |
-| f20 | second label (`utmc-hand-hygiene`, "(D) Procedure") and a reference saying the two documents differ | the answer correctly reported that the Toledo policy and the CDC differ; the reference gave only the CDC side, so the judge said "wrong" | `586df31` |
-| g02 | reference corrected: it no longer says "or the set fee", which its passage does not say | found in review before the paid run | `061a68d` |
-| g05 | second label, section 20.5.3 | that section states the same supervision rule | `061a68d` |
-| g01, g02, g05, g06, g08, g10, f10, f20 | references reworded | a read-only check found runs of more than five consecutive words copied from the labelled passage; reworded after the README run (`061a68d`) with the meaning unchanged and no rerun | final fix wave, after `136cdd9` |
+| f08 | second label, section 140.4 | states the same rule | `2d72179` |
+| s06 | second label, outpatient guide | states the rule for a clinic | `2d72179` |
+| f19 | second label (`uci-charity-care`, "II. SETTING") and a reference naming both hospitals | in the judge check the judge called the answer correct where the week-2 hand check had said partial: the answer is right for UCI Health, whose policy also covers physician fees, and the reference had not named the hospital | `19c0b8a` |
+| f20 | second label (`utmc-hand-hygiene`, "(D) Procedure") and a reference saying the two documents differ | the answer correctly reported that the Toledo policy and the CDC differ; the reference gave only the CDC side, so the judge said "wrong" | `19c0b8a` |
+| g02 | reference corrected: it no longer says "or the set fee", which its passage does not say | found in review before the paid run | `8670b0b` |
+| g05 | second label, section 20.5.3 | that section states the same supervision rule | `8670b0b` |
+| g01, g02, g05, g06, g08, g10, f10, f20 | references reworded | a read-only check found runs of more than five consecutive words copied from the labelled passage; reworded after the README run (`8670b0b`) with the meaning unchanged and no rerun | final fix wave, after `a468378` |
 
 Coarse labels. Some grown questions carry labels on wide sections, so a hit is easy to get
 there. Chunks carrying each question's labels at the final corpus (the `chunks` column of the
@@ -71,7 +71,7 @@ hit@8 is the number of questions whose labelled section was among the 8 passages
 
 ### Fresh questions, before and after the corpus grew
 
-| Mode | 30 docs, 2026-12-20, `ba53941`, 5 runs | 73 docs, 2026-12-20, `58c0da3`, 5 runs | 72 docs, 2026-12-20, `061a68d`, 5 runs |
+| Mode | 30 docs, 2026-12-20, `2d72179`, 5 runs | 73 docs, 2026-12-20, `b890659`, 5 runs | 72 docs, 2026-12-20, `8670b0b`, 5 runs |
 | --- | --- | --- | --- |
 | vector | 16 16 16 16 16 | 16 16 16 16 16 | 16 16 16 16 16 |
 | hybrid | 14 14 14 14 14 | 13 13 13 13 13 | 13 13 13 13 13 |
@@ -81,7 +81,7 @@ hit@8 is the number of questions whose labelled section was among the 8 passages
 | hybrid+rewrite+rerank | 17 17 17 16 17 | 17 17 18 17 17 | 18 17 18 18 18 |
 
 **Caveat on the 30 to 73 document comparison.** It is not a pure corpus comparison. The f19
-question gained its second label in Task 2 (`586df31`), after the 30-document runs and before
+question gained its second label in Task 2 (`19c0b8a`), after the 30-document runs and before
 the 73-document ones, and f19 is now found at rank 1 by vector search. So up to one question of
 any gain from 30 to 73 documents is the label, not the corpus. The 72-document column is at a
 later commit with the same labels as the 73-document one, minus one removed document
@@ -93,7 +93,7 @@ well: `vector+rewrite` held at 17 or 18 of 20, and plain `vector` stayed at 16 o
 
 ### Seen questions (reported, not used to decide)
 
-| Mode | 30 docs, `ba53941`, 5 runs | 73 docs, `58c0da3`, 5 runs | 72 docs, `061a68d`, 5 runs |
+| Mode | 30 docs, `2d72179`, 5 runs | 73 docs, `b890659`, 5 runs | 72 docs, `8670b0b`, 5 runs |
 | --- | --- | --- | --- |
 | vector | 6 6 6 6 6 | 6 6 6 6 6 | 6 6 6 6 6 |
 | hybrid | 5 5 5 5 5 | 5 5 5 5 5 | 5 5 5 5 5 |
@@ -104,7 +104,7 @@ well: `vector+rewrite` held at 17 or 18 of 20, and plain `vector` stayed at 16 o
 
 ### Grown questions, 72 documents only
 
-New this week (`evals/grown.yaml`, 10 answerable questions). 2026-12-20, `061a68d`, 72
+New this week (`evals/grown.yaml`, 10 answerable questions). 2026-12-20, `8670b0b`, 72
 documents, 5 runs.
 
 | Mode | hit@8 of 10, five runs |
@@ -120,7 +120,7 @@ documents, 5 runs.
 
 The week-2 rule (simplest mode within one question of the best) was applied again at the final
 corpus, with the fresh and grown sets deciding and the seen set reported, as the Task 1 ruling
-set out. Sum of the two sets' medians over 5 runs, 2026-12-20, `061a68d`, 72 documents:
+set out. Sum of the two sets' medians over 5 runs, 2026-12-20, `8670b0b`, 72 documents:
 
 | Mode | Fresh median + grown median | Sum | Lowest of the five run sums |
 | --- | --- | --- | --- |
@@ -142,14 +142,14 @@ What the final retrieval tables show about particular questions (72 documents, 5
   modes. f13 is found by `vector+rewrite` in 3 of 5 runs.
 - g06 is found in 5, 5 and 4 of 5 runs by `vector+rewrite`, `hybrid+rewrite` and
   `hybrid+rewrite+rerank`, and in 0 of 5 by the three non-rewrite modes (72 documents,
-  commit `061a68d`, `found_in_runs` in `t6-bakeoff-72docs-grown.json`): this is where the
+  commit `8670b0b`, `found_in_runs` in `t6-bakeoff-72docs-grown.json`): this is where the
   rewrite earns its keep on the grown set.
 - Median time for one retrieval, fresh set, run 1 (rewrite call not included): `vector` 0.010 s,
   `hybrid` 0.036 s, `hybrid+rerank` 0.432 s, `vector+rewrite` 0.018 s, `hybrid+rewrite` 0.256 s,
   `hybrid+rewrite+rerank` 0.674 s. The rewrite call itself had a median of 2.286 s on that set.
 
 Where the labelled passage ranks, after the corpus grew (`make eval-misses --rewrite`,
-2026-12-20, `58c0da3`, 73 documents, one run; deep rank question / rewrite):
+2026-12-20, `b890659`, 73 documents, one run; deep rank question / rewrite):
 
 | Question | Deep rank, question | Deep rank, rewrite | In top 8 of `vector+rewrite` |
 | --- | --- | --- | --- |
@@ -163,7 +163,7 @@ Where the labelled passage ranks, after the corpus grew (`make eval-misses --rew
 
 Single change tried: send 200 results from each search into fusion instead of 50
 (`--candidates 200`). The plan's rule, written before any run: adopt it only if the fresh-set
-median gains at least 2. 2026-12-20, `ba53941`, 30 documents, `vector+rewrite`, 5 runs.
+median gains at least 2. 2026-12-20, `2d72179`, 30 documents, `vector+rewrite`, 5 runs.
 
 | Candidates | Fresh hit@8 of 20, five runs | Median, min | Seen hit@8 of 8, five runs |
 | --- | --- | --- | --- |
@@ -185,7 +185,7 @@ the system, not by the owner. Agreement between the two is agreement between two
 a model produced. It is some evidence, not proof of correctness.
 
 **Check 1: the 28 week-2 answers with status `answered`, plus controls.** 2026-12-20, commit
-`8f50103`, 30 documents. The judge graded each of the 28 saved answers against the new
+`9a1a564`, 30 documents. The judge graded each of the 28 saved answers against the new
 references and its verdict was compared with the week-2 hand verdict. Controls: the reference
 itself as the answer for 5 questions (it must be `answers_correctly`), and one fixed off-topic
 sentence as the answer for 5 questions (it must not be). 38 judge calls, 81,078 input and
@@ -195,9 +195,9 @@ sentence as the answer for 5 questions (it must not be). 38 judge calls, 81,078 
 and source URL, and its prompt gained one sentence saying that naming a document or its
 publisher is not a factual statement to check. The reason: in check 1 the judge marked answers
 as unsupported (`supported = false`) for naming a publisher it had not been shown. 2026-12-20,
-commit `586df31`, same inputs, 38 calls, 88,917 input and 8,995 output tokens, $0.54.
+commit `19c0b8a`, same inputs, 38 calls, 88,917 input and 8,995 output tokens, $0.54.
 
-| | Check 1 (`8f50103`) | Check 2 (`586df31`) |
+| | Check 1 (`9a1a564`) | Check 2 (`19c0b8a`) |
 | --- | --- | --- |
 | Agreed with the week-2 hand verdict | 26 of 28 | 26 of 28 |
 | Disagreements | f19, f20 | f19, f10 |
@@ -214,7 +214,7 @@ What each disagreement was:
   reference.
 - **f20**: hand check said correct, judge said wrong (check 1 only). The reference gave only the
   CDC side, and the answer correctly said the Toledo policy and the CDC differ. A reference
-  defect, fixed in `586df31`.
+  defect, fixed in `19c0b8a`.
 - **f10**: hand check said correct. In check 1 the judge agreed; in check 2 it said wrong,
   because the answer adds that audio-video supervision could qualify, which the reference does
   not say. This is the one verdict that changed between two runs on identical input (same
@@ -233,7 +233,7 @@ questions each; they do not show how it treats an answer that is nearly right.
 ### Baseline
 
 `make eval`, one run, all 35 questions of `seen.yaml` and `fresh.yaml`. 2026-12-20, commit
-`586df31`, 30 documents / 2,182 chunks. 0 errors.
+`19c0b8a`, 30 documents / 2,182 chunks. 0 errors.
 
 | Of the 28 answerable | Count |
 | --- | --- |
@@ -262,9 +262,9 @@ Same 35 questions, 30 documents, one run each. 2026-12-20.
 
 | Option | Commit | Correct of 28 | Wrong | Partial (answerable + unanswerable) | Refused (answerable + unanswerable) | Supported | Dollars |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Baseline, week-2 prompt | `586df31` | 24 | 0 | 3 + 1 | 1 + 6 | 26 of 28 judged | $1.91 |
-| Third status | `0b4e1e8` | 26 | 0 | 2 + 3 | 0 + 4 | 27 of 31 | $1.97 |
-| Prompt change | `eba9350` | 26 | 0 | 0 + 1 | 2 + 6 | 24 of 27 | $1.80 |
+| Baseline, week-2 prompt | `19c0b8a` | 24 | 0 | 3 + 1 | 1 + 6 | 26 of 28 judged | $1.91 |
+| Third status | `ab69cc7` | 26 | 0 | 2 + 3 | 0 + 4 | 27 of 31 | $1.97 |
+| Prompt change | `1d77869` | 26 | 0 | 0 + 1 | 2 + 6 | 24 of 27 | $1.80 |
 
 **Third status.** The service marked 9 rows partial. That was all 5 rows the judge graded
 partial (s01, f11, s09, f22, f25), but also 4 rows the judge graded correct (f18, f19, s06,
@@ -293,7 +293,7 @@ refuse instead of describing nearby passages. Reading the table: the rise of cor
 repeatable (above), and retrieval varies between runs: f13 was refused in the baseline because
 its label was not retrieved that run. The rule only asks that correct not fall.
 
-The third-status code was built, measured and reverted (`0b4e1e8` then `c58356c`), so the
+The third-status code was built, measured and reverted (`ab69cc7` then `22f7071`), so the
 history holds both the code and the revert. The final tree has no trace of it.
 
 ## The corpus: 30 to 72 documents
@@ -301,8 +301,8 @@ history holds both the code and the revert. The final tree has no trace of it.
 | | Documents | Chunks |
 | --- | --- | --- |
 | Week 1 and 2 | 30 | 2,182 |
-| After Task 4 ingest (`58c0da3`) | 73 | 4,109 |
-| After `mshs-social-media` was dropped (`9fd208d`) | 72 | 4,103 |
+| After Task 4 ingest (`b890659`) | 73 | 4,109 |
+| After `mshs-social-media` was dropped (`eb704c9`) | 72 | 4,103 |
 
 43 documents were added: 21 federal and 22 hospital or clinic documents (15 of those 22 are
 staff policies, 15 come from the University of Toledo, counted from the document ids). They were
@@ -351,7 +351,7 @@ over the three question files, its median hit@8 is no lower than Opus's and its 
 lower than Opus's minimum. If there is a candidate, run the eval once with the cheapest one and
 switch only if correct is within 1 and wrong does not rise. Otherwise the rewrite stays on Opus.
 
-2026-12-20, commit `061a68d`, 72 documents, mode `vector+rewrite`, 5 runs, three files (38
+2026-12-20, commit `8670b0b`, 72 documents, mode `vector+rewrite`, 5 runs, three files (38
 answerable questions), 190 rewrite calls per model. The Opus arm is the `vector+rewrite` rows
 of the retrieval bake-off above.
 
@@ -371,7 +371,7 @@ from a bill.
 
 ## The final eval (the README run)
 
-**2026-12-21 (UTC, the date the eval header printed), commit `061a68d`, 72 documents / 4,103 chunks, 3 runs, 48 questions per run (38
+**2026-12-21 (UTC, the date the eval header printed), commit `8670b0b`, 72 documents / 4,103 chunks, 3 runs, 48 questions per run (38
 answerable and 10 unanswerable), answer, rewrite and judge all `claude-opus-5-5`. 0 errors.**
 This is the run the README quotes. Command: `make eval RUNS=3`.
 
@@ -457,7 +457,7 @@ from a bill. Ledger kept during the work:
 
 **$17.14 of the $25 cap for weeks 3 and 4 is spent; $7.86 is left for week 4.**
 
-**One eval run.** From the README run, 2026-12-21, `061a68d`, 72 documents, per run of 48
+**One eval run.** From the README run, 2026-12-21, `8670b0b`, 72 documents, per run of 48
 questions (tokens are input / output):
 
 | | Run 1 | Run 2 | Run 3 |
@@ -509,7 +509,7 @@ review are not in the ledger.
   limit. Both are ECS tech debt 325.
 - `uci-dress-code` is loaded from a saved copy (ECS tech debt 324). A fresh clone builds 71 of 72 documents and
   s03's label does not resolve there. Week 4's notes must say so.
-- Tech debt 323 (partial answers) is resolved by the prompt change; f22 was graded partial by the judge in both the baseline (`586df31`) and the prompt-change run (`eba9350`), and was refused in all 3 README runs (`061a68d`). Tech debt 320 (the s01 retrieval miss) is now medium severity.
+- Tech debt 323 (partial answers) is resolved by the prompt change; f22 was graded partial by the judge in both the baseline (`19c0b8a`) and the prompt-change run (`1d77869`), and was refused in all 3 README runs (`8670b0b`). Tech debt 320 (the s01 retrieval miss) is now medium severity.
 - Not done on purpose (the plan's deferred list): chunker changes, any change to the six modes
   or the fusion constant, prompt caching and batch pricing, parallel eval workers, and the audit
   log and roles (week 4).

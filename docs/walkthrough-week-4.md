@@ -1,6 +1,6 @@
 # Week 4 reading guide
 
-Paths are relative to the repo root. Line numbers were correct at commit `e246ef2` (the commit
+Paths are relative to the repo root. Line numbers were correct at commit `776313a` (the commit
 this guide was written on top of); if they have drifted, search for the name. Run `make up`
 first: the access and audit tests read the real database, and without it they are skipped. No
 test in this guide calls the Anthropic API: each one uses a fake answerer or retrieves only.
@@ -107,7 +107,7 @@ numbers it produced are in `docs/week-4-notes.md`.
 
 ## Five small changes to try
 
-Each was run at commit `e246ef2` by the agent that wrote this guide: the change was made, the
+Each was run at commit `776313a` by the agent that wrote this guide: the change was made, the
 named test was run and failed as described, then the file was restored with
 `git checkout -- <file>`. The `git diff` was empty afterwards. None calls the API. They need the
 database running (`make up`) only where stated. After each, undo it before trying the next.

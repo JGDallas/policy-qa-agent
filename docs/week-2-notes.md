@@ -2,7 +2,7 @@
 
 ## Retrieval bake-off
 
-Run 2026-12-19 at commit `1c2506f`, one run per question set, against the week-1 corpus
+Run 2026-12-19 at commit `6092a1a`, one run per question set, against the week-1 corpus
 (30 documents, 2,182 chunks). Command: `make eval-retrieval`, then
 `make eval-retrieval SET=evals/seen.yaml`. `k = 8`, `CANDIDATES = 50`.
 
@@ -157,7 +157,7 @@ Seen set:
 
 **This is a hand check, not an eval.** The judge is the agent that built the system: it read
 each answer beside the labelled section and decided by eye. Week 3 replaces this with a
-graded eval. One run, 2026-12-20, at commit `b933a2e` (the answer prompt with the
+graded eval. One run, 2026-12-20, at commit `e8ea60a` (the answer prompt with the
 no-Markdown sentence), same corpus as the bake-off (30 documents, 2,182 chunks). All 35
 questions in `evals/seen.yaml` and `evals/fresh.yaml` went through
 `python -m policyqa.answer "<question>" --json` with the defaults: `vector+rewrite`, 8
@@ -262,7 +262,7 @@ answer cited it; `matches` is the read-by-eye verdict against the labelled secti
 Other things seen while reading:
 
 - **Markdown:** none of the 35 answers contains `*` or a line starting with `-` or a number
-  and a full stop. The prompt sentence added at `b933a2e` held on this run.
+  and a full stop. The prompt sentence added at `e8ea60a` held on this run.
 - **Stitched quotes read roughly.** Cited spans are the passage's own words, so some
   sentences change case or grammar mid-way ("It also applies if For RHCs only, the patient
   has…" in s05; "The Claims Processing Manual says The FQHC or RHC reports…"). The content

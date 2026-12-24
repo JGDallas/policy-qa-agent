@@ -1,7 +1,7 @@
 # Demo script: policy Q&A over public documents (5 to 7 minutes)
 
-**Recording and publishing are the owner's.** This is a script for a screen recording. Nobody
-has recorded it, and nothing here says where it may be posted. Every question was asked again on
+This is a script for a screen recording. A captioned version without a voice was recorded on
+2026-12-24. It is not in this repository. Every question was asked again on
 2026-12-22 or 23, during or after the week-5 changes; each scene says when. The model words an answer a
 little differently each time, so read the answer on screen before you talk about it.
 
@@ -57,7 +57,7 @@ box; it stays in that tab only.
 
 - **Type:** `I got married and changed my name, address and phone number. What do I have to tell HR, and how long do I have to bring in the paperwork?` (question g07, `evals/grown.yaml`)
 - **Point at:** the answer text with its numbered markers, then the Sources list below it. Two things should be there: tell HR about all of the changes right away, and bring the legal papers within 30 days. The source is the HR manual of UMC in Las Vegas.
-- **Measured 2026-12-23 (commit `554ba9e`, asked once as `manager` in the container):** both halves in the answer, after 6 seconds. Asked on 2026-12-22 with the same retrieval (commit `2116b2a`), it was graded correct and supported. An earlier run that day missed "right away"; the cause is fixed (`docs/week-5-notes.md`).
+- **Measured 2026-12-23 (commit `8b56c27`, asked once as `manager` in the container):** both halves in the answer, after 6 seconds. Asked on 2026-12-22 with the same retrieval (commit `ae58079`), it was graded correct and supported. An earlier run that day missed "right away"; the cause is fixed (`docs/week-5-notes.md`).
 
 ## Scene 2: the citation opens the source (manager token, 30 seconds)
 
@@ -69,20 +69,20 @@ box; it stays in that tab only.
 
 - **Type:** `How many days of paid bereavement leave does staff get when a family member dies?` (question g13, `evals/grown.yaml`)
 - **Point at:** the reply "I can't find that in the policies." with no sources under it. Say that the documents do not contain it, so the service says so instead of guessing.
-- **Measured 2026-12-22 (commit 0a7fe8c, the graded run):** refused, as were all 10 questions the documents do not answer. The page showed the sentence and no sources.
+- **Measured 2026-12-22 (commit 3793e62, the graded run):** refused, as were all 10 questions the documents do not answer. The page showed the sentence and no sources.
 
 ## Scene 4: the same question, two roles (front_desk token, then manager token, about 1.5 minutes)
 
 - **Type:** `I got married and changed my name, address and phone number. What do I have to tell HR, and how long do I have to bring in the paperwork?` (g07 again)
 - **Do:** ask it with the `front_desk` token first, then paste the `manager` token and ask again (Scene 1 already shows the manager result; re-ask so both appear in one take).
 - **Point at:** the Sources list. The HR manual is a `management` document, so a `front_desk` user's answer cannot draw on it.
-- **Measured 2026-12-23** (commit `7ccbcbf`, asked once on the running service): the front desk got "I can't find that in the policies." after 4 seconds. The manager's answer is the one of Scene 1.
+- **Measured 2026-12-23** (commit `11eedc9`, asked once on the running service): the front desk got "I can't find that in the policies." after 4 seconds. The manager's answer is the one of Scene 1.
 
 ## Scene 5: a policy that says two things (manager token, 45 seconds)
 
 - **Type:** `I have a complaint about a rule my manager is enforcing. Can HR help me with it?` (question c09, `evals/conflicts.yaml`)
 - **Point at:** the two halves in the answer. HR may help settle the matter while it is informal, at any point; HR may not help the employee prepare or present the case. Both sentences are on page 2 of the University of Toledo's dispute policy, a few paragraphs apart. Say that a tool that reads only the best match could give one of them as the whole rule.
-- **Measured 2026-12-22 (commit 0a7fe8c, the graded run):** both halves reported, graded correct and supported, and right in the second reading too. Of the ten questions of this kind, eight were right in both. Asked again on the running service on 2026-12-23 (commit `7ccbcbf`): both halves again, after 9 seconds.
+- **Measured 2026-12-22 (commit 3793e62, the graded run):** both halves reported, graded correct and supported, and right in the second reading too. Of the ten questions of this kind, eight were right in both. Asked again on the running service on 2026-12-23 (commit `11eedc9`): both halves again, after 9 seconds.
 
 ## Scene 6: the audit log (terminal, about 1 minute)
 
@@ -105,7 +105,7 @@ make eval
 ```
 
 - **Point at:** "Latest run" under "Scores" in the README: 45 of 48 answerable questions correct, 3 partly, none wrong; 10 of 10 unanswerable refused; on policies that contradict themselves, 10 of 10 by the judge and 8 of 10 in the second reading. Say that models did both gradings, in one run, and that nobody at a clinic has used it.
-- **Measured 2026-12-22**, commit 0a7fe8c, 71 documents.
+- **Measured 2026-12-22**, commit 3793e62, 71 documents.
 
 ## Closing line
 
