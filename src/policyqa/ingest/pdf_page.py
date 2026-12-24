@@ -20,6 +20,8 @@ MARGIN_SHARE = 1 / 8
 # The lines of a taller header follow each other without a blank line in between. With one, the next
 # line would be at least twice its letter size away.
 LINE_SPACING = 1.9
+# The same inside a title. Word leaves more below each paragraph.
+TITLE_SPACING = 1.45
 # DRAFT, printed across the page.
 WATERMARK_POINTS = 30
 # A page is a scan if pictures cover this much of it, and it has fewer words than this.
@@ -106,12 +108,12 @@ class PdfLine:
         return sum(any(map(str.isalpha, text)) for _, text in self.parts) > 1
 
     def goes_on(self, above: "PdfLine") -> bool:
-        """True for the second line of a title: it has the same look, and no space in between."""
+        """True for the second line of a title: the same look, and little space in between."""
         if not (self.place and above.place and self.is_bold == above.is_bold) or self.has_cells:
             return False
         smaller, larger = sorted((self.letter_size, above.letter_size))
         distance = self.place.from_top[0] - above.place.from_top[0]
-        return larger <= SAME_SIZE * smaller and 0 < distance <= LINE_SPACING * larger
+        return larger <= SAME_SIZE * smaller and 0 < distance <= TITLE_SPACING * larger
 
     def _is_at(self, start: float, column: float) -> bool:
         return abs(start - column) < SAME_COLUMN * self.letter_size

@@ -212,3 +212,176 @@ def test_titles_that_the_contents_name_are_enough(tmp_path):
 def test_two_lines_that_stand_out_are_no_titles(tmp_path):
     policy = f"20# Hand Hygiene\n{TEXTS[1]}\n\n**Take off your rings**\nPut them away."
     assert sections(tmp_path, policy) == ["File name"]
+
+
+def with_header(text: str, size: int = 14, font: str = "Helvetica-Bold") -> Page:
+    """The same page below the name of the clinic, which every page has at the top."""
+    return {40: Text("Riverside Family Clinic", size, font), **page(text)}
+
+
+def sections_of(folder: Path, *pages: Page) -> list[str]:
+    blocks = extract(pdf_file(folder / "policy.pdf", *pages), "pdf")
+    return [chunk.section_path for chunk in chunk_blocks(blocks, "File name")]
+
+
+THREE_PAGES = [
+    "PURPOSE\nTo keep our patients safe from what we carry from one room to the next.",
+    "PROCEDURE\nStaff wash their hands before each patient and after each patient.",
+    "RECORDS\nThe log hangs next to the door. The manager looks at it on Fridays.",
+]
+
+
+def test_the_header_of_every_page_is_no_title(tmp_path):
+    pages = [with_header(text) for text in THREE_PAGES]
+    assert sections_of(tmp_path, *pages) == ["PURPOSE", "PROCEDURE", "RECORDS"]
+
+
+def test_numbered_titles_may_start_on_the_second_page_below_a_header(tmp_path):
+    pages = [
+        "Please read this policy once a year and ask the manager if you have a question.",
+        "**1. Purpose**\nTo keep our patients safe from what we carry around.\n\n"
+        "**2. Records**\nThe log hangs next to the door and the manager looks at it.",
+        "Staff keep the log for two years and then throw it away.",
+    ]
+    found = sections_of(tmp_path, *(with_header(text, size=11) for text in pages))
+    assert found[-2:] == ["1. Purpose", "2. Records"]
+
+
+def test_numbered_titles_may_follow_the_contents(tmp_path):
+    text = """
+14# **Hand Hygiene**
+
+This policy is for all staff. Read it once a year and ask if you have a question.
+
+**Contents**
+1. Purpose
+2. Procedure
+3. Gloves
+
+**1. Purpose**
+To keep our patients safe from what we carry from one room to the next.
+
+**2. Procedure**
+Staff wash their hands before each patient. The gel hangs next to the door.
+**Take off your rings**
+Put them in your pocket or in the locker.
+
+**3. Gloves**
+Staff wear gloves when they draw blood. They change them for each patient.
+**Do not wash gloves**
+Throw them in the bin and take new ones.
+**Ask for your size**
+The desk orders them for you each month.
+"""
+    rule = next(section for section, body in passages(tmp_path, text) if "draw blood" in body)
+    assert rule == "3. Gloves"
+
+
+def spaced(*lines: tuple[int, str]) -> Page:
+    """Lines of 12 points, each this far below the one before. Stars stand around bold ones."""
+    place, found = 90, {}
+    for space, words in lines:
+        place += space
+        font = "Helvetica-Bold" if words.startswith("**") else "Helvetica"
+        found[place] = Text(words.strip("*"), 12, font)
+    return found
+
+
+def test_a_little_space_ends_a_title(tmp_path):
+    """Word leaves 6 points below each paragraph."""
+    text = "To keep our patients safe from what we carry around."
+    lines = [(20, "**Purpose**"), (20, text), (20, "**Procedure**"), (20, "**At the Desk**")]
+    lines += [(20, text), (20, "**Records**"), (20, text)]
+    assert "At the Desk" in sections_of(tmp_path, spaced(*lines))
+
+
+@pytest.mark.parametrize(
+    "title", ["24-hour phone line", "What to Do When a Patient Faints in the Waiting Room"]
+)
+def test_a_title_may_start_with_a_number_or_stand_above_lettered_steps(tmp_path, title):
+    text = f"""
+**Purpose**
+To keep our patients safe from what we carry from one room to the next.
+
+**{title}**
+a. Call the nurse and stay with the patient.
+b. Lay the patient on the floor.
+
+**Records**
+The log hangs next to the door. The manager looks at it on Fridays.
+
+**Training**
+Each person learns this in the first week and again every year.
+"""
+    assert title in sections(tmp_path, text)
+
+
+def test_a_tall_header_does_not_go_on_in_the_title_below_it(tmp_path):
+    header = {
+        36: Text("Riverside Family Clinic", 11, "Helvetica-Bold"),
+        50: Text("Staff Handbook", 11, "Helvetica-Bold"),
+        64: Text("Revised May 2026", 11, "Helvetica-Bold"),
+    }
+    text = "the manager looks at the log on Fridays and signs it with a blue pen."
+    pages = [
+        {**header, 79: Text(first, 11, "Helvetica-Bold"), 93: Text(f"{first}: {text}")}
+        | {130: Text(second, 11, "Helvetica-Bold"), 144: Text(f"{second}: {text}")}
+        for first, second in (("Purpose", "Hours"), ("Refunds", "Records"), ("Falls", "Phones"))
+    ]
+    assert sections_of(tmp_path, *pages) == [
+        *("Purpose", "Hours", "Refunds", "Records", "Falls", "Phones")
+    ]
+
+
+BOX = "**Policy Number 12**\n\n**Effective May 1, 2026**\n\n**Owner Dana Lee, RN**\n\n"
+WARNINGS = ["Do not freeze", "Call us first", "Never recap"]
+
+
+@pytest.mark.parametrize(
+    ("titles", "size", "before", "warnings"),
+    [
+        (["POLICY", "PROCEDURE"], "", BOX, []),
+        (["Policy:", "Procedure:"], "", "", WARNINGS),
+        (["PURPOSE", "VACCINE", "SHARPS"], "16# ", "", WARNINGS),
+    ],
+    ids=["lines of a box", "bold warnings", "larger warnings"],
+)
+def test_a_few_bold_lines_do_not_replace_the_titles(tmp_path, titles, size, before, warnings):
+    """The titles look like the text."""
+    text = "The nurse writes it on the log, and the manager looks at it on Fridays.\n"
+    notes = [f"{size}**{warning}**\n{text}" for warning in warnings]
+    first, *others = titles
+    policy = f"{before}{first}\n{text}{''.join(notes[:1])}\n"
+    policy += "\n".join(f"{title}\n{text}" for title in others) + "".join(notes[1:])
+    assert [s for s in sections(tmp_path, policy) if s != "File name"] == titles
+
+
+def test_larger_names_do_not_replace_the_titles_below_them(tmp_path):
+    text = "Ask the manager two weeks before, and bring a note from the doctor."
+    chapters = {"Time Off": ("1.1 Vacation", "1.2 Sick Days"), "Pay": ("2.1 Days", "2.2 Overtime")}
+    chapters["Conduct"] = ("3.1 Clothes", "3.2 Phones")
+    policy = "\n".join(
+        f"16# **{name}**\n" + "".join(f"{title}\n{text}\n\n" for title in titles)
+        for name, titles in chapters.items()
+    )
+    found = sections(tmp_path, policy)
+    assert [s for s in found if s != "File name"] == [t for pair in chapters.values() for t in pair]
+
+
+def test_a_header_on_many_pages_does_not_replace_two_titles(tmp_path):
+    text = "The manager looks at the log on Fridays, and the nurse signs it at noon."
+    pages = [f"POLICY\n{text}", f"PROCEDURE\n{text}", f"{text} One.", f"{text} Two."]
+    found = sections_of(tmp_path, *(with_header(page, size=11) for page in pages))
+    assert found == ["POLICY", "PROCEDURE"]
+
+
+def test_bold_warnings_below_numbered_titles_are_text_in_a_file_with_a_header(tmp_path):
+    text = "The manager looks at the log on Fridays, and the nurse signs it at noon."
+    pages = [text]
+    for title, warning in (
+        *(("1. Purpose", "Do not freeze"), ("2. Vaccine", "Call us first")),
+        ("3. Sharps", "Never recap"),
+    ):
+        pages.append(f"\n**{title}**\n{text}\n**{warning}**\n{text}")
+    found = sections_of(tmp_path, *(with_header(page, size=11) for page in pages))
+    assert found == ["File name", "1. Purpose", "2. Vaccine", "3. Sharps"]

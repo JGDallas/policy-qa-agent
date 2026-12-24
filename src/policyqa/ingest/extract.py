@@ -372,11 +372,13 @@ def _text_area(lines: list[str], furniture: Collection[int]) -> slice:
 
 @dataclass(frozen=True)
 class _Contents:
-    """What the dotted table of contents says. Numbered titles are left out: they need no help."""
+    """The titles that need help to be found: those that the dotted table of contents names, without
+    the numbered ones, and those known by their look, see `_plain_titles`.
+    """
 
     pages: set[int]  # where it stands itself
-    # Page of the file -> the titles there and their levels. It is 0 if every section is named, so
-    # all other headings are inside one; else 1.
+    # Page of the file -> the titles there and their levels. For those in the table it is 0 if every
+    # section is named, so all other headings are inside one; else 1. By their look: 1 to 4.
     titles_on: dict[int, list[tuple[str, int]]]
 
     def keys_on(self, page: int) -> dict[str, int]:
@@ -767,7 +769,7 @@ def _with_heading_levels(
     """Each line with its heading level, revision notes removed and wrapped titles made whole, and
     whether it stands out.
 
-    `titles` are the keys and levels of the titles that the table of contents names on this page,
+    `titles` are the keys and levels of the titles on this page that need help, see `_Contents`,
     `dotted_titles` the positions of titles such as "3. Children". The level comes from a title's
     first line, because a whole title may be longer than one line is allowed to be and still count
     as a heading.
@@ -1365,7 +1367,7 @@ def _mark_lines_that_stand_out(pages: list[PdfPage]) -> None:
 
 @dataclass(frozen=True)
 class _PlainTitle:
-    """A line that stands out and may be a title such as "Purpose", with its second line."""
+    """A line that stands out and may be a title such as "Purpose", with those it goes on in."""
 
     page: int
     lines: list[PdfLine]
@@ -1382,9 +1384,10 @@ class _PlainTitle:
     def is_title(self) -> bool:
         """False for a sentence, a step or the head of a table that somebody made bold."""
         text, first_letter = self.text, next(filter(str.isalpha, self.text), "")
-        goes_on = text.endswith(":") or self.below.clean_text[:1].islower()
+        below = self.below.clean_text
+        goes_on = text.endswith(":") or (below[:1].islower() and not LIST_STEP.match(below))
         return (
-            first_letter.isupper()
+            (first_letter.isupper() or re.match(r"\d+-[a-z]", text))  # "24-hour phone line"
             and len(text) <= (MAX_LABEL_CHARS if goes_on else MAX_HEADING_CHARS)
             and not text.endswith((".", ";", ","))
             and not any(sign.search(text) for sign in NOT_IN_A_PLAIN_TITLE)
@@ -1395,16 +1398,17 @@ class _PlainTitle:
 def _plain_titles(pages: list[PdfPage]) -> dict[int, list[tuple[str, int]]]:
     """The titles such as "Purpose" on each page, and their levels: the larger, the higher.
 
-    Word prints its headings like that, with neither a number nor capitals. In a file with titles
-    of another kind there are none, because there such a line may be a warning or a name.
+    Word prints its headings like that, with neither a number nor capitals. In a file with enough
+    titles of another kind there are none, because there such a line may be a warning or a name.
     """
+    headers = _repeated_in_margin(pages)
     found = [
         title
         for number, page in enumerate(pages, start=1)
-        for title in _lines_with_one_look(number, page)
+        for title in _lines_with_one_look(number, page, headers)
         if title.is_title()
     ]
-    if _has_titles_of_another_kind(pages, found):
+    if _has_titles_of_another_kind(pages, found, headers):
         return {}
     sizes = _sizes_of_levels(found)
     upper = [title for title in found if _level(title, sizes) <= 2]
@@ -1421,24 +1425,41 @@ def _plain_titles(pages: list[PdfPage]) -> dict[int, list[tuple[str, int]]]:
     return dict(titles_on)
 
 
-def _lines_with_one_look(number: int, page: PdfPage) -> Iterator[_PlainTitle]:
-    """The lines of a page that stand out. Those with no space in between go together."""
+def _lines_with_one_look(number: int, page: PdfPage, headers: set[str]) -> Iterator[_PlainTitle]:
+    """The lines of a page that stand out. Those with little space in between go together, but a
+    line of the header stands alone.
+    """
     lines: list[PdfLine] = []
     for line in [*(line for line in page.lines if line.place), PdfLine()]:
-        if lines and not (line.stands_out and line.goes_on(lines[-1])):
+        if lines and not (
+            line.stands_out
+            and line.goes_on(lines[-1])
+            and not _is_header(line, headers)
+            and not _is_header(lines[-1], headers)
+        ):
             yield _PlainTitle(number, lines, below=line)
             lines = []
         if line.stands_out:
             lines.append(line)
 
 
-def _has_titles_of_another_kind(pages: list[PdfPage], found: list[_PlainTitle]) -> bool:
+def _has_titles_of_another_kind(
+    pages: list[PdfPage], found: list[_PlainTitle], headers: set[str]
+) -> bool:
     """True if the titles of a file are not the `found` ones, or if these are too few.
 
     Titles with a number, in capitals or with a colon may look like the text. But if there are
-    others in larger letters, they are something else: a footnote, a row of a table, a note.
+    more others in larger letters, they are something else: a footnote, a row of a table, a note.
     """
-    lines = [line for page in pages for line in page.lines if line.place]
+    found = [title for title in found if not _is_header(title.lines[0], headers)]
+    lines = [
+        line
+        for page in pages
+        for line in page.lines
+        if line.place
+        and not CONTENTS_TITLE.match(line.clean_text)
+        and not _is_header(line, headers)
+    ]
     texts = [line.clean_text for line in lines]
     if _dotted_titles_that_stand_out(texts, [line.stands_out for line in lines]):
         return True
@@ -1446,7 +1467,14 @@ def _has_titles_of_another_kind(pages: list[PdfPage], found: list[_PlainTitle]) 
     plain = [title for title in found if heading_level(title.text) is None]
     # The lines on a cover follow each other.
     above_text = [title for title in plain if not title.below.stands_out]
-    has_larger = sum(title.lines[0].is_larger for title in above_text) >= enough
+    larger = sum(title.lines[0].is_larger for title in above_text)
+    # Not those with a number such as "1", which may be steps.
+    like_the_text = sum(
+        _is_all_caps_title(text) or _is_label(text) or (heading_level(text) or 0) > 1
+        for line, text in zip(lines, texts, strict=True)
+        if not line.stands_out and not line.in_margin
+    )
+    has_larger = larger >= enough and larger > like_the_text
     others: set[str] = set()  # each once, because one may be the header of every page
     parts = 0
     for line, text in zip(lines, texts, strict=True):
@@ -1459,7 +1487,27 @@ def _has_titles_of_another_kind(pages: list[PdfPage], found: list[_PlainTitle]) 
             return True
         else:
             parts += 1  # "2.1 Weekdays"
-    return len(others) >= enough or len(plain) < max(enough, parts + 1) or _has_contents(pages)
+    if len(others) >= enough or len(above_text) < 2 * len(others):
+        return True
+    return len(plain) < max(enough, parts + 1) or _has_contents(pages)
+
+
+def _repeated_in_margin(pages: list[PdfPage]) -> set[str]:
+    """The letters of the lines that stand in the margin of more than one page."""
+    on_pages = Counter(
+        letters
+        for page in pages
+        for letters in {_letters(line) for line in page.lines if line.in_margin}
+    )
+    return {letters for letters, times in on_pages.items() if times > 1}
+
+
+def _is_header(line: PdfLine, headers: set[str]) -> bool:
+    return line.in_margin and _letters(line) in headers
+
+
+def _letters(line: PdfLine) -> str:
+    return "".join(filter(str.isalpha, line.clean_text))
 
 
 def _has_contents(pages: list[PdfPage]) -> bool:
