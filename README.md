@@ -121,7 +121,8 @@ files well. A changed file is read again, a moved one changes its audience, a de
   or under the one before. The log names most such files (`several_policies_in_one_file`).
 - **Make titles bold or larger than the text, and number them.** Sections come from numbered headings ("2
   Scope", "2. Scope", "2.1 Staff"), titles in capitals, short labels with a colon ("Purpose:") or a contents
-  page. A plain "Purpose", "Section 3 - Records" or "3) Records" is not found, bold or not. If titles look
+  page. Without any of these, bold or larger lines such as "Purpose" are the titles. "3) Records" is not found
+  between numbered titles. If titles look
   like the text, "2. Scope" may be taken for step 2 of a list. Number the parts of section 2 "2.1", "2.2": with
   "1." or "A." an answer often names only the section above. On a web page the sections are its headings.
   The page shown is the one on which the quoted passage starts.

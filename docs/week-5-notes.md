@@ -504,7 +504,8 @@ tables and steps are no longer sections. No line was lost.
 
 Not fixed (ECS tech debt 321), most common first:
 
-- These titles are not sections, bold or not: "Purpose", "Section 3 - Records", "Policy 3: Records", "3) Records"
+- (Titles such as "Purpose" are found since then by their look, in 288 of 300 files with no other kind of title.)
+  These titles are not sections, bold or not: "Purpose", "Section 3 - Records", "Policy 3: Records", "3) Records"
   and those of slides ("When to wash"). Their text stands under the title before, or under the file's name. That is
   75 of the 123 files. In the others the policy's name is missing, see "Third review".
 - In a file whose titles look like its text, the first row of the table above still holds.
