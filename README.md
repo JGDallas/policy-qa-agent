@@ -4,7 +4,7 @@ Staff ask a plain-English question and get an answer with citations to the exact
 document and section, or a clear "I can't find that in the policies" when the documents
 don't cover it. Public documents only: no patient data or protected health information (see `docs/phi-design-note.md`).
 
-**Status (2026-12-23): built and measured. The demo is not recorded and no clinic uses it.** 71
+**Status (2026-12-24): built and measured. No clinic uses it.** 71
 public documents are fetched, split into passages that keep their section path, embedded with
 a local model and searchable. A question gets an answer from Claude with citations to the
 passages it used, or "I can't find that in the policies." In the latest graded run, 45 of 48
@@ -205,8 +205,8 @@ for each today (for several, nothing).
 `docs/demo-script.md` is a script for a 5 to 7 minute screen recording: setup, a cited answer,
 a correct refusal, the same question under two roles, the audit log and the scores. Each scene
 says whether its behaviour was measured (date, commit, run) or only expected. It uses only
-questions that mention no patient. Nobody has recorded it, and nothing in it says where it may
-be posted.
+questions that mention no patient. A captioned recording of under 4 minutes was made on
+2026-12-24. It is not in this repository.
 
 ## What was measured (week 1)
 
@@ -264,20 +264,20 @@ system, one run, not an eval. Week 3 replaced it with the graded eval in "Scores
 From `docs/week-3-notes.md`, which names the date, commit, corpus size and number of runs of
 every table.
 
-- **Corpus** (2026-12-20, the final count at commit `061a68d`): grew from 30 to 72 documents (4,103 passages). 43 were added; one was dropped because its
+- **Corpus** (2026-12-20, the final count at commit `8670b0b`): grew from 30 to 72 documents (4,103 passages). 43 were added; one was dropped because its
   text carries a named staff member's contact details. One original document (`uci-dress-code`)
   was withdrawn by its publisher and was loaded from a saved copy, so a fresh clone built 71 of
   72 documents. It was dropped in week 5; the 71 left could all be downloaded on 2026-12-22.
-- **Retrieval** (2026-12-20, commit `061a68d`, 72 documents, 5 runs): `vector+rewrite` stays
+- **Retrieval** (2026-12-20, commit `8670b0b`, 72 documents, 5 runs): `vector+rewrite` stays
   the mode by the week-2 rule. hit@8 on the 20 fresh questions was 18, 17, 17, 18, 18; plain
   vector search scored 16 on every run. The rewrite stays on `claude-opus-5-5` (same date,
   commit, corpus and 5 runs, 190 rewrite calls per model): Sonnet and Haiku had the same
   median but a lower worst run.
-- **200 candidates per search** (2026-12-20, commit `ba53941`, 30 documents, 5 runs): sending
+- **200 candidates per search** (2026-12-20, commit `2d72179`, 30 documents, 5 runs): sending
   200 candidates instead of 50 did not help. This was not re-measured at 72 documents.
 - **Partial answers** (2026-12-20, 30 documents, one run each): a reply that does not state the
-  answer now becomes "I can't find that in the policies" (prompt change, commit `eba9350`). A
-  third "partly answered" status (commit `0b4e1e8`) was built, flagged 4 of 26 correct answers
+  answer now becomes "I can't find that in the policies" (prompt change, commit `1d77869`). A
+  third "partly answered" status (commit `ab69cc7`) was built, flagged 4 of 26 correct answers
   against a limit of 2, and was dropped.
 
 ## What was measured (week 4)
@@ -287,14 +287,14 @@ every table.
 
 - **Audiences** (corpus at 2026-12-21, 72 documents): 11 are not `all` (6 `management`, 5
   `clinical`). Retagging reaches the database without re-embedding (11 updated, 0 re-embedded).
-- **What roles hide** (2026-12-21, commit `20c7251`, 72 documents, `vector+rewrite`, one run per
+- **What roles hide** (2026-12-21, commit `b9c2a76`, 72 documents, `vector+rewrite`, one run per
   role, retrieval only): hit@8 for `manager` and `front_desk` on `seen` 7 and 7 of 8, `fresh`
   18 and 18 of 20, `grown` 9 and 7 of 10. Only g03 and g07 stop being found for front desk;
   their labelled documents are `clinical` and `management`.
-- **Live check** (2026-12-21, commit `22c4f39`, one run): one question per role answered with
+- **Live check** (2026-12-21, commit `4f591ca`, one run): one question per role answered with
   citations; a request with no token got 401 and left no row; the audit table held exactly the
   three rows.
-- **Regression eval** (2026-12-21, commit `d6cb3f2`, 72 documents, role `manager`, one run of
+- **Regression eval** (2026-12-21, commit `adc98cb`, 72 documents, role `manager`, one run of
   48 questions, model-graded, $2.35): 34 of 38 answerable correct, 0 wrong, 1 partial, 3
   refused (s01, f11, g08); 10 of 10 unanswerable refused. Week 3's three runs gave 32, 35 and
   33 correct, so this one run is inside that range. One run cannot show a small change.
@@ -302,7 +302,7 @@ every table.
 ## What was measured (week 5)
 
 From `docs/week-5-notes.md`. Fusing the two searches with a constant of 10 instead of 60, and
-sending 12 passages instead of 8 (2026-12-22, commit `7ec3eb5`): the passage that states the answer
+sending 12 passages instead of 8 (2026-12-22, commit `0f7dad2`): the passage that states the answer
 is among those sent for 53 of 58 answerable questions, up from 50, with none lost. The ten
 questions written after the setting was chosen show no change (9 of 10). One graded
 run of 48 questions: 35 of 38 answerable correct, 0 wrong, 3 refused (s01, f11, g06); 10 of 10
@@ -321,7 +321,7 @@ the answer. That makes 56 of 58, a label correction rather than better search. S
 After pulling, run `make migrate` and `make ingest`.
 
 Then the next passage of the same section was sent along with each of the 12 (`FOLLOW_PASSAGES`):
-58 of 58 on the same questions, for about 42% more text. One graded run (commit `3b2cadf`, $4.19): 37 of
+58 of 58 on the same questions, for about 42% more text. One graded run (commit `c364c68`, $4.19): 37 of
 38 answerable correct, 1 wrong (f19), 0 refused; 10 of 10 unanswerable refused; 37 of 38 fully supported;
 and 10 of 10 on ten new questions. In f19 one policy contradicts itself and the answer gave one side.
 
@@ -352,7 +352,7 @@ section in 781 of 1,398; now in 264. The library went from 4,070 to 4,126 passag
 ### Latest run
 
 ```
-date: 2026-12-22  commit: 0a7fe8c  corpus: 71 documents, 4070 chunks  runs: 1  models: answer claude-opus-5-6, rewrite claude-opus-5-5, judge claude-opus-5-5
+date: 2026-12-22  commit: 3793e62  corpus: 71 documents, 4070 chunks  runs: 1  models: answer claude-opus-5-6, rewrite claude-opus-5-5, judge claude-opus-5-5
 ```
 
 | Measure | 58 questions | 10 on policies that contradict themselves |
@@ -369,7 +369,7 @@ date: 2026-12-22  commit: 0a7fe8c  corpus: 71 documents, 4070 chunks  runs: 1  m
 The 58 are `fresh`, `seen`, `grown` and `follow`; the ten are `conflicts`, counted correct only when
 the answer reports both statements. Three of the ten were used to choose the setting.
 
-- **The run before it** (commit `3b2cadf`, same 58 questions) had 47 correct and 1 wrong (f19), 47 of 48
+- **The run before it** (commit `c364c68`, same 58 questions) had 47 correct and 1 wrong (f19), 47 of 48
   supported. f19 went from wrong to partial, g07 and g09 from correct to partial. One run cannot show
   whether a difference of one or two answers is real.
 - **g07** lost half of a rule to a passage boundary. The passage-before step was added because of it, after
@@ -389,7 +389,7 @@ the answer reports both statements. Three of the ten were used to choose the set
 - **What the model is sent changed after this run**: the passage-before step, and a repaired library (4,070
   to 4,126 passages, see week 5). The passages with the answer are now sent for all 58 answerable
   questions, up from 57. Ten of the 14 whose text changed most were asked and graded again on 2026-12-23
-  (commit `7ccbcbf`, $0.40). All kept their grade: nine correct, one rightly refused. Eight of the nine are
+  (commit `11eedc9`, $0.40). All kept their grade: nine correct, one rightly refused. Eight of the nine are
   fully supported, up from seven. The others were not graded again, except g07.
 - **How it was run:** through the app's own code, with the model calls sent to Anthropic's batch service
   at half price ($2.85) and rewrites partly reused. `make eval` asks the same questions live:
@@ -403,7 +403,7 @@ make eval ARGS="--set evals/fresh.yaml --set evals/seen.yaml --set evals/grown.y
 Measured on 2026-12-21 with `claude-opus-5-5` writing the answers and 8 passages sent.
 
 ```
-date: 2026-12-21  commit: 061a68d  corpus: 72 documents, 4103 chunks  runs: 3  models: answer claude-opus-5-5, rewrite claude-opus-5-5, judge claude-opus-5-5
+date: 2026-12-21  commit: 8670b0b  corpus: 72 documents, 4103 chunks  runs: 3  models: answer claude-opus-5-5, rewrite claude-opus-5-5, judge claude-opus-5-5
 ```
 
 48 questions per run (38 answerable, 10 unanswerable), 3 runs, so 114 answerable and 30
@@ -448,7 +448,7 @@ commit repeats it. How to read it:
 - **Some grown questions have labels on wide sections**, so the "cites the labelled section" figure
   is lenient on those.
 
-**Answer model change** (2026-12-22, commit `845300f`, 72 documents, 3 runs, role `manager`,
+**Answer model change** (2026-12-22, commit `031cedd`, 72 documents, 3 runs, role `manager`,
 rewrite and judge still `claude-opus-5-5`, $6.88). With `claude-opus-5-6` writing the answers: 101
 of 114 answerable correct (88.6%; runs 34, 34 and 33 of 38), 0 wrong, 4 partial, 9 refused; 30 of
 30 unanswerable refused; 102 of 105 judged answers fully supported. That is level with the table
@@ -481,7 +481,7 @@ docs/week-4-notes.md     what week 4 built, measured and left open; the owner's 
 docs/week-5-notes.md     why search dropped passages it had found, and what each fix changed
 docs/design.md           the design and the plan
 docs/phi-design-note.md  one page on protected health information: what is held, what a real deployment needs
-docs/demo-script.md      script for the recorded demo (not recorded)
+docs/demo-script.md      script for the demo recording
 ```
 
 Configuration is environment variables only; see `.env.example`.

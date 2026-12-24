@@ -1,6 +1,6 @@
 # Week 5 notes: why search dropped passages it had found
 
-2026-12-22, commit `7ec3eb5`, 72 documents, 4,103 chunks, role `manager`, `vector+rewrite`.
+2026-12-22, commit `0f7dad2`, 72 documents, 4,103 chunks, role `manager`, `vector+rewrite`.
 
 ## Cause
 
@@ -40,7 +40,7 @@ It had been fitted to the failing questions.
 ## Result, graded answers
 
 One run of the 48 `fresh`, `seen` and `grown` questions, in two sittings (39, then 9 after the
-account's monthly API limit was raised). "Before" is the three runs at commit `845300f`.
+account's monthly API limit was raised). "Before" is the three runs at commit `031cedd`.
 
 | Measure | Before (3 runs) | After (1 run) |
 | --- | --- | --- |
@@ -103,7 +103,7 @@ f11 is the only question that changed: rank 1 on all four rewrites, from 42, mis
 rules were written with f11 in view, so this shows no harm, not a general gain. Still missed: s01,
 f04, g08, k10.
 
-The five questions with moved labels were then graded once (2026-12-22, commit `4015440`, $0.30):
+The five questions with moved labels were then graded once (2026-12-22, commit `db6dd1f`, $0.30):
 f16, g01, g05 and g09 are correct and supported, and f11 is still refused. Before the fix the same
 four were correct, with f16 judged unsupported; one run cannot say whether that is a gain. The
 other 43 questions were not graded again.
@@ -173,8 +173,8 @@ To settle before merging: whether answers stay as accurate and as well supported
 
 ## Graded answers
 
-One run at commit `3b2cadf`: the usual 48 questions and the ten in `follow.yaml`, $4.19. "Before" is the
-one run at `7ec3eb5`; since then headings, exact search and the f11 wording changed too, so the
+One run at commit `c364c68`: the usual 48 questions and the ten in `follow.yaml`, $4.19. "Before" is the
+one run at `0f7dad2`; since then headings, exact search and the f11 wording changed too, so the
 difference is not from this step alone.
 
 | Measure | Before | With the step | `follow.yaml` |
@@ -261,9 +261,9 @@ after always was, 113 of 113):
 
 ## Graded answers
 
-One run of 68 questions on the code of commit `0a7fe8c`, so with changes 1 and 2 but not 3. The model calls
+One run of 68 questions on the code of commit `3793e62`, so with changes 1 and 2 but not 3. The model calls
 went through Anthropic's batch service at half price: $2.85, or $5.62 at list price. "Before" is the run
-at `3b2cadf` above. The corpus differs too: heading repair (below) and one document fewer.
+at `c364c68` above. The corpus differs too: heading repair (below) and one document fewer.
 
 | Measure | Before | After | `conflicts.yaml` |
 | --- | --- | --- | --- |
@@ -413,7 +413,7 @@ same. Saved searches, old library against new, same code:
 For the 68 graded questions, the app as it is now (this library and change 3) sends the passages with the
 answer for all 58 answerable ones, up from 57 in the graded run, in 32,018 characters a question instead of
 30,983. For 14 questions more than 5% of the old text was gone after the first two reviews. Ten of them were
-asked again with the same rewrites on 2026-12-23 (commit `7ccbcbf`, batch service, $0.40): c03, f05, f06, f07,
+asked again with the same rewrites on 2026-12-23 (commit `11eedc9`, batch service, $0.40): c03, f05, f06, f07,
 f12, f22, g02, n02, n07 and s05. All kept their grade, nine correct and one rightly refused. f07 is now fully
 supported, f12 still is not. The other reviews came after that. They left the same text for 52 of
 the 68 questions and changed more than a few lines for 14 (c03, c06, f02, f06, f10, f12, f21, f24, g02, g11,
@@ -466,7 +466,7 @@ the library the HR manual is the only file the log names.
 belongs. Words alone do not tell "2. Procedure", a title, from "2. Put on gloves", a step. So a page is now read
 with the place, the size and the font of its lines (`ingest/pdf_page.py`).
 
-| Files in which every rule stands in its place | Before the third review (`8681780`) | Before the fourth (`99fa015`) | After it (`4664e3f`) |
+| Files in which every rule stands in its place | Before the third review (`931900a`) | Before the fourth (`9f1a64a`) | After it (`4c8da11`) |
 | --- | --- | --- | --- |
 | 800 random policies, one to a file | 375 | 400 | 795 |
 | 1,252 files built to go wrong: several policies, scans, slides, tables, narrow margins | 755 | 843 | 1,101 |
@@ -522,13 +522,13 @@ bold labels, tables, contents lists, appendices, and titles somebody forgot to m
 some of them new since the fourth review. All are fixed. The figures are for 1,398 such files, written after
 the fixes and not used for them.
 
-| | Before the fourth review's changes | After them (`4664e3f`) | Now |
+| | Before the fourth review's changes | After them (`4c8da11`) | Now |
 | --- | --- | --- | --- |
 | Rules shown with the right section and part | 48% | 66% | 72% |
 | Files with a rule lost or under a wrong section | 781 | 438 | 264 |
 
 Now 4% of the 44,461 rules are under a wrong section and none is lost. Most of the other 24% are shown with the
-main section but not its part, or without a section. Eleven files are read worse than at `4664e3f`, one
+main section but not its part, or without a section. Eleven files are read worse than at `4c8da11`, one
 of them because its bold parts "1.", "2." look just like the bold titles "1.", "2." above them.
 
 What helps is the numbering. Over 2,798 files, with titles "1." that are bold or large and parts numbered "1.1",
