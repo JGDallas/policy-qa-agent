@@ -174,9 +174,7 @@ question) and g13 (a refusal) because they are the measured questions without th
 
 The offer draft is a separate repository's file, `docs/offers/clinic-policy-qa.md` in
 `touchstone-data`, **committed on the local branch `docs/clinic-policy-qa-offer`** (commits
-`ccac68a` and `ad8b8bf`, 403 words) in a local worktree at
-`td-clinic-policy-qa-offer`, from
-`origin/main` at `2a207e4`. **It is not pushed** and its price is blank (`$____ (owner sets)`).
+`ccac68a` and `ad8b8bf`, 403 words) in a local worktree, from `origin/main` at `2a207e4`. **It is not pushed** and its price is blank (`$____ (owner sets)`).
 Its scope ("30 or more questions", "about 30 owner hours (an estimate, to be confirmed)", four
 weeks) are the drafting agent's choices for the owner to confirm. The branch is in a separate
 worktree because the main checkout was on another session's branch.

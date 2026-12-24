@@ -2,6 +2,7 @@ import logging
 from types import SimpleNamespace
 
 import anthropic
+import httpx2  # the SDK sends its requests with it
 import pytest
 
 from policyqa.llm import MISSING_CREDENTIALS_TEXT
@@ -19,6 +20,9 @@ class FakeClient:
         self.error = error
         self.kwargs: dict = {}
         self.messages = SimpleNamespace(create=self._create)
+
+    def with_options(self, **_):
+        return self
 
     def _create(self, **kwargs):
         self.kwargs = kwargs
@@ -61,6 +65,30 @@ def test_request_uses_the_model_low_effort_and_the_prompt():
     assert kwargs["max_tokens"] == 2000
     assert "temperature" not in kwargs
     assert "thinking" not in kwargs
+
+
+def test_the_question_does_not_wait_long_for_its_rewrite():
+    """Without one the search still has the question. A rewrite takes two or three seconds."""
+    client = FakeClient(reply("breach"))
+    claude_rewriter(client, "some-model")(QUESTION)
+    timeout = client.kwargs["timeout"]
+    assert 10 <= timeout.read <= 20
+    assert timeout.connect <= 5
+
+
+def test_a_service_that_takes_the_request_and_never_replies_is_asked_twice(monkeypatch):
+    """The SDK asks three times. The search began 46 seconds after the question."""
+    requests = []
+
+    def never_reply(request: httpx2.Request) -> httpx2.Response:
+        requests.append(request)
+        raise httpx2.ReadTimeout("no reply", request=request)
+
+    monkeypatch.setattr("time.sleep", lambda _: None)  # between two requests
+    connection = httpx2.Client(transport=httpx2.MockTransport(never_reply))
+    client = anthropic.Anthropic(api_key="test", http_client=connection)
+    assert claude_rewriter(client, "m")(QUESTION) == QUESTION
+    assert len(requests) == 2
 
 
 @pytest.mark.parametrize("stop_reason", ["max_tokens", "refusal", "pause_turn"])

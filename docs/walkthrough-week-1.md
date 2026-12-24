@@ -7,7 +7,8 @@ have drifted, search for the name. Run `make up` first so the database tests run
 
 1. `src/policyqa/config.py`, `logs.py`, `db.py`: the three things everything else imports.
 2. `src/policyqa/ingest/fetch.py`: manifest to files. Network code kept thin.
-3. `src/policyqa/ingest/extract.py`: file to `Block`s (text, page, heading level).
+3. `src/policyqa/ingest/extract.py`: file to `Block`s (text, page, heading level). Since week 5
+   `pdf_page.py` reads each PDF page for it, with the place, size and font of every line.
 4. `src/policyqa/ingest/chunk.py`: `Block`s to `Chunk`s that carry their section path.
 5. `src/policyqa/ingest/embed.py`, `load.py`: text to vectors, vectors to Postgres.
 6. `src/policyqa/ingest/__main__.py`: the pipeline that wires 2 to 5 together.

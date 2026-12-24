@@ -1,5 +1,8 @@
 """The audit log: one row per question asked, including the ones that failed.
 
+A question gets its row before the model is asked (policyqa.limits), marked as unfinished, and
+`finish` fills in the outcome. So a question whose answer was lost still has a row.
+
 Usage:
     make audit                  # the newest rows (python -m policyqa.audit show --limit 20)
     make audit-prune            # delete rows older than AUDIT_RETENTION_DAYS
@@ -23,6 +26,10 @@ from policyqa.logs import get_logger
 
 log = get_logger(__name__)
 
+# The error in the row of a question that has no outcome: it is still being answered, or the
+# service stopped before it could write one.
+UNFINISHED = "Unfinished"
+
 
 @dataclass(frozen=True)
 class AuditEntry:
@@ -38,6 +45,23 @@ class AuditEntry:
     output_tokens: int | None
     error: str | None  # exception class name only
     ms: int
+
+
+def unfinished_entry(user: User, question: str) -> AuditEntry:
+    return AuditEntry(
+        user_id=user.id,
+        role=user.role,
+        question=question,
+        status="error",
+        answer_text=None,
+        cited=(),
+        sent_chunk_ids=(),
+        answer_model=None,
+        input_tokens=None,
+        output_tokens=None,
+        error=UNFINISHED,
+        ms=0,
+    )
 
 
 def entry_for_answer(user: User, question: str, answer: Answer, ms: int) -> AuditEntry:
@@ -111,14 +135,34 @@ def record(conn: psycopg.Connection, entry: AuditEntry) -> int:
             entry.ms,
         ),
     ).fetchone()
-    log.info("audit_recorded", extra={"audit_id": row[0], "status": entry.status})
     return row[0]
 
 
-def record_in_own_connection(entry: AuditEntry) -> int:
-    """Record on a connection of its own, so no other transaction can roll the row back."""
-    with connect() as conn:
-        return record(conn, entry)
+def finish(conn: psycopg.Connection, row_id: int, entry: AuditEntry) -> None:
+    """Fill in how the question ended. Raises LookupError if there is no such row to hold it."""
+    changed = conn.execute(
+        """
+        update audit_log
+        set status = %s, answer_text = %s, cited = %s, sent_chunk_ids = %s, answer_model = %s,
+            input_tokens = %s, output_tokens = %s, error = %s, ms = %s
+        where id = %s
+        """,
+        (
+            entry.status,
+            entry.answer_text,
+            Jsonb(list(entry.cited)),
+            list(entry.sent_chunk_ids),
+            entry.answer_model,
+            entry.input_tokens,
+            entry.output_tokens,
+            entry.error,
+            entry.ms,
+            row_id,
+        ),
+    ).rowcount
+    if changed != 1:
+        raise LookupError("no such audit row")
+    log.info("audit_recorded", extra={"audit_id": row_id, "status": entry.status})
 
 
 def prune(conn: psycopg.Connection, older_than_days: int) -> int:

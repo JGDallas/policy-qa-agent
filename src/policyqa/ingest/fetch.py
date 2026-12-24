@@ -32,6 +32,11 @@ class ManifestEntry:
     format: Literal["pdf", "html"]
     audience: str = "all"
     withdrawn: str | None = None  # date and reason; the publisher removed it, so never fetch
+    file: Path | None = None  # one of our own files (ingest/own.py): read where it is
+
+    def path(self, data_dir: Path) -> Path:
+        """Where this document's file is, or will be once fetched."""
+        return self.file or data_dir / f"{self.id}.{self.format}"
 
 
 @dataclass(frozen=True)
@@ -104,7 +109,7 @@ def fetch_document(entry: ManifestEntry, data_dir: Path, client: httpx.Client) -
         raise ValueError(f"{entry.id}: expected a PDF but the body does not start with %PDF")
 
     sha256 = hashlib.sha256(body).hexdigest()
-    path = data_dir / f"{entry.id}.{entry.format}"
+    path = entry.path(data_dir)
     if not path.exists():
         status = "new"
     elif hashlib.sha256(path.read_bytes()).hexdigest() == sha256:

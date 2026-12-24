@@ -1,0 +1,131 @@
+# Ten questions whose policy says two different things in two places (written 2026-12-22). A staff
+# member who is told only one of them has been misled, so both passages are needed: a question counts
+# as found only when both are sent, and an answer that gives one statement as the rule is partial.
+#
+# Where they come from: three readers went through the library looking for such pairs. Every pair was
+# then checked in the policy itself, and pairs where one statement only refines the other were
+# dropped, except c09, whose two rules cover two stages of one process.
+#
+# c01, c04 and c08 were among the questions used to choose how much of a policy to send
+# (WHOLE_POLICIES); the other seven come from policies that were kept aside until it was chosen.
+questions:
+  - id: c01
+    style: everyday
+    question: "A patient filled out the survey we send after a visit and wrote that her nurse was rude. She didn't ask us to do anything about it. Do we handle that as a complaint?"
+    reference: "The policy says two things. Its definition of a complaint includes communication from written patient satisfaction surveys. A later part says information from satisfaction surveys is not considered a complaint or grievance unless the person includes a complaint and requests resolution. A complete answer reports both statements; giving only one as the rule is partial."
+    all_needed: true
+    expected:
+      - document_id: utmc-grievance
+        section_path: "(C) Procedure"
+        contains: "communication from written patient satisfaction surveys"
+      - document_id: utmc-grievance
+        section_path: "(C) Procedure"
+        contains: "are not considered Complaints or Grievances for purposes of this policy"
+  - id: c02
+    style: everyday
+    question: "A patient with no insurance would probably get Medi-Cal, but she doesn't want to sign up. Can she still get help with her hospital bill?"
+    reference: "UCI Health's policy contradicts itself. Section VI says all potentially eligible patients must apply for State, County and other programs before charity care is considered. Section X says such patients may be encouraged to apply, but applying is not a condition of getting financial assistance. A complete answer reports both statements; giving only one as UCI Health's rule is partial. (UC Davis Health's separate policy says a patient who does not make every reasonable effort to get government coverage may be denied.)"
+    all_needed: true
+    expected:
+      - document_id: uci-charity-care
+        section_path: "VI. ELIGIBILITY PROCEDURES"
+        contains: "must apply for assistance through State, County and other programs"
+      - document_id: uci-charity-care
+        section_path: "X. REVIEW PROCESS"
+        contains: "applying for such coverage is not a condition"
+  - id: c03
+    style: everyday
+    question: "A patient has insurance and doesn't earn much, but she has a lot of money in savings. Do the savings count when we decide whether she gets help with her bill?"
+    reference: "UCI Health's policy contradicts itself. Section VIII, on patients with insurance and high medical costs, says that once income meets the limit no assets are considered. Section X says eligibility is based on family income including monetary assets. A complete answer reports both statements; giving only one as UCI Health's rule is partial."
+    all_needed: true
+    expected:
+      - document_id: uci-charity-care
+        section_path: "VIII. ELIGIBILITY FOR PARTIAL CHARITY CARE DISCOUNT FOR HIGH MEDICAL COST PATIENTS WITH THIRD-PARTY COVERAGE"
+        contains: "no assets will be considered"
+      - document_id: uci-charity-care
+        section_path: "X. REVIEW PROCESS"
+        contains: "family income including monetary assets"
+  - id: c04
+    style: everyday
+    question: "A patient asked for help with her bill but never brought in proof of what she earns. Do we turn her down?"
+    reference: "UC Davis Health's policy says two things. Section VI says failing to provide required documents can be considered in the decision, and that willful failure to cooperate may lead to denial. Section VIII says failure to provide information would result in denial. A complete answer reports both statements; giving only one as UC Davis Health's rule is partial."
+    all_needed: true
+    expected:
+      - document_id: ucd-charity-care
+        section_path: "VI. ELIGIBILITY PROCEDURES"
+        contains: "provide required documents can be considered"
+      - document_id: ucd-charity-care
+        section_path: "VIII. REVIEW PROCESS"
+        contains: "Failure to provide information would result in denial"
+  - id: c05
+    style: everyday
+    question: "A patient told me her husband hit her. Her injuries are minor and she doesn't want the police called, but I'm afraid he'll hurt her again. Should I call them?"
+    reference: "The policy gives two rules. When the injuries are not of a kind that must be reported, staff need to contact law enforcement only if the patient asks. Its security section says University Police will be contacted if there is thought to be a potential for harm to the patient. A complete answer reports both; giving only one as the rule is partial."
+    all_needed: true
+    expected:
+      - document_id: utmc-domestic-violence
+        section_path: "(C) Procedure"
+        contains: "only need to contact law enforcement at the patient’s request"
+      - document_id: utmc-domestic-violence
+        section_path: "(C) Procedure"
+        contains: "University Police will be contacted if a potential for harm"
+  - id: c06
+    style: everyday
+    question: "A patient with insurance was approved last month for help because her medical bills are so big. She's back at the clinic today. Do we need to check again whether she qualifies?"
+    reference: "UCI Health's policy contradicts itself. Section VIII says high medical cost patients need to be evaluated monthly. Section X says an award for outpatient services is valid for six calendar months starting with the month eligibility was decided. A complete answer reports both statements; giving only one as UCI Health's rule is partial."
+    all_needed: true
+    expected:
+      - document_id: uci-charity-care
+        section_path: "VIII. ELIGIBILITY FOR PARTIAL CHARITY CARE DISCOUNT FOR HIGH MEDICAL COST PATIENTS WITH THIRD-PARTY COVERAGE"
+        contains: "need to be evaluated monthly"
+      - document_id: uci-charity-care
+        section_path: "X. REVIEW PROCESS"
+        contains: "valid for six (6) calendar months"
+  - id: c07
+    style: everyday
+    question: "A patient is upset about how the interpreter treated her. Who should I have her call?"
+    reference: "The policy names two contacts. Its policy statement says questions or concerns about interpreter services should be directed to the Language and Culture Resource Center at extension 57428. Its procedures say any complaints about language or interpreting services should be directed to Rancho's Patient Advocate at extension 57036. A complete answer reports both; giving only one is partial."
+    all_needed: true
+    expected:
+      - document_id: lacdhs-language-services
+        section_path: "POLICY STATEMENT"
+        contains: "extension 57428"
+      - document_id: lacdhs-language-services
+        section_path: "PROCEDURES"
+        contains: "extension 57036"
+  - id: c08
+    style: everyday
+    question: "I passed the hospital's Spanish test. Can I go over a surgery consent with my Spanish-speaking patient on my own?"
+    reference: "The policy says two things. Staff approved as bilingual may care for patients in that language without an interpreter. But approval as bilingual staff is not the same as being a qualified interpreter, and the policy says interpreters shall be used in medical decision-making situations. A complete answer reports both; saying only that the staff member may, or only that they may not, is partial."
+    all_needed: true
+    expected:
+      - document_id: natividad-communication
+        section_path: "F. APPROVAL OF BILINGUAL STAFF AND INTERPRETERS"
+        contains: "without the use of an interpreter"
+      - document_id: natividad-communication
+        section_path: "LANGUAGE ASSISTANCE"
+        contains: "Interpreters shall be used in medical decision-making situations"
+  - id: c09
+    style: everyday
+    question: "I have a complaint about a rule my manager is enforcing. Can HR help me with it?"
+    reference: "It depends on the stage. While the employee and supervisor are trying to settle it informally, either of them may ask human resources for help at any point. But no one from human resources may help the employee prepare or present the dispute; one other employee may. A complete answer reports both; giving only one is partial."
+    all_needed: true
+    expected:
+      - document_id: ut-dispute-resolution
+        section_path: "(C) Procedure"
+        contains: "can provide assistance in this manner"
+      - document_id: ut-dispute-resolution
+        section_path: "(C) Procedure"
+        contains: "may request assistance from human resources"
+  - id: c10
+    style: everyday
+    question: "Someone wants patient information and I can't find a rule that fits. Who do I go to?"
+    reference: "The policy names two places. Its purpose section says to contact the privacy officer or the office of legal affairs before any non-routine disclosure. Its procedure says requests the policy does not address should be referred to the health information management department, which follows up with the privacy officer or legal affairs. A complete answer reports both; giving only one is partial."
+    all_needed: true
+    expected:
+      - document_id: utoledo-release-info
+        section_path: "(B) Purpose of policy"
+        contains: "encouraged to contact the privacy officer or office of legal affairs"
+      - document_id: utoledo-release-info
+        section_path: "(C) Procedure"
+        contains: "not specifically addressed in this policy should be referred"

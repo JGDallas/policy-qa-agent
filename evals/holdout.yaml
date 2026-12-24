@@ -21,7 +21,7 @@ questions:
     reference: "The facility must give the resident a SNF ABN (the skilled nursing facility advance beneficiary notice), and it must do so before the services are reduced."
     expected:
       - document_id: cms-cpm-ch30
-        section_path: "70 - Skilled Nursing Facility Advance Beneficiary Notice of Non- > 70.2 - Situations in Which a SNF ABN Should Be Given"
+        section_path: "70 - Skilled Nursing Facility Advance Beneficiary Notice of Non-Coverage (SNF ABN) > 70.2 - Situations in Which a SNF ABN Should Be Given"
         contains: "before it reduces items or services"
   - id: h03
     style: everyday
@@ -48,10 +48,7 @@ questions:
     reference: "Yes. At least one person trained in infection prevention should be on staff or regularly available, for instance under a contract, to run the infection prevention program."
     expected:
       - document_id: cdc-outpatient-guide
-        section_path: "OUTPATIENT SETTINGS"
-        contains: "at least one individual with training in infection prevention"
-      - document_id: cdc-outpatient-guide
-        section_path: "OUTPATIENT SETTINGS"
+        section_path: "FUNDAMENTAL ELEMENTS NEEDED TO PREVENT TRANSMISSION OF INFECTIOUS AGENTS IN OUTPATIENT SETTINGS"
         contains: "at least one individual with training in infection prevention"
       - document_id: cdc-core-practices
         section_path: "CDC's Core Infection Prevention and Control Practices for Safe Healthcare Delivery in All Settings > Core Practices Table"

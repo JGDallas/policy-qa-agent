@@ -13,6 +13,7 @@ API call per question.
 """
 
 import argparse
+import sys
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -113,8 +114,9 @@ def explain(
         audiences,
         settings.retrieval_candidates,
         follow=settings.follow_passages,
+        whole_policies=settings.whole_policies,
     )
-    return [*row, show(hit_rank(top, q.expected))]
+    return [*row, show(hit_rank(top, q.expected, q.all_needed))]
 
 
 WIDTHS = (6, 7, 9, 10, 26)
@@ -127,7 +129,7 @@ def print_row(cells: Sequence[str]) -> None:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     settings = get_settings()
-    configure_logging(settings.log_level)
+    configure_logging(settings.log_level, sys.stderr)
     try:
         questions = load_questions(args.set)
     except ValueError as error:

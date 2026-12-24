@@ -39,6 +39,15 @@ def test_loading_different_chunks_replaces_the_old_ones(conn):
     assert conn.execute("select sha256 from documents where id = 'test-doc'").fetchone() == ("bbb",)
 
 
+def test_chunk_ids_rise_in_the_order_of_the_text(conn):
+    """The answer request puts a policy's passages in order by their ids."""
+    texts = [f"part {n}" for n in range(30)]
+    load(conn, "aaa", *texts)
+    load(conn, "bbb", *texts)
+    rows = conn.execute("select text from chunks where document_id = 'test-doc' order by id")
+    assert [text for (text,) in rows.fetchall()] == texts
+
+
 def test_document_is_current(conn):
     assert not document_is_current(conn, "test-doc", "aaa")
     load(conn, "aaa", "some text")

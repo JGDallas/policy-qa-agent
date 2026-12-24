@@ -8,7 +8,7 @@ from policyqa.ingest.chunk import Chunk
 from policyqa.ingest.fetch import ManifestEntry
 from policyqa.ingest.load import load_document
 from policyqa.retrieval.retrieve import MODES, RetrievalDeps, retrieve
-from policyqa.retrieval.search import search
+from policyqa.retrieval.search import rest_of_documents, search
 
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
 EMBEDDER = FakeEmbedder()
@@ -157,7 +157,7 @@ def test_every_documented_mode_is_accepted(conn, corpus):
         assert run(conn, mode, "clean hands", deps)
 
 
-# ---- follow: the next passage of the same section ----
+# ---- follow: the passages around the best ones, in the same section ----
 
 
 @pytest.fixture
@@ -192,9 +192,39 @@ def test_without_follow_only_the_ranked_passages_come_back(conn, split_section):
     assert len(run(conn, "vector", "breach letters", k=1)) == 1
 
 
-def test_follow_stops_at_the_end_of_the_section(conn, split_section):
+def test_follow_also_adds_the_passage_before(conn, split_section):
+    """A list can start at the end of one passage and go on in the next."""
     found = run(conn, "vector", "keep copy six years", k=1, follow=True)
-    assert texts_of(found) == ["Keep a copy for six years."]
+    assert texts_of(found) == ["Keep a copy for six years.", "They are due within sixty days."]
+
+
+def test_follow_adds_the_passage_before_for_the_best_three_only(conn):
+    for n in range(4):
+        # The more of a passage is the word asked for, the higher it ranks: n = 0 comes first.
+        texts = [f"Opening {n}.", "apple " * (5 - n) + "and some other words"]
+        entry = ManifestEntry(
+            f"r-list-{n}", "Title", "Test Org", "https://example.org/l", "html", audience=LAB
+        )
+        chunks = [Chunk(i, "Rules", "Rules", 1, text) for i, text in enumerate(texts)]
+        load_document(conn, entry, "sha", NOW, chunks, EMBEDDER.embed_passages(texts))
+    found = run(conn, "vector", "apple", k=4, follow=True)
+    assert doc_ids(found[:4]) == ["r-list-0", "r-list-1", "r-list-2", "r-list-3"]
+    assert texts_of(found[4:]) == ["Opening 0.", "Opening 1.", "Opening 2."]
+
+
+def test_a_passage_between_two_of_the_best_is_added_once(conn, split_section):
+    """It is the next one of the first and the one before of the last."""
+    found = run(conn, "vector", "breach letters copy six years", k=2, follow=True)
+    assert sorted(texts_of(found[:2])) == [
+        "Breach letters go to every patient.",
+        "Keep a copy for six years.",
+    ]
+    assert texts_of(found[2:]) == ["They are due within sixty days."]
+
+
+def test_follow_stays_inside_the_section(conn, split_section):
+    found = run(conn, "vector", "fines depend on harm", k=1, follow=True)
+    assert texts_of(found) == ["Fines depend on the harm."]
 
 
 def test_follow_never_crosses_into_another_document(conn, corpus):
@@ -231,3 +261,68 @@ def test_follow_adds_in_the_order_of_the_passages_they_follow(conn, split_sectio
         "It shuts at noon.",
         "They are due within sixty days.",
     ]
+
+
+# ---- whole_policies: the rest of a short policy that several of the best passages come from ----
+
+VISITS = [
+    "Visitors must leave at eight.",
+    "Badges are blue.",
+    "Visitors may stay overnight.",
+    "Parking is free.",
+]
+
+
+def load_policy(conn, doc_id: str, texts: list[str], audience: str = LAB) -> None:
+    """One document with a section per text, so that no passage follows another in its section."""
+    entry = ManifestEntry(
+        doc_id, "Title", "Test Org", f"https://example.org/{doc_id}", "html", audience=audience
+    )
+    chunks = [Chunk(i, f"Part {i}", f"Part {i}", 1, text) for i, text in enumerate(texts)]
+    load_document(conn, entry, "sha", NOW, chunks, EMBEDDER.embed_passages(texts))
+
+
+def test_a_short_policy_with_two_of_the_best_passages_is_sent_whole(conn, corpus):
+    """Its other passages may say the opposite, so they come too, in the order of the policy."""
+    load_policy(conn, "r-visits", VISITS)
+    best = run(conn, "vector", "visitors must leave stay overnight", k=2)
+    assert doc_ids(best) == ["r-visits", "r-visits"]
+    found = run(conn, "vector", "visitors must leave stay overnight", k=2, whole_policies=1)
+    assert found[:2] == best
+    assert texts_of(found[2:]) == ["Badges are blue.", "Parking is free."]
+
+
+def test_a_policy_with_only_one_of_the_best_passages_is_not_sent_whole(conn, corpus):
+    load_policy(conn, "r-visits", VISITS)
+    assert len(run(conn, "vector", "badges are blue", k=1, whole_policies=1)) == 1
+
+
+def test_a_long_policy_is_not_sent_whole(conn, corpus, monkeypatch):
+    load_policy(conn, "r-visits", VISITS)
+    length = sum(len(text) for text in VISITS)
+    monkeypatch.setattr("policyqa.retrieval.retrieve.WHOLE_POLICY_MAX_CHARS", length)
+    assert len(run(conn, "vector", "visitors leave stay overnight", k=2, whole_policies=1)) == 4
+    monkeypatch.setattr("policyqa.retrieval.retrieve.WHOLE_POLICY_MAX_CHARS", length - 1)
+    assert len(run(conn, "vector", "visitors leave stay overnight", k=2, whole_policies=1)) == 2
+
+
+def test_the_policies_with_the_most_of_the_best_passages_are_sent_whole_first(conn):
+    # "apple" makes up more of these two passages, so this document holds the best rank.
+    load_policy(conn, "r-two", ["apple apple one", "apple apple two", "pear"])
+    load_policy(conn, "r-three", ["apple three", "apple four", "apple five", "plum"])
+    found = run(conn, "vector", "apple", k=5, whole_policies=1)
+    assert doc_ids(found[:2]) == ["r-two", "r-two"]
+    assert texts_of(found[5:]) == ["plum"]
+    found = run(conn, "vector", "apple", k=5, whole_policies=2)
+    assert texts_of(found[5:]) == ["plum", "pear"]
+
+
+def test_whole_policies_and_follow_together_repeat_nothing(conn, split_section):
+    found = run(conn, "vector", "breach letters sixty days", k=2, follow=True, whole_policies=1)
+    assert len({p.chunk_id for p in found}) == len(found)
+
+
+def test_rest_of_documents_never_returns_an_audience_the_user_may_not_see(conn):
+    load_policy(conn, "r-secret", ["one", "two"], audience="retrieve-secret")
+    assert rest_of_documents(conn, ["r-secret"], [], [LAB]) == []
+    assert len(rest_of_documents(conn, ["r-secret"], [], ["retrieve-secret"])) == 2

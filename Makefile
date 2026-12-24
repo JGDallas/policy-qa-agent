@@ -19,8 +19,8 @@ fetch:     ## download the documents listed in corpus/manifest.yaml
 ingest:    ## fetch, then chunk, embed and load (add ARGS=--skip-fetch to reuse data/)
 	uv run python -m policyqa.ingest $(ARGS)
 
-search:    ## make search q="how long to report a breach"
-	uv run python -m policyqa.retrieval.search "$(q)"
+search:    ## make search q="how long to report a breach" (ARGS="-k 10" or ARGS=--json)
+	@uv run python -m policyqa.retrieval.search "$(q)" $(ARGS)
 
 test:
 	uv run pytest -q
@@ -33,7 +33,7 @@ test-repeat:  ## run the whole suite N times and stop at the first failure (make
 	done; rm -f .test-repeat.log; echo "$(N) runs, all passed"
 
 ask:       ## make ask q="..." prints the question, its rewrite, then the answer (add ARGS=--json for one JSON line)
-	uv run python -m policyqa.answer "$(q)" --show-queries $(ARGS)
+	@uv run python -m policyqa.answer "$(q)" --show-queries $(ARGS)
 
 serve:     ## chat page and API on http://127.0.0.1:8000, reloading on code changes
 	uv run uvicorn policyqa.api:create_app --factory --reload --port 8000

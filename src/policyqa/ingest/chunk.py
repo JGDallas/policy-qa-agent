@@ -5,15 +5,18 @@ section path such as "Chapter 13 > 60.1 - Incident To" so an answer can cite whe
 """
 
 import re
+from collections import Counter
 from dataclasses import dataclass
+from itertools import groupby
 
-from policyqa.ingest.extract import Block
+from policyqa.ingest.extract import MAX_HEADING_LEVEL, Block, letters_and_digits
 
 MAX_CHARS = 1500  # bge-small reads 512 tokens; this stays inside that
 MIN_CHARS = 200
 SEPARATOR = "\n\n"
 PATH_JOINER = " > "
 
+SECTION_NUMBER = re.compile(r"^(\d{1,3}(?:\.\d{1,3})*)\.?(?=[\s\-\u2013\u2014])")
 # A sentence end: . ! or ? followed by whitespace. The lookbehind keeps the punctuation.
 SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
 
@@ -38,7 +41,7 @@ class _Piece:
 def split_long_text(text: str, limit: int = MAX_CHARS) -> list[str]:
     """Split text into parts of at most `limit` characters, preferring sentence ends.
 
-    A single sentence longer than the limit is cut hard, since that beats losing text.
+    A single sentence longer than the limit, such as a table, is cut between two words.
     """
     if len(text) <= limit:
         return [text]
@@ -49,8 +52,11 @@ def split_long_text(text: str, limit: int = MAX_CHARS) -> list[str]:
             if current:
                 parts.append(current)
                 current = ""
-            parts.append(sentence[:limit])
-            sentence = sentence[limit:]
+            end = sentence.rfind(" ", 1, limit + 1)
+            if end < 0:  # a single word
+                end = limit
+            parts.append(sentence[:end])
+            sentence = sentence[end:].lstrip()
         if current and len(current) + 1 + len(sentence) > limit:
             parts.append(current)
             current = sentence
@@ -90,31 +96,102 @@ def _section_chunks(blocks: list[Block]) -> list[_Piece]:
     return _merge_short_tail(_pack_pieces(pieces))
 
 
-def chunk_blocks(blocks: list[Block], doc_title: str) -> list[Chunk]:
-    """Split a document's blocks into chunks, each tagged with its section path.
+@dataclass(frozen=True, eq=False)  # two sections may have the same title
+class _Heading:
+    level: int
+    title: str
+    page: int | None
 
-    A heading at level L closes any open heading at level L or deeper. Text before the first
-    heading (or in a document with no headings) is filed under `doc_title`.
+    def number(self) -> str | None:
+        """ "10.8" for "10.8 - Specialty Codes", "3" for "3.0 Records". None if the title has no
+        section number.
+
+        A number that does not fit the level is something else: "5 Moments for Hand Hygiene".
+        """
+        match = SECTION_NUMBER.match(self.title)
+        number = match.group(1).removesuffix(".0") if match else ""
+        fits = min(number.count(".") + 1, MAX_HEADING_LEVEL) == self.level
+        return number if number and fits else None
+
+    def can_hold(self, inner: "_Heading") -> bool:
+        """True if a section that starts with `inner` is part of this one."""
+        if inner.level <= self.level:
+            return False
+        ours, theirs = self.number(), inner.number()
+        return ours is None or theirs is None or theirs.startswith(f"{ours}.")
+
+
+def _same_words(one: str, other: str) -> bool:
+    return letters_and_digits(one) == letters_and_digits(other)
+
+
+@dataclass(frozen=True)
+class _Placed:
+    """A text and the headings above it, outermost first."""
+
+    headings: tuple[_Heading, ...]
+    block: Block
+
+
+def _place(blocks: list[Block]) -> list[_Placed]:
+    """Put each text under its headings.
+
+    A heading with nothing under it becomes text of the section around it, unless that section
+    has it already. It may be a rule or a step that only looks like a heading ("2.1 Tell the
+    nurse"), and then it counts in every procedure that has it.
     """
-    chunks: list[Chunk] = []
-    open_headings: list[tuple[int, str]] = []  # (level, title), outermost first
-    section_body: list[Block] = []
+    placed: list[_Placed] = []
+    open_headings: list[tuple[_Heading, int]] = []  # and how much was placed when it opened
 
-    def finish_section() -> None:
-        titles = [title for _, title in open_headings]
-        path = PATH_JOINER.join(titles) if titles else doc_title
-        innermost = titles[-1] if titles else None
-        for piece in _section_chunks(section_body):
-            chunks.append(Chunk(len(chunks), path, innermost, piece.page, piece.text))
-        section_body.clear()
+    def close_until(heading: _Heading | None) -> None:
+        while open_headings and not (heading and open_headings[-1][0].can_hold(heading)):
+            closed, placed_before = open_headings.pop()
+            around = tuple(outer for outer, _ in open_headings)
+            if len(placed) == placed_before and not any(
+                item.headings == around and _same_words(item.block.text, closed.title)
+                for item in placed
+            ):
+                placed.append(_Placed(around, Block(closed.title, closed.page, None)))
 
     for block in blocks:
         if block.heading_level is None:
-            section_body.append(block)
+            placed.append(_Placed(tuple(heading for heading, _ in open_headings), block))
             continue
-        finish_section()
-        while open_headings and open_headings[-1][0] >= block.heading_level:
-            open_headings.pop()
-        open_headings.append((block.heading_level, block.text))
-    finish_section()
+        heading = _Heading(block.heading_level, block.text, block.page)
+        close_until(heading)
+        open_headings.append((heading, len(placed)))
+    close_until(None)
+    return placed
+
+
+def chunk_blocks(blocks: list[Block], doc_title: str) -> list[Chunk]:
+    """Split a document's blocks into chunks, each tagged with its section path.
+
+    A heading closes every open heading that cannot hold it: one of its own level or deeper, or
+    one with another section number. Text before the first heading (or in a document with no
+    headings) is filed under `doc_title`.
+
+    Every heading ends up in some chunk, in its path or in its text, so that no line of a policy
+    is out of reach of a search.
+    """
+    chunks: list[Chunk] = []
+    for headings, group in groupby(_place(blocks), key=lambda item: item.headings):
+        titles = [heading.title for heading in headings if heading.title]
+        path = PATH_JOINER.join(titles) if titles else doc_title
+        innermost = titles[-1] if titles else None
+        for piece in _section_chunks([item.block for item in group]):
+            chunks.append(Chunk(len(chunks), path, innermost, piece.page, piece.text))
     return chunks
+
+
+def repeated_titles(chunks: list[Chunk]) -> list[str]:
+    """The sections of which nobody can tell which policy they belong to, in a file with several:
+    "Records" stands in more than one place, and the name of the policy is missing above it.
+    """
+    titled = (chunk.section_path for chunk in chunks if chunk.section_title)
+    places = Counter(path for path, _ in groupby(titled))
+    return [
+        path
+        for path, times in places.items()
+        if times > 1 or any(other.endswith(PATH_JOINER + path) for other in places)
+    ]

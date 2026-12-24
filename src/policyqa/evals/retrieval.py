@@ -9,8 +9,10 @@ Usage:
 
 For every answerable question the mode retrieves k passages; the rank is the position of the
 first one a label points at (document, section and, if given, a phrase in the text), or "-" if
-none is sent. The model also gets the next passage of each section found (FOLLOW_PASSAGES); those
-come after the top k, so a rank above k means only that step found it. "sent" counts both.
+none is sent. A question marked `all_needed` counts only when every labelled passage is found.
+The model also gets the next passage of each section found (FOLLOW_PASSAGES) and the rest of short
+policies (WHOLE_POLICIES); those come after the top k, so a rank above k means only those steps
+found it. "sent" counts all of them.
 Rewrites are made once per question and shared by every mode, so the modes are compared on
 the same words. Mode times leave out the rewrite call, which is timed on its own. With --runs N
 the whole measurement repeats with fresh rewrites, which shows how much the rewrite wording
@@ -20,6 +22,7 @@ alone moves the score.
 import argparse
 import json
 import statistics
+import sys
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
@@ -60,10 +63,23 @@ class ModeResult:
     seconds: dict[str, float]
 
 
-def hit_rank(passages: Sequence[Passage], expected: Sequence[Expected]) -> int | None:
-    """1-based position of the first passage that is a labelled answer, else None."""
+def hit_rank(
+    passages: Sequence[Passage], expected: Sequence[Expected], all_needed: bool = False
+) -> int | None:
+    """1-based position of the first passage that is a labelled answer, else None.
+
+    With `all_needed` every label must be found, and the rank is that of the last one found.
+    """
+    firsts = [_first_match(passages, label) for label in expected]
+    found = [rank for rank in firsts if rank is not None]
+    if not found or (all_needed and len(found) < len(firsts)):
+        return None
+    return max(found) if all_needed else min(found)
+
+
+def _first_match(passages: Sequence[Passage], label: Expected) -> int | None:
     for rank, p in enumerate(passages, start=1):
-        if any(label.matches(p.document_id, p.section_path, p.text) for label in expected):
+        if label.matches(p.document_id, p.section_path, p.text):
             return rank
     return None
 
@@ -101,9 +117,10 @@ def evaluate(
             audiences=audiences,
             candidates=candidates or get_settings().retrieval_candidates,
             follow=get_settings().follow_passages,
+            whole_policies=get_settings().whole_policies,
         )
         seconds[q.id] = time.perf_counter() - start
-        ranks[q.id] = hit_rank(passages, q.expected)
+        ranks[q.id] = hit_rank(passages, q.expected, q.all_needed)
     return ModeResult(mode, ranks, seconds)
 
 
@@ -303,7 +320,7 @@ def main(
         audiences = ROLE_AUDIENCES[args.role]
     modes = [m for m in MODES if args.mode is None or m in args.mode]
     settings = get_settings()
-    configure_logging(settings.log_level)
+    configure_logging(settings.log_level, sys.stderr)
     try:
         questions = load_questions(args.set)
     except ValueError as error:

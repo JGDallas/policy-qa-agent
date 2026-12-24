@@ -240,6 +240,9 @@ function buildSource(passage) {
     link.target = "_blank";
     link.rel = "noopener noreferrer";
     item.appendChild(link);
+  } else {
+    // One of the organisation's own files: say which, so it can be looked up.
+    item.appendChild(el("div", "meta", "File: " + passage.source_url));
   }
   const details = el("details");
   details.appendChild(el("summary", "", "Show the passage"));

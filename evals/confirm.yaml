@@ -44,7 +44,7 @@ questions:
     reference: "Yes. A complaint made in writing, email included, always counts as a grievance."
     expected:
       - document_id: utmc-grievance
-        section_path: "246 N. High Street"
+        section_path: "(C) Procedure"
         contains: "Written Complaints (including notes, faxes and emails)"
   - id: k06
     style: everyday
@@ -55,7 +55,7 @@ questions:
         section_path: "IX. PATIENT BILLING AND COLLECTION PRACTICES"
         contains: "Bills that are not paid 120 days"
       - document_id: uci-charity-care
-        section_path: "PRACTICES"
+        section_path: "XI. PATIENT BILLING AND COLLECTION PRACTICES"
         contains: "Bills that are not paid within 120 days"
   - id: k07
     style: everyday
@@ -73,16 +73,13 @@ questions:
       - document_id: utoledo-dress-code
         section_path: "(C) Procedure"
         contains: "No flip flops, thongs or slippers"
-      - document_id: uci-dress-code
-        section_path: "III. POLICY"
-        contains: "required to wear closed toe shoes"
   - id: k09
     style: everyday
     question: "Do we have to tell patients about financial help when we send them a bill?"
     reference: "Yes. Both hospitals' policies call for it: UCI Health sends a written notice about its financial assistance policy with the bill, covering eligibility, how to apply and whom to contact, and UC Davis Health includes how to ask about charity care with the first statement."
     expected:
       - document_id: uci-charity-care
-        section_path: "DISCOUNT POLICIES"
+        section_path: "V. COMMUNICATION OF CHARITY CARE AND DISCOUNT POLICIES"
         contains: "provided a written notice with their bill"
       - document_id: ucd-charity-care
         section_path: "V. COMMUNICATION OF CHARITY CARE AND DISCOUNT POLICIES"

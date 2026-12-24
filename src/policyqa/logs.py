@@ -1,8 +1,9 @@
-"""Structured logs: one JSON object per line on stdout.
+"""Structured logs: one JSON object per line, on stdout for the service.
 
 Usage:
     from policyqa.logs import configure_logging, get_logger
-    configure_logging()
+    configure_logging()                      # a service: its logs are its output
+    configure_logging("INFO", sys.stderr)    # a command: stdout is kept for the result
     log = get_logger(__name__)
     log.info("fetched", extra={"doc_id": "hipaa-privacy-summary", "bytes": 48213})
 
@@ -13,6 +14,7 @@ import json
 import logging
 import sys
 from datetime import UTC, datetime
+from typing import TextIO
 
 # Attributes every LogRecord has; whatever else is on a record came from `extra`.
 _STANDARD = set(logging.makeLogRecord({}).__dict__) | {"message", "asctime"}
@@ -32,12 +34,21 @@ class JsonFormatter(logging.Formatter):
         return json.dumps(entry, default=str)
 
 
-def configure_logging(level: str = "INFO") -> None:
-    handler = logging.StreamHandler(sys.stdout)
+def configure_logging(level: str = "INFO", stream: TextIO | None = None) -> None:
+    """Send every log line to `stream` (default stdout).
+
+    Commands that print a result pass sys.stderr, so `... --json | jq` gets only the result.
+
+    A level below INFO is for this project's code only: at DEBUG the Anthropic SDK logs whole
+    requests, which hold the question and the passages.
+    """
+    handler = logging.StreamHandler(stream or sys.stdout)
     handler.setFormatter(JsonFormatter())
     root = logging.getLogger()
     root.handlers = [handler]
-    root.setLevel(level)
+    ours = logging.getLogger("policyqa")
+    ours.setLevel(level)
+    root.setLevel(max(ours.level, logging.INFO))
 
 
 def get_logger(name: str) -> logging.Logger:

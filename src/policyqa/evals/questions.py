@@ -8,6 +8,7 @@ Prints each problem and exits 1 if there are any.
 """
 
 import argparse
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -43,6 +44,9 @@ class LabelledQuestion:
 
     `reference` says, in our words, what the labelled section states that answers it. The
     judge grades an answer against it, so it is required when answerable and empty otherwise.
+
+    Any one label is enough, unless `all_needed`: then the answer takes every labelled passage, as
+    when a policy says one thing in one section and the opposite in another.
     """
 
     id: str
@@ -50,6 +54,7 @@ class LabelledQuestion:
     expected: tuple[Expected, ...]
     style: str
     reference: str = ""
+    all_needed: bool = False
 
 
 def parse_label(qid: str, entry: dict) -> Expected:
@@ -80,7 +85,14 @@ def parse_question(item: dict) -> LabelledQuestion:
         raise ValueError(f"question {qid}: an unanswerable question must have no reference")
     if item["style"] != "unanswerable" and not reference:
         raise ValueError(f"question {qid}: an answerable question needs a reference")
-    return LabelledQuestion(item["id"], item["question"], expected, item["style"], reference)
+    all_needed = item.get("all_needed", False)
+    if not isinstance(all_needed, bool) or (all_needed and len(expected) < 2):
+        raise ValueError(
+            f"question {qid}: all_needed is true or false, and true needs two expected labels"
+        )
+    return LabelledQuestion(
+        item["id"], item["question"], expected, item["style"], reference, all_needed
+    )
 
 
 def load_questions(path: Path) -> list[LabelledQuestion]:
@@ -129,7 +141,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("path", type=Path)
     args = parser.parse_args(argv)
 
-    configure_logging(get_settings().log_level)
+    configure_logging(get_settings().log_level, sys.stderr)
     try:
         questions = load_questions(args.path)
     except ValueError as error:

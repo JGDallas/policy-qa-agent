@@ -429,3 +429,17 @@ def test_the_header_describes_the_rows_the_summary_covers(tmp_path):
 
 def summary_header_input(out):
     return summarise(read(out / "results.jsonl"), read(out / "errors.jsonl"))
+
+
+def test_a_question_that_needs_every_label_is_sent_and_cited_only_when_all_are(tmp_path):
+    """make_answer sends passages of d1 and d9 and cites only d1's."""
+    both = (LABEL, Expected("d9", "Other"))
+    questions = [
+        LabelledQuestion("any", "First?", both, "everyday", "Ref."),
+        LabelledQuestion("all", "Second?", both, "everyday", "Ref.", all_needed=True),
+        LabelledQuestion("gone", "Third?", (LABEL, Expected("d7", "X")), "everyday", "Ref.", True),
+    ]
+    fakes = Fakes()
+    run_eval([("seen", questions)], 1, tmp_path, fakes.answerer, fakes.judger)
+    rows = {r["id"]: (r["sent"], r["cited"]) for r in read(tmp_path / "results.jsonl")}
+    assert rows == {"any": (True, True), "all": (True, False), "gone": (False, False)}

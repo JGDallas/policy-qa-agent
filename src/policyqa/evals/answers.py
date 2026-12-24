@@ -21,6 +21,7 @@ import argparse
 import json
 import statistics
 import subprocess
+import sys
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import replace
@@ -113,8 +114,8 @@ def make_row(
         "answerable": bool(question.expected),
         "status": answer.status,
         "grade": grade(bool(question.expected), answer.status, judgement),
-        "sent": hit_rank(answer.passages, question.expected) is not None,
-        "cited": hit_rank(cited, question.expected) is not None,
+        "sent": hit_rank(answer.passages, question.expected, question.all_needed) is not None,
+        "cited": hit_rank(cited, question.expected, question.all_needed) is not None,
         "supported": judgement.supported if judgement else None,
         "reason": judgement.reason if judgement else None,
         "answer_text": "".join(s.text for s in answer.segments),
@@ -464,7 +465,7 @@ def summary_header(
 def main(argv: list[str] | None = None, build: Build = build_real) -> int:
     args = build_parser().parse_args(argv)
     settings = get_settings()
-    configure_logging(settings.log_level)
+    configure_logging(settings.log_level, sys.stderr)
     paths = args.set or sorted(Path("evals").glob("*.yaml"))
     try:
         sets = [(p.stem, load_questions(p)) for p in paths]

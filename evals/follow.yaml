@@ -23,7 +23,7 @@ questions:
     reference: "Teach them to avoid habits that raise the risk, such as saving unused medication. A caregiver can help manage the medicine if the patient has memory or thinking problems, and older adults need extra caution and closer monitoring, including for falls and constipation."
     expected:
       - document_id: cdc-opioid-pdf
-        section_path: "46 MMWR / November 4, 2022 / Vol. 71 / No. 3"
+        section_path: "Recommendation 8"
         contains: "saving unused medications"
   - id: n03
     style: everyday
@@ -31,7 +31,7 @@ questions:
     reference: "It must clearly show the work status as full duty or modified duty and list the specific physical restrictions or limitations. A copy goes to Human Resources right away."
     expected:
       - document_id: umc-lv-hr-manual
-        section_path: "11 Payroll and Salary Reduction Policy for Non-Union Exempt Employees"
+        section_path: "III.PROCEDURES"
         contains: "work status as full duty or modified duty"
   - id: n04
     style: same-words
@@ -63,8 +63,11 @@ questions:
     reference: "Validated tools such as the Drug Abuse Screening Test (DAST), the Tobacco, Alcohol, Prescription medication, and other Substance use Tool (TAPS), and the three-question version of the Alcohol Use Disorders Identification Test."
     expected:
       - document_id: cdc-opioid-pdf
-        section_path: "42 MMWR / November 4, 2022 / Vol. 71 / No. 3"
-        contains: "Drug Abuse Screening Test"
+        section_path: "Recommendation 7"
+        contains: "Drug Abuse Screening Test (DAST)"
+      - document_id: cdc-opioid-pdf
+        section_path: "Recommendation 8"
+        contains: "Drug Abuse Screening Test (DAST)"
   - id: n08
     style: everyday
     question: "A hospice patient wants to be admitted to a hospital the hospice has no contract with. Who has to give them the notice that they may have to pay?"

@@ -1,15 +1,20 @@
 """The ingest pipeline: fetch, extract, chunk, embed, load.
 
+It loads the documents of the manifest, and an organisation's own files when OWN_DOCUMENTS_DIR
+is set (policyqa.ingest.own).
+
 Run with:  make ingest   (or: uv run python -m policyqa.ingest [--skip-fetch])
 
-Running it twice is safe. A document whose extracted text is unchanged is logged `current`
+Running it twice is safe. A document whose passages would be the same is logged `current`
 and left alone (its title, publisher, url, format and audience still follow the manifest);
-one whose text changed has its chunks replaced. Documents no longer in the manifest are
-deleted. The exit code is 1 if any document failed, but a failure never stops the other documents.
+one whose text changed has its chunks replaced. Documents no longer in the manifest or the
+folder are deleted. The exit code is 1 if any document failed, but a failure never stops the
+other documents.
 """
 
 import argparse
 import hashlib
+import json
 import logging
 import time
 from datetime import UTC, datetime
@@ -19,23 +24,26 @@ import psycopg
 
 from policyqa.config import get_settings
 from policyqa.db import connect
-from policyqa.ingest.chunk import chunk_blocks
+from policyqa.ingest.chunk import Chunk, chunk_blocks, repeated_titles
 from policyqa.ingest.embed import Embedder, get_embedder, passage_text
-from policyqa.ingest.extract import Block, extract
+from policyqa.ingest.extract import extract
 from policyqa.ingest.fetch import ManifestEntry, fetch_all, load_manifest, make_client
 from policyqa.ingest.load import document_is_current, load_document, prune_removed, sync_metadata
+from policyqa.ingest.own import own_documents
 from policyqa.logs import configure_logging, get_logger
 
 log = get_logger(__name__)
 
 
-def content_sha256(blocks: list[Block]) -> str:
-    """Hash the extracted text, not the file. Some HTML pages change bytes on every fetch
+def content_sha256(title: str, chunks: list[Chunk]) -> str:
+    """Hash what would be loaded, not the file. Some HTML pages change bytes on every fetch
     (timestamps, tokens) while saying the same thing; hashing the file would re-embed them
-    on every run.
+    on every run. Sections and pages count too, or a better way to find headings would never
+    reach a document whose words stay the same, and so does the title, which is embedded with
+    every passage.
     """
-    joined = "\n".join(block.text for block in blocks)
-    return hashlib.sha256(joined.encode("utf-8")).hexdigest()
+    content = json.dumps([title, *((c.section_path, c.page, c.text) for c in chunks)])
+    return hashlib.sha256(content.encode("utf-8")).hexdigest()
 
 
 def ingest_document(
@@ -46,14 +54,18 @@ def ingest_document(
     A current document gets its metadata synced from the manifest. If extraction fails
     (such as a missing local file) that sync is skipped and waits for the next good run.
     """
-    path = data_dir / f"{entry.id}.{entry.format}"
-    blocks = extract(path, entry.format)
-    sha256 = content_sha256(blocks)
+    path = entry.path(data_dir)
+    chunks = chunk_blocks(extract(path, entry.format), entry.title)
+    if len(sections := repeated_titles(chunks)) > 1:
+        # An answer cites the file and the section, and here that does not say which policy.
+        log.warning(
+            "several_policies_in_one_file", extra={"doc_id": entry.id, "sections": sections}
+        )
+    sha256 = content_sha256(entry.title, chunks)
     if document_is_current(conn, entry.id, sha256):
         if sync_metadata(conn, entry):
             log.info("metadata_updated", extra={"doc_id": entry.id})
         return "current", 0
-    chunks = chunk_blocks(blocks, entry.title)
     if not chunks:
         # Typically a scanned PDF: pages are images, so there is no text to read.
         raise ValueError("no text could be extracted (a scanned PDF?)")
@@ -96,24 +108,36 @@ def fetch_step(entries: list[ManifestEntry], data_dir: Path) -> set[str]:
     return {entry.id for entry, _ in failures}
 
 
+def own_step(folder: str) -> tuple[list[ManifestEntry], set[str]]:
+    """The organisation's own files to load, and the paths of those that cannot be."""
+    if not folder:
+        return [], set()
+    entries, problems = own_documents(Path(folder))
+    for problem in problems:
+        log.error("own_document_problem", extra={"file": problem.path, "reason": problem.reason})
+    return entries, {problem.path for problem in problems}
+
+
 def ingest_entries(
     conn: psycopg.Connection,
     entries: list[ManifestEntry],
     data_dir: Path,
     embedder: Embedder,
-    fetch_failed: set[str],
+    failed_before: set[str],
 ) -> int:
-    """Run every entry that was fetched. Return the failure count, fetch failures included.
+    """Run every entry that is ready. Return the failure count.
+
+    `failed_before` holds what could not be fetched (ids) or read from our own folder (paths).
+    These are counted as failures too.
 
     A withdrawn entry has no download to refresh, so a missing local copy is a warning, not
     a failure: nothing we could fix by running again.
     """
     statuses = []
     for entry in entries:
-        if entry.id in fetch_failed:
+        if entry.id in failed_before:
             continue
-        path = data_dir / f"{entry.id}.{entry.format}"
-        if entry.withdrawn and not path.exists():
+        if entry.withdrawn and not entry.path(data_dir).exists():
             log.warning("withdrawn_document_missing", extra={"doc_id": entry.id})
             continue
         statuses.append(run_one(conn, entry, data_dir, embedder))
@@ -122,10 +146,10 @@ def ingest_entries(
         extra={
             "loaded": statuses.count("loaded"),
             "current": statuses.count("current"),
-            "failed": len(fetch_failed) + statuses.count("failed"),
+            "failed": len(failed_before) + statuses.count("failed"),
         },
     )
-    return len(fetch_failed) + statuses.count("failed")
+    return len(failed_before) + statuses.count("failed")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -137,7 +161,11 @@ def main(argv: list[str] | None = None) -> int:
     configure_logging(settings.log_level)
     logging.getLogger("httpx").setLevel(logging.WARNING)  # one line per document is enough
     entries = load_manifest(settings.manifest_path)
-    fetch_failed = set() if args.skip_fetch else fetch_step(entries, settings.data_dir)
+    # First, so that a missing folder stops the run before anything is fetched or changed.
+    own, failed_before = own_step(settings.own_documents_dir)
+    if not args.skip_fetch:
+        failed_before |= fetch_step(entries, settings.data_dir)
+    entries += own
 
     embedder = get_embedder()
     with connect() as conn:
@@ -147,8 +175,8 @@ def main(argv: list[str] | None = None) -> int:
             if sync_metadata(conn, entry):
                 log.info("metadata_updated", extra={"doc_id": entry.id})
         conn.commit()
-        failed = ingest_entries(conn, entries, settings.data_dir, embedder, fetch_failed)
-        # Every run reads the whole manifest, so anything missing from it was removed.
+        failed = ingest_entries(conn, entries, settings.data_dir, embedder, failed_before)
+        # Every run reads the whole manifest and folder, so anything not in them was removed.
         for doc_id in prune_removed(conn, {entry.id for entry in entries}):
             log.info("document_removed", extra={"doc_id": doc_id})
         conn.commit()

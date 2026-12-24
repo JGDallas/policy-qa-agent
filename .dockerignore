@@ -2,6 +2,7 @@
 .venv
 .env
 data
+my-policies
 __pycache__
 .pytest_cache
 .ruff_cache

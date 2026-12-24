@@ -8,14 +8,16 @@ Usage:
     from policyqa.answer import answer_question
     answer = answer_question(conn, deps, get_client(), "Can a family member stay after hours?")
 
-The retrieved passages go to Claude as `search_result` blocks with citations switched on, so
-the reply comes back as text blocks that name the passages they rest on. A reply with no
-citation at all is never shown as an answer: it is treated as "not found", because a
-confident sentence the policies do not support is the failure this service exists to avoid.
+The retrieved passages go to Claude as `search_result` blocks, one per policy, with citations
+switched on, so the reply comes back as text blocks that name the passages they rest on. A
+reply with no citation at all is never shown as an answer: it is treated as "not found",
+because a confident sentence the policies do not support is the failure this service exists to
+avoid.
 """
 
 import argparse
 import json
+import sys
 import time
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass, replace
@@ -107,36 +109,54 @@ class Answer:
     output_tokens: int
 
 
-def build_content(question: str, passages: Sequence[Passage]) -> list[dict]:
-    """The user message: one citable block per passage, in order, then the bare question.
+def _by_policy(passages: Sequence[Passage]) -> list[list[int]]:
+    """Positions in `passages`, one list per policy: the policy with the best passage first, and
+    inside a policy the order of its own text (chunk ids rise through a document).
+    """
+    groups: dict[str, list[int]] = {}
+    for index, p in enumerate(passages):
+        groups.setdefault(p.document_id, []).append(index)
+    return [sorted(group, key=lambda i: passages[i].chunk_id) for group in groups.values()]
 
-    Citations name a passage by its position among these blocks, so the order is the key.
+
+def build_content(question: str, passages: Sequence[Passage]) -> list[dict]:
+    """The user message: one search result per policy, then the bare question.
+
+    Each passage is a block of its own inside its policy's result, because a block is the smallest
+    thing a citation can name. One result per passage would cost about 230 tokens more for each
+    (title, link and markup), and would hide which passages belong together.
     """
     blocks: list[dict] = [
         {
             "type": "search_result",
-            "source": p.source_url,
-            "title": f"{p.title} | {p.section_path}",
-            "content": [{"type": "text", "text": p.text}],
+            "source": passages[group[0]].source_url,
+            "title": passages[group[0]].title,
+            "content": [
+                {"type": "text", "text": f"Section: {passages[i].section_path}\n{passages[i].text}"}
+                for i in group
+            ],
             "citations": {"enabled": True},
         }
-        for p in passages
+        for group in _by_policy(passages)
     ]
     blocks.append({"type": "text", "text": question})
     return blocks
 
 
-def _cited_indexes(block: Any, passage_count: int) -> tuple[int, ...]:
-    """Passage indexes a text block cites, first-cited order, no repeats."""
+def _cited_indexes(block: Any, sent: list[list[int]]) -> tuple[int, ...]:
+    """Passage indexes a text block cites, first-cited order, no repeats.
+
+    A citation names a search result and a run of blocks in it; `sent` is what `_by_policy` gave.
+    """
     indexes: list[int] = []
     for citation in block.citations or []:
         if citation.type != CITATION_TYPE:
             continue
-        index = citation.search_result_index
-        if not 0 <= index < passage_count:
+        result, start = citation.search_result_index, citation.start_block_index
+        end = citation.end_block_index
+        if not 0 <= result < len(sent) or not 0 <= start < end <= len(sent[result]):
             raise AnswerError("The model cited a passage that was not sent to it.")
-        if index not in indexes:
-            indexes.append(index)
+        indexes.extend(i for i in sent[result][start:end] if i not in indexes)
     return tuple(indexes)
 
 
@@ -183,9 +203,10 @@ def parse_message(message: Any, passages: Sequence[Passage]) -> Answer:
         raise _paid_error(
             f"The answer was not finished (stop reason: {message.stop_reason}).", message
         )
+    sent = _by_policy(passages)
     try:
         segments = [
-            Segment(block.text, _cited_indexes(block, len(passages)))
+            Segment(block.text, _cited_indexes(block, sent))
             for block in message.content
             if block.type == "text" and block.text != ""
         ]
@@ -227,6 +248,7 @@ def answer_question(
         audiences,
         settings.retrieval_candidates,
         follow=settings.follow_passages,
+        whole_policies=settings.whole_policies,
     )
     if passages:
         message = client.beta.messages.create(
@@ -345,7 +367,7 @@ def main(argv: list[str] | None = None) -> int:
         help="also print the question and the rewrite it was searched with",
     )
     args = parser.parse_args(argv)
-    configure_logging(get_settings().log_level)
+    configure_logging(get_settings().log_level, sys.stderr)
     # Printed for the operator who typed the question, never logged: both are staff text.
     rewrites: list[str] = []
     try:

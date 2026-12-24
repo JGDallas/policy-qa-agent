@@ -160,3 +160,31 @@ def test_check_labels_reports_a_phrase_no_passage_in_the_section_contains(conn):
     assert check_labels(conn, [ask("q01", "may not stay")]) == []  # line breaks do not matter
     problems = check_labels(conn, [ask("q02", "may always stay")])
     assert len(problems) == 1 and "q02" in problems[0] and "may always stay" in problems[0]
+
+
+TWO_LABELS = """
+questions:
+  - id: q01
+    style: everyday
+    question: "Can a visitor stay overnight?"
+    reference: "One section says no and another says yes."
+    all_needed: true
+    expected:
+      - document_id: t-visitors
+        section_path: "Rules"
+      - document_id: t-visitors
+        section_path: "Exceptions"
+"""
+
+
+def test_a_question_can_need_all_of_its_labels(tmp_path):
+    assert load_questions(write(tmp_path, TWO_LABELS))[0].all_needed is True
+    assert load_questions(write(tmp_path, TWO_QUESTIONS))[0].all_needed is False
+
+
+def test_all_needed_must_be_true_or_false_and_needs_two_labels(tmp_path):
+    with pytest.raises(ValueError, match="q01.*all_needed"):
+        load_questions(write(tmp_path, TWO_LABELS.replace("true", '"yes"')))
+    one_label = TWO_QUESTIONS.replace("    expected:\n", "    all_needed: true\n    expected:\n", 1)
+    with pytest.raises(ValueError, match="q01.*all_needed"):
+        load_questions(write(tmp_path, one_label))

@@ -1,4 +1,5 @@
 import json
+import logging
 from contextlib import contextmanager
 from datetime import UTC, datetime
 
@@ -139,6 +140,29 @@ def test_main_json_prints_full_passages(conn, two_documents, monkeypatch, capsys
     (passage,) = json.loads(capsys.readouterr().out)
     assert passage["document_id"] == "t-hygiene"
     assert "alcohol rub" in passage["text"]
+
+
+def test_main_json_stdout_parses_whole_because_log_lines_go_to_stderr(
+    conn, two_documents, monkeypatch, capsys
+):
+    class LoggingEmbedder(FakeEmbedder):
+        def embed_query(self, text):
+            logging.getLogger("policyqa.test").info("model loaded")
+            return super().embed_query(text)
+
+    @contextmanager
+    def fake_connect():
+        yield conn
+
+    root = logging.getLogger()
+    monkeypatch.setattr(root, "handlers", root.handlers)  # put back after main() replaces them
+    monkeypatch.setattr(root, "level", root.level)
+    monkeypatch.setattr("policyqa.retrieval.search.connect", fake_connect)
+    monkeypatch.setattr("policyqa.retrieval.search.get_embedder", LoggingEmbedder)
+    assert main(["clean hands alcohol rub", "--json", "-k", "1"]) == 0
+    out, err = capsys.readouterr()
+    assert len(json.loads(out)) == 1
+    assert "model loaded" in err
 
 
 def chunk_ids(conn, document_id: str) -> set[int]:

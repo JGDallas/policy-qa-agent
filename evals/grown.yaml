@@ -27,7 +27,7 @@ questions:
     reference: "Medicare pays 80 percent of $31.85 for 2026 services, or of the actual charge if that is lower. It is billed separately to the MAC under HCPCS code Q3014, and the patient owes any unmet deductible plus coinsurance."
     expected:
       - document_id: cms-mln-telehealth
-        section_path: "Telehealth & Remote Monitoring (MLN901705)"
+        section_path: "Telehealth Billing & Payment"
         contains: "80% of the lesser of the actual charge"
   - id: g03
     style: everyday
@@ -35,18 +35,18 @@ questions:
     reference: "Talk about the unexpected result with the patient in a nonjudgmental way, avoiding stigmatizing words such as calling a specimen clean or dirty. Asking first can explain the result and make confirmatory testing unnecessary; if it stays unexplained, a more selective confirmatory test may be warranted."
     expected:
       - document_id: cdc-opioid-pdf
-        section_path: "50 MMWR / November 4, 2022 / Vol. 71 / No. 3"
-        contains: "in a nonjudgmental manner"
+        section_path: "Recommendation 10"
+        contains: "discuss unexpected results with patients in a nonjudgmental manner"
   - id: g04
     style: same-words
     question: "How can our billing staff test that our electronic Medicare claims meet HIPAA standards before we send them?"
     reference: "Run them through ASETT, the CMS testing tool reached through its Identity Management system. Its test transaction tool checks syntax, compliance and business rules in formats such as ASC X12 5010, NCPDP D.0, ICD-10 codes and unique identifiers."
     expected:
       - document_id: mln-cms1500
-        section_path: "ASETT"
+        section_path: "Electronic Transactions Implementation & Companion Guides > ASETT"
         contains: "the Test Transaction Tool checks"
       - document_id: mln-cms1450
-        section_path: "ASETT"
+        section_path: "Electronic Transactions Implementation & Companion Guides > ASETT"
         contains: "the Test Transaction Tool checks"
   - id: g05
     style: same-words
@@ -54,10 +54,11 @@ questions:
     reference: "No. The supervising physician or non-physician practitioner has to be on hand right away to give assistance and direction for the whole procedure, but need not be in the room or inside some other kind of boundary. If that person is tied up in a different procedure that cannot be interrupted, they are not immediately available."
     expected:
       - document_id: cms-bpm-ch06
-        section_path: "20 - Outpatient Hospital Services > 20.5 - Outpatient Therapeutic Services > 20.5.2 - Coverage of Outpatient Therapeutic Services Incident to a"
+        section_path: "20 - Outpatient Hospital Services > 20.5 - Outpatient Therapeutic Services > 20.5.2 - Coverage of Outpatient Therapeutic Services Incident to a Physician’s Service Furnished on January 1, 2010 through December 31, 2019"
         contains: "within any other physical boundary as long as"
       - document_id: cms-bpm-ch06
-        section_path: "20 - Outpatient Hospital Services > 20.5 - Outpatient Therapeutic Services > 20.5.3 - Coverage of Outpatient Therapeutic Services Incident to a"
+        section_path: "20 - Outpatient Hospital Services > 20.5 - Outpatient Therapeutic Services > 20.5.3 - Coverage of Outpatient Therapeutic Services Incident to a Physician’s Service Furnished on or After January 1, 2020 – Changes to Supervision Requirements"
+        contains: "must be present in the room when the procedure is performed"
   - id: g06
     style: everyday
     question: "A manager hears that a patient may have been seriously harmed by a mistake in their care. What do they have to do right away, and who does it go to next?"
@@ -70,9 +71,15 @@ questions:
     style: everyday
     question: "I got married and changed my name, address and phone number. What do I have to tell HR, and how long do I have to bring in the paperwork?"
     reference: "Report the changes to Human Resources immediately. For a change of name or marital status, or of dependents or beneficiaries, the legal documents authorizing it must reach Human Resources within thirty days of the event, or the employee's benefits may be affected."
+    # Week 5: the first label was added, and both are needed. The two halves of the rule are items a
+    # and b of one list, stored in two passages; an answer once came from the second half alone.
+    all_needed: true
     expected:
       - document_id: umc-lv-hr-manual
-        section_path: "Human Resources Policies & Procedures Manual (March 2019)"
+        section_path: "POLICY NO. 15 EMPLOYEE RECORDS PROGRAM"
+        contains: "Employees must report immediately to Human Resources"
+      - document_id: umc-lv-hr-manual
+        section_path: "POLICY NO. 15 EMPLOYEE RECORDS PROGRAM"
         contains: "within thirty (30) days of the event"
   - id: g08
     style: everyday
@@ -89,7 +96,10 @@ questions:
   - id: g09
     style: everyday
     question: "Can the registration desk ask an emergency patient about their insurance before the doctor has seen them?"
-    reference: "Yes, reasonable registration questions, including whether the person is insured and with whom, are allowed as long as they do not delay screening or treatment. Staff should not hold up care by asking about ability to pay, or while verifying the answers."
+    # Corrected in week 5: the last two sentences were added. The claims manual (chapter 30, 40.4)
+    # says EMTALA bars payment questions "before screening/stabilization", so an answer that reports
+    # both manuals is right. Earlier g09 grades were made against the shorter reference.
+    reference: "Yes, reasonable registration questions, including whether the person is insured and with whom, are allowed as long as they do not delay screening or treatment. Staff should not hold up care by asking about ability to pay, or while verifying the answers. The Medicare Claims Processing Manual is worded more strictly: it says payment questions may not be asked before screening or stabilization. An answer that allows the insurance question under the State Operations Manual and also reports this difference is correct."
     expected:
       - document_id: cms-som-app-v
         section_path: "§489.24(d) Necessary Stabilizing Treatment for Emergency Medical"
@@ -103,7 +113,7 @@ questions:
     reference: "Yes. A patient can request a chaperone for any medical encounter, and the hospital must grant each request and write it in the chart. What the patient prefers and feels comfortable with determines the chaperone's sex, and a same-sex chaperone is supplied whenever feasible."
     expected:
       - document_id: utmc-privacy-encounters
-        section_path: "Protecting the Privacy of Patients During Medical Encounters (Policy 3364-100-01-22)"
+        section_path: "(E) Procedure"
         contains: "Patients are free to request a chaperone"
   - id: g11
     style: unanswerable

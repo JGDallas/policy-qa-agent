@@ -4,13 +4,13 @@ Staff ask a plain-English question and get an answer with citations to the exact
 document and section, or a clear "I can't find that in the policies" when the documents
 don't cover it. Public documents only: no patient data or protected health information (see `docs/phi-design-note.md`).
 
-**Status: week 4 of 4 done (roles, tokens, audit log, PHI note, demo script; scores below).** 72
+**Status (2026-12-23): built and measured. The demo is not recorded and no clinic uses it.** 71
 public documents are fetched, split into passages that keep their section path, embedded with
 a local model and searchable. A question gets an answer from Claude with citations to the
-passages it used, or "I can't find that in the policies." A graded eval of 48 questions runs
-with one command; its scores are in "Scores" below. Access roles and the audit log
-are described in "Users and roles" and "Audit log"; "What was measured (week 4)" has the
-numbers and "Demo" the recording script.
+passages it used, or "I can't find that in the policies." In the latest graded run, 45 of 48
+answerable questions were answered correctly, 3 partly and none wrongly, and all 10 questions the
+documents do not cover were refused. A model did the grading: see "Scores". Who may ask, how much
+and what is recorded are in "Users and roles", "Cost and limits" and "Audit log".
 
 ## Run
 
@@ -38,7 +38,8 @@ make eval-retrieval SET=evals/seen.yaml
 ```
 
 `make eval` answers every labelled question through the real service code and has a second
-model grade each answer; it spends about $2.40 per run of 48 questions (see "Scores").
+model grade each answer. All 88 questions cost about $7.50 a run, estimated from the tokens of the
+latest graded run; `ARGS="--set evals/fresh.yaml"` runs one file.
 `make eval-misses` makes one rewrite call per question when you add `--rewrite`.
 `make eval-retrieval` takes `SET` and passes `ARGS` on to the module:
 
@@ -53,11 +54,10 @@ each search contributes before fusion (default 50), `--out FILE` writes the JSON
 `--mode NAME` (repeatable) runs only the named modes. Results go under `evals/runs/`, which is
 git-ignored: they hold question and answer text.
 
-Each question spends API credit: two model calls (the rewrite, then the answer), about 4
-cents, computed from logged tokens (`docs/week-2-notes.md`, "Cost and time"). `make eval-retrieval` also makes
-one rewrite call per answerable question, per run. `make eval` adds a judge call per answered
-question; see "Scores" for its cost. `/api/ask` needs an access token (next section), and
-`make serve` and the compose file publish the service and database ports on 127.0.0.1 only. Do not expose the port.
+Each question spends API credit (see "Cost and limits"), and `make eval-retrieval` makes one
+rewrite call per answerable question, per run. `/api/ask` needs an access token (next section), and
+`make serve` and the compose file publish the service and database ports on 127.0.0.1 only. Do not
+expose the port.
 
 Other commands: `make fetch` (download only), `make ingest ARGS=--skip-fetch` (reuse `data/`),
 `make fmt`, `make build` (service image). `make search` prints the top 5 passages with
@@ -92,19 +92,92 @@ take `--role` (default `manager`, which sees everything, so scores stay comparab
 week 3). `make ask` (the local command-line tool) is not a user path and reads `all` documents
 only. The service listens on 127.0.0.1 only; nothing here exposes it further.
 
+## Your own documents
+
+The library is built from public documents, and it can also hold an organisation's own policies. Put
+each file in one of three folders, which decides who may be answered from it:
+
+```
+my-policies/
+    all/          everyone who may ask
+    clinical/     clinical staff and managers
+    management/   managers only
+```
+
+Set `OWN_DOCUMENTS_DIR=my-policies` in `.env` (any folder will do, a shared drive included) and run
+`make ingest`, again after every change or on a schedule. The file name is the title staff see, so name
+files well. A changed file is read again, a moved one changes its audience, a deleted one is gone.
+
+- **PDF and HTML only.** Save a Word document as a PDF first. A PDF that forbids copying or printing is
+  read. One that needs a password to open is reported as failed.
+- **No scans, if there is another way.** A scan is a picture without text: a PDF made only of scans is
+  reported as failed, and scanned pages between others are named in the log (`scanned_pages`). So are pages
+  with letters that no program can read. To try a file, copy a sentence out of it and paste it somewhere. If
+  the scanner has added the text it recognised, that is read, but the section shown with an answer is often
+  an earlier one than the right one.
+- **One policy per file.** The file name is then the policy's name, whatever the file looks like. In a
+  file with several, each needs a title in capitals above a numbered section 1, or a contents page with
+  dotted lines and page numbers that names it. Otherwise a rule is shown without the name of its policy,
+  or under the one before. The log names most such files (`several_policies_in_one_file`).
+- **Make titles bold or larger than the text, and number them.** Sections come from numbered headings ("2
+  Scope", "2. Scope", "2.1 Staff"), titles in capitals, short labels with a colon ("Purpose:") or a contents
+  page. A plain "Purpose", "Section 3 - Records" or "3) Records" is not found, bold or not. If titles look
+  like the text, "2. Scope" may be taken for step 2 of a list. Number the parts of section 2 "2.1", "2.2": with
+  "1." or "A." an answer often names only the section above. On a web page the sections are its headings.
+  The page shown is the one on which the quoted passage starts.
+- **Nobody's access is guessed.** A file outside the three folders is not loaded, nor are two files with
+  the same name, since one may be a copy somebody forgot in `all`. Each is logged as
+  `own_document_problem` with what to do; the rest are loaded and the command ends with exit code 1.
+- **A missing folder stops the run**, and so does one with none of the three in it, so an unplugged drive
+  cannot empty the library.
+- **An answer names the file, section and page** and shows the passage. There is no link: the service
+  does not hand out the file itself.
+- **To answer from your own documents only**, point `MANIFEST_PATH` at a file that says `documents: []`.
+- **To measure the answers on them**, write questions in the format of `evals/*.yaml` and run
+  `make eval ARGS="--set path/to/questions.yaml"`.
+
+The files stay on your machine and `my-policies/` is git-ignored, but the passages picked for a question
+go to the model provider with it. Load policies only, nothing about a patient (see "PHI").
+
+## Cost and limits
+
+A question costs about 7 cents: one model call rewrites it, a second answers it from about 30
+passages. That is the average of 58 graded questions at list price, computed from logged tokens and
+not read from a bill; the dearest was about 12 cents (`docs/week-5-notes.md`).
+
+So the service counts questions:
+
+| Setting | Default | What it limits |
+|---|---|---|
+| `QUESTIONS_PER_PERSON_DAY` | 50 | one person, in any 24 hours |
+| `QUESTIONS_PER_DAY` | 200 | everyone together, in any 24 hours: about $14 at 7 cents each |
+
+0 turns a limit off. Past a limit the person gets a 429 and a sentence saying when to try again; the
+question does not go to the model. A question gets its row in the audit log before the model is asked,
+and the limits count those rows. So a question that cannot be recorded is not paid for, one that is
+still being answered already counts, and a restart changes nothing. A question the model service does
+not answer is not counted, so an outage cannot use up the day. It may still have cost about half a cent,
+for its rewrite, so with these included nobody gets more than twice the limit.
+
+The $14 is an average, not a ceiling: an unusually long answer costs more. The limits also leave out
+`make ask` and the evals. So set a spending limit on the API account as well.
+
 ## Audit log
 
-Every question asked of `/api/ask` by a signed-in user leaves one row in the `audit_log`
+Every question a signed-in user asks of `/api/ask` gets one row in the `audit_log`
 table of the same Postgres database (migration `003_audit.sql`, applied by `make migrate`):
 who asked (user and role), when, the question, the status (`answered`, `not_found`,
 `declined` or `error`), the answer text, the passages the answer cites (chunk, document and
 section), the id of every passage sent to the model, the model, token counts, how long it
 took and, for an error, the exception class name only. A request with no valid token has no
-user to record and leaves no row, and a malformed question (422) leaves none either. Refusals and failed answers (database down, model
-unavailable, incomplete reply) are recorded too.
+user to record and leaves no row; neither does a malformed question (422), an oversized request (413)
+or a question turned away by a limit (429). Refusals and failed answers (model unavailable,
+incomplete reply) are recorded too.
 
-The service will not show an answer it could not record: if the row cannot be written the
-user gets a 503 and no answer text. `/readyz` also checks that the table exists.
+The row is written before the model is asked and completed afterwards. If it cannot be written the
+question is not asked; if it cannot be completed the answer is not shown. The person gets a 503 either
+way. A row that stays at `error` with the class name `Unfinished` is a question that never got its
+answer, for example because the service was stopped. `/readyz` also checks that the table exists.
 
 Anyone with access to the database can read the table, question and answer text included.
 This table is the only place that text is stored; the service's stdout logs never hold a
@@ -117,10 +190,10 @@ many. Nothing prunes on its own, so run it on a schedule if the log should stay 
 
 ## PHI
 
-The corpus is public documents and the service holds no patient data by design. The chat page
-warns staff not to type patient details, and that warning is the only control against it:
-nothing checks what is typed. A question that did contain PHI would go to the model provider
-and be stored in the audit table until pruned. `docs/phi-design-note.md` is one page for a
+The corpus is public documents, plus your own policy files if you add them, and the service holds no
+patient data by design. The chat page warns staff not to type patient details, and that warning is
+the only control against it: nothing checks what is typed. A question that did contain PHI would go
+to the model provider and be stored in the audit table until pruned. `docs/phi-design-note.md` is one page for a
 clinic's IT or compliance lead: where PHI could enter, the seven things a deployment needs
 first (agreements with each vendor, encryption, audit-table access, retention, a PHI screen,
 sign-in through the clinic's identity provider, a breach path), and what this repository does
@@ -192,8 +265,8 @@ every table.
 
 - **Corpus** (2026-12-20, the final count at commit `061a68d`): grew from 30 to 72 documents (4,103 passages). 43 were added; one was dropped because its
   text carries a named staff member's contact details. One original document (`uci-dress-code`)
-  was withdrawn by its publisher and is loaded from a saved copy, so a fresh clone builds 71 of
-  72 documents (ECS tech debt 324) and one question's label then does not resolve.
+  was withdrawn by its publisher and was loaded from a saved copy, so a fresh clone built 71 of
+  72 documents. It was dropped in week 5; the 71 left could all be downloaded on 2026-12-22.
 - **Retrieval** (2026-12-20, commit `061a68d`, 72 documents, 5 runs): `vector+rewrite` stays
   the mode by the week-2 rule. hit@8 on the 20 fresh questions was 18, 17, 17, 18, 18; plain
   vector search scored 16 on every run. The rewrite stays on `claude-opus-5-5` (same date,
@@ -251,10 +324,82 @@ Then the next passage of the same section was sent along with each of the 12 (`F
 38 answerable correct, 1 wrong (f19), 0 refused; 10 of 10 unanswerable refused; 37 of 38 fully supported;
 and 10 of 10 on ten new questions. In f19 one policy contradicts itself and the answer gave one side.
 
+That led to the last change of the week. When at least two of the 12 passages come from the same
+short policy, the rest of that policy is sent too (`WHOLE_POLICIES`, up to two policies). The library
+holds 32 places we know of where a policy states two different things. Over 64 searches for them, both
+statements are now sent in 53, up from 30 (half of them chose the setting; the other half went from 21
+to 30 of 34). Passages are grouped into one search result per policy, which cut input tokens by 22%, and the
+passage before each of the best three is sent as well. In ingest, section titles that wrap are no
+longer cut (61 cut-off titles, now 2), journal page headers are no longer taken for sections and lists
+of codes stay text. The withdrawn document was dropped, leaving 71 documents and 4,070 passages.
+"Scores" has the graded run.
+
+After that run other model sessions reviewed the code five times (`docs/week-5-notes.md`, from "Code review" to
+"Fifth review", with what is fixed and what is not). The worst defects kept policy text out of the library
+without a word, so no search could find it: rules read as empty headings, a step that ends every page taken
+for a footer, steps that two procedures share, lists with dotted lines, and on web pages all text outside a
+paragraph, such as the CDC's notice that its HIV recommendations have changed. All 69,615 source lines were
+then checked. 1,729 are in no passage: page headers and numbers, revision notes, contents entries, menus and
+buttons. The third review tried made-up files of the kind a small clinic has. In 24% of them a rule was lost
+or shown under the wrong policy or section; after the fixes, in none of 24,000. The fourth printed such files as
+PDFs. Every rule stood in its place in 400 of 800; now, with bold titles and tables recognised, in 798, and in
+all 800 when a Mac prints them. The fifth wrote policies in many more forms. A rule was lost or under a wrong
+section in 781 of 1,398; now in 264. The library went from 4,070 to 4,126 passages. After pulling, run `make ingest`.
+
 ## Scores
 
-The table below was measured with `claude-opus-5-5` writing the answers. The answer model is now
-`claude-opus-5-6`; see "Answer model change" at the end of this section.
+### Latest run
+
+```
+date: 2026-12-22  commit: 0a7fe8c  corpus: 71 documents, 4070 chunks  runs: 1  models: answer claude-opus-5-6, rewrite claude-opus-5-5, judge claude-opus-5-5
+```
+
+| Measure | 58 questions | 10 on policies that contradict themselves |
+| --- | --- | --- |
+| Correct, of answerable | 45 of 48 | 10 of 10 |
+| Partly correct | 3 (f19, g07, g09) | 0 |
+| Wrong | 0 | 0 |
+| Refused though answerable | 0 | 0 |
+| Refused, of unanswerable | 10 of 10 | none in the set |
+| Fully supported by the cited passages, of answered | 45 of 48 | 9 of 10 |
+| Right in a second reading (below) | 45 of 48 | 8 of 10 |
+| Rewrite and answer, per question | 6.5 cents | 8.7 cents |
+
+The 58 are `fresh`, `seen`, `grown` and `follow`; the ten are `conflicts`, counted correct only when
+the answer reports both statements. Three of the ten were used to choose the setting.
+
+- **The run before it** (commit `3b2cadf`, same 58 questions) had 47 correct and 1 wrong (f19), 47 of 48
+  supported. f19 went from wrong to partial, g07 and g09 from correct to partial. One run cannot show
+  whether a difference of one or two answers is real.
+- **g07** lost half of a rule to a passage boundary. The passage-before step was added because of it, after
+  this run, and is not in the table. Asked once more with it, g07 is correct and supported.
+- **g09** reported a stricter sentence in a second CMS manual that our reference did not mention. The
+  reference now has it, and the same saved answer is then graded correct. The table keeps the
+  grades as first given.
+- **A second reading** checks the judge. Two other model sessions (`claude-opus-5-6`) got each question, its
+  answer and the 71 documents, without our references or the grades. They found 53 of the 58 answers
+  right, 4 partly right (c02, f07, f12, n02), 1 wrong (c07) and all ten refusals justified. They and
+  the judge gave the same grade to 50 of 58, and each marked down answers that the other passed. In c07
+  the app wrote "the passage gives no phone number" about one hospital. That was true of the two passages
+  it had been sent from that policy, but the policy does give the number. **No person has graded these
+  answers.**
+- **The four unsupported answers** (f01, f07, f12, c08) each state a detail, such as a phone number, that is
+  in a passage the model was sent but did not cite.
+- **What the model is sent changed after this run**: the passage-before step, and a repaired library (4,070
+  to 4,126 passages, see week 5). The passages with the answer are now sent for all 58 answerable
+  questions, up from 57. Ten of the 14 whose text changed most were asked and graded again on 2026-12-23
+  (commit `7ccbcbf`, $0.40). All kept their grade: nine correct, one rightly refused. Eight of the nine are
+  fully supported, up from seven. The others were not graded again, except g07.
+- **How it was run:** through the app's own code, with the model calls sent to Anthropic's batch service
+  at half price ($2.85) and rewrites partly reused. `make eval` asks the same questions live:
+
+```
+make eval ARGS="--set evals/fresh.yaml --set evals/seen.yaml --set evals/grown.yaml --set evals/follow.yaml --set evals/conflicts.yaml"
+```
+
+### Earlier: three runs with Opus 5.5
+
+Measured on 2026-12-21 with `claude-opus-5-5` writing the answers and 8 passages sent.
 
 ```
 date: 2026-12-21  commit: 061a68d  corpus: 72 documents, 4103 chunks  runs: 3  models: answer claude-opus-5-5, rewrite claude-opus-5-5, judge claude-opus-5-5
@@ -275,16 +420,10 @@ the lowest and highest single run.
 | Answers fully supported by their citations (of those judged) | 100 of 104 (96.2%) | 31 of 34 (91.2%) | 36 of 36 (100%) |
 
 Cost: $2.39, $2.42 and $2.37 for the three runs, $7.18 in all, computed from logged tokens at
-the published prices, not read from a bill. `make eval` spends about $2.40 per run of 48
-questions.
+the published prices, not read from a bill.
 
-To reproduce:
-
-```
-make eval RUNS=3
-```
-
-How to read it:
+`make eval RUNS=3 ARGS="--set evals/seen.yaml --set evals/fresh.yaml --set evals/grown.yaml"` at that
+commit repeats it. How to read it:
 
 - **The judge is a model.** Each answer is graded by `claude-opus-5-5`, the same model that
   wrote the answers in this table, against a reference we wrote. On 28 answers saved from week 2 it agreed
@@ -301,9 +440,12 @@ How to read it:
   judge called the same kind of answer partial in the other two runs. The lead agent's reading of
   the answer against the reference is that it is incomplete; the judge found its statements
   in the cited passages.
-- **Two questions are always refused** (s01 and f11): their labelled passage is not among the
-  8 sent. Some grown questions have labels on wide sections, so the "cites the labelled
-  section" figure is lenient on those.
+- **Two questions were refused in every one of these runs** (s01 and f11), because their labelled
+  passage was not among the 8 sent. Both are fixed: each was answered correctly in the last two
+  graded runs. s01's answer sits in the second half of a split section, which is now sent too. f11
+  asked about something its passage does not cover, so the question was reworded.
+- **Some grown questions have labels on wide sections**, so the "cites the labelled section" figure
+  is lenient on those.
 
 **Answer model change** (2026-12-22, commit `845300f`, 72 documents, 3 runs, role `manager`,
 rewrite and judge still `claude-opus-5-5`, $6.88). With `claude-opus-5-6` writing the answers: 101
@@ -324,19 +466,25 @@ migrations/              SQL schema, applied by `make migrate`
 src/policyqa/config.py   settings from environment variables
 src/policyqa/logs.py     JSON structured logs
 src/policyqa/db.py       database connection
-src/policyqa/ingest/     fetch, extract, chunk, embed, load, pipeline
+src/policyqa/ingest/     fetch, own files, PDF pages, extract, chunk, embed, load, pipeline
 src/policyqa/retrieval/  search, fuse, rewrite, rerank, retrieve (the pipeline)
 src/policyqa/answer.py   question to cited answer or refusal
 src/policyqa/access.py   users, roles, tokens (hashes only)
+src/policyqa/limits.py   how many questions a person, and everyone together, may ask
 src/policyqa/audit.py    the audit log: one row per question
 src/policyqa/api.py      FastAPI service; src/policyqa/static/ is the chat page
 src/policyqa/evals/      retrieval bake-off, graded eval (answers, judge, cost), miss report
-evals/                   labelled question sets (seen, fresh, grown); evals/runs/ is git-ignored
+evals/                   labelled question sets, 88 questions in 7 files; evals/runs/ is git-ignored
 docs/walkthrough-week-1.md ... docs/walkthrough-week-4.md  reading guides for the code (week 4: roles, tokens, audit)
 docs/week-4-notes.md     what week 4 built, measured and left open; the owner's list
+docs/week-5-notes.md     why search dropped passages it had found, and what each fix changed
 docs/design.md           the design and the plan
 docs/phi-design-note.md  one page on protected health information: what is held, what a real deployment needs
 docs/demo-script.md      script for the recorded demo (not recorded)
 ```
 
 Configuration is environment variables only; see `.env.example`.
+
+## License
+
+MIT, see [LICENSE](LICENSE). The policy documents are not in this repository and belong to their publishers.

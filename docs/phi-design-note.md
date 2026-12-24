@@ -4,15 +4,15 @@ For a clinic's IT or compliance lead. The clinic's counsel and compliance lead d
 
 ## What this proof of concept holds
 
-It answers questions from public policy documents. It holds no protected health information (PHI) by design, and the chat page tells staff: "Ask about policies only. Do not type patient names, dates of birth, record numbers or other patient details." That warning is the only control against PHI entering; nothing checks what is typed.
+It answers questions from public policy documents and, once a clinic adds them, the clinic's own policy files. It holds no protected health information (PHI) by design, and the chat page tells staff: "Ask about policies only. Do not type patient names, dates of birth, record numbers or other patient details." That warning is the only control against PHI entering; nothing checks what is typed.
 
 ## Where PHI could enter, and where it would go
 
-Entry point: a staff member types patient details into a question. The answer can then repeat them.
+Entry points: a staff member types patient details into a question, or somebody puts a file that names a patient into the clinic's documents folder. An answer can then repeat them. Nothing checks either.
 
 A question, once typed, would be:
 
-- sent to the model provider's API, together with the retrieved policy passages (and to the question-rewrite step);
+- sent to the model provider's API, together with the retrieved policy passages, from the clinic's own files too (and to the question-rewrite step);
 - stored in the audit table with the answer text, kept until pruned;
 - present in any database backup or copy of the database volume.
 
@@ -40,7 +40,7 @@ Service logs do not carry question or answer text (tests enforce this), so they 
 | Sign-in | Bearer tokens, one per user, three roles that limit which documents are used. Only sha256 hashes are stored. A missing or wrong token gets 401 before retrieval. Not tied to an identity provider. |
 | Breach notification | None. This repository has no process or alerting for it. |
 
-A question from a signed-in user that passes the length check leaves an audit row (a 401 or 422 leaves none), and the answer is withheld if that row cannot be written.
+A question from a signed-in user that passes the length check and the question limits leaves an audit row (a 401, 413, 422 or 429 leaves none). The row is written before the question goes to the model provider: if that fails the question is not sent, and if the outcome cannot be added the answer is withheld.
 
 ## Questions to put to each vendor in writing
 
