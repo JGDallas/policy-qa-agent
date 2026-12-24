@@ -40,6 +40,8 @@ log = get_logger(__name__)
 
 NOT_FOUND_TEXT = "I can't find that in the policies."
 DECLINED_TEXT = "This question could not be answered. Try rewording it."
+# After the title of a policy of which the model gets only some passages.
+EXCERPTS = "(excerpts)"
 
 _PROMPT_TEMPLATE = """\
 You answer questions from staff at a medical clinic about the clinic's policies and the
@@ -57,6 +59,11 @@ A passage about a related matter does not answer the question. If the passages d
 the answer to what was asked, send that sentence alone and do not describe what they cover
 instead.
 
+A title that ends in "{excerpts}" marks a policy of which you have only some passages. What they
+leave out may stand elsewhere in it, so never write that such a policy, or its passage, does not
+give something. If staff need that detail, tell them to open the policy, and name it. Do not
+repeat the mark.
+
 The passages can come from different organisations' policies and may disagree. When they
 do, say which document says what instead of merging them.
 
@@ -66,8 +73,9 @@ shows your reply exactly as typed, with no formatting applied, so write plain se
 no Markdown: no asterisks for bold, no bullet or numbered lists, no headings. No preamble,
 and no list of sources at the end; the application shows the citations.
 """
-# Built from NOT_FOUND_TEXT so the sentence the model is told to send is the one we compare to.
-SYSTEM_PROMPT = _PROMPT_TEMPLATE.format(not_found=NOT_FOUND_TEXT)
+# Built from the constants, so the sentence the model is told to send is the one we compare to, and
+# the mark it is told about is the one it gets.
+SYSTEM_PROMPT = _PROMPT_TEMPLATE.format(not_found=NOT_FOUND_TEXT, excerpts=EXCERPTS)
 
 # The request asks for server-side fallback so a policy refusal is retried on another model.
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
@@ -119,6 +127,12 @@ def _by_policy(passages: Sequence[Passage]) -> list[list[int]]:
     return [sorted(group, key=lambda i: passages[i].chunk_id) for group in groups.values()]
 
 
+def _title(passage: Passage, sent: int) -> str:
+    """The title of a policy, with a mark if fewer of its passages are sent than it has."""
+    is_part = sent < passage.document_passages
+    return f"{passage.title} {EXCERPTS}" if is_part else passage.title
+
+
 def build_content(question: str, passages: Sequence[Passage]) -> list[dict]:
     """The user message: one search result per policy, then the bare question.
 
@@ -130,7 +144,7 @@ def build_content(question: str, passages: Sequence[Passage]) -> list[dict]:
         {
             "type": "search_result",
             "source": passages[group[0]].source_url,
-            "title": passages[group[0]].title,
+            "title": _title(passages[group[0]], len(group)),
             "content": [
                 {"type": "text", "text": f"Section: {passages[i].section_path}\n{passages[i].text}"}
                 for i in group
